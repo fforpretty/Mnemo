@@ -9,6 +9,8 @@ if (!root) {
   throw new Error("Root element #root was not found.");
 }
 
+document.documentElement.dataset.theme = "light";
+
 ReactDOM.createRoot(root).render(
   <React.StrictMode>
     <App />

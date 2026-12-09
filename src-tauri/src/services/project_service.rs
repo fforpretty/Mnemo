@@ -1,0 +1,184 @@
+use rusqlite::Connection;
+use uuid::Uuid;
+
+use crate::error::AppError;
+use crate::models::{CreateProjectInput, Project, ProjectStatus, UpdateProjectInput};
+use crate::repositories::project_repository;
+use crate::time_util::utc_now_iso;
+
+pub fn list_projects(connection: &Connection) -> Result<Vec<Project>, AppError> {
+    project_repository::list_active(connection)
+}
+
+pub fn get_project(connection: &Connection, id: &str) -> Result<Project, AppError> {
+    project_repository::get_by_id(connection, id)?
+        .ok_or_else(|| AppError::NotFound(format!("project not found: {id}")))
+}
+
+pub fn create_project(
+    connection: &Connection,
+    input: CreateProjectInput,
+) -> Result<Project, AppError> {
+    let name = normalize_name(&input.name)?;
+    let description = normalize_description(input.description.unwrap_or_default());
+    let status = match input.status.unwrap_or(ProjectStatus::Active) {
+        ProjectStatus::Archived => {
+            return Err(AppError::Validation(
+                "cannot create a project as archived".to_string(),
+            ));
+        }
+        other => other,
+    };
+
+    let now = utc_now_iso();
+    let project = Project {
+        id: Uuid::new_v4().to_string(),
+        name,
+        description,
+        status,
+        created_at: now.clone(),
+        updated_at: now,
+    };
+
+    let tx = connection.unchecked_transaction()?;
+    project_repository::insert(&tx, &project)?;
+    tx.commit()?;
+    Ok(project)
+}
+
+pub fn update_project(
+    connection: &Connection,
+    input: UpdateProjectInput,
+) -> Result<Project, AppError> {
+    let existing = get_project(connection, &input.id)?;
+    if !existing.status.is_editable() {
+        return Err(AppError::Validation(
+            "archived projects cannot be edited".to_string(),
+        ));
+    }
+    if matches!(input.status, ProjectStatus::Archived) {
+        return Err(AppError::Validation(
+            "use archive_project to archive a project".to_string(),
+        ));
+    }
+
+    let project = Project {
+        id: existing.id,
+        name: normalize_name(&input.name)?,
+        description: normalize_description(input.description),
+        status: input.status,
+        created_at: existing.created_at,
+        updated_at: utc_now_iso(),
+    };
+
+    let tx = connection.unchecked_transaction()?;
+    project_repository::update(&tx, &project)?;
+    tx.commit()?;
+    Ok(project)
+}
+
+pub fn archive_project(connection: &Connection, id: &str) -> Result<Project, AppError> {
+    let existing = get_project(connection, id)?;
+    if matches!(existing.status, ProjectStatus::Archived) {
+        return Err(AppError::Validation(
+            "project is already archived".to_string(),
+        ));
+    }
+
+    let updated_at = utc_now_iso();
+    let tx = connection.unchecked_transaction()?;
+    project_repository::archive(&tx, id, &updated_at)?;
+    tx.commit()?;
+
+    Ok(Project {
+        status: ProjectStatus::Archived,
+        updated_at,
+        ..existing
+    })
+}
+
+fn normalize_name(name: &str) -> Result<String, AppError> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::Validation(
+            "project name is required".to_string(),
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
+fn normalize_description(description: String) -> String {
+    description.trim().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db;
+
+    fn open_test_db() -> Connection {
+        db::open_memory_migrated().expect("migrated sqlite")
+    }
+
+    #[test]
+    fn create_list_update_and_archive_project() {
+        let connection = open_test_db();
+
+        let created = create_project(
+            &connection,
+            CreateProjectInput {
+                name: "  Winter Road  ".to_string(),
+                description: Some("  first draft  ".to_string()),
+                status: Some(ProjectStatus::Active),
+            },
+        )
+        .expect("create");
+
+        assert_eq!(created.name, "Winter Road");
+        assert_eq!(created.description, "first draft");
+        assert_eq!(created.status, ProjectStatus::Active);
+
+        let listed = list_projects(&connection).expect("list");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].id, created.id);
+
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+
+        let updated = update_project(
+            &connection,
+            UpdateProjectInput {
+                id: created.id.clone(),
+                name: "Winter Road Revised".to_string(),
+                description: "second pass".to_string(),
+                status: ProjectStatus::OnHold,
+            },
+        )
+        .expect("update");
+
+        assert_eq!(updated.name, "Winter Road Revised");
+        assert_eq!(updated.status, ProjectStatus::OnHold);
+        assert_ne!(updated.updated_at, created.updated_at);
+
+        let archived = archive_project(&connection, &created.id).expect("archive");
+        assert_eq!(archived.status, ProjectStatus::Archived);
+        assert!(list_projects(&connection).expect("list after archive").is_empty());
+
+        let stored = get_project(&connection, &created.id).expect("get archived");
+        assert_eq!(stored.status, ProjectStatus::Archived);
+    }
+
+    #[test]
+    fn rejects_empty_name() {
+        let connection = open_test_db();
+        let error = create_project(
+            &connection,
+            CreateProjectInput {
+                name: "   ".to_string(),
+                description: None,
+                status: None,
+            },
+        )
+        .expect_err("empty name");
+        assert!(matches!(error, AppError::Validation(_)));
+    }
+}

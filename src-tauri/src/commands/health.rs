@@ -28,13 +28,10 @@ pub fn ping() -> Result<PingResponse, CommandError> {
 
 #[tauri::command]
 pub fn db_health(db: State<'_, Db>) -> Result<DbHealthResponse, CommandError> {
-    let connection = db
-        .connection
-        .lock()
-        .map_err(|error| CommandError {
-            code: "DATABASE".to_string(),
-            message: format!("database lock poisoned: {error}"),
-        })?;
+    let connection = db.connection.lock().map_err(|error| CommandError {
+        code: "DATABASE".to_string(),
+        message: format!("database lock poisoned: {error}"),
+    })?;
 
     let written_value = db::write_health_check(&connection)?;
     let read_value = db::read_meta(&connection, "phase0_health")?.unwrap_or_default();

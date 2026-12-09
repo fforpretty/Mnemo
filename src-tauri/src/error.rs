@@ -7,6 +7,10 @@ pub enum AppError {
     #[error("{0}")]
     Io(String),
     #[error("{0}")]
+    Validation(String),
+    #[error("{0}")]
+    NotFound(String),
+    #[error("{0}")]
     #[allow(dead_code)]
     Internal(String),
 }
@@ -34,6 +38,8 @@ impl From<AppError> for CommandError {
         let code = match &error {
             AppError::Database(_) => "DATABASE",
             AppError::Io(_) => "IO",
+            AppError::Validation(_) => "VALIDATION",
+            AppError::NotFound(_) => "NOT_FOUND",
             AppError::Internal(_) => "INTERNAL",
         };
         Self {

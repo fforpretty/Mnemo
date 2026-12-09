@@ -1,0 +1,218 @@
+use rusqlite::{params, Connection, OptionalExtension};
+
+use crate::error::AppError;
+use crate::models::{Chapter, ChapterStatus};
+
+pub fn list_by_project(connection: &Connection, project_id: &str) -> Result<Vec<Chapter>, AppError> {
+    let mut statement = connection.prepare(
+        "SELECT id, project_id, volume_id, parent_id, title, content, sort_order, status,
+                word_count, created_at, updated_at
+         FROM chapters
+         WHERE project_id = ?1
+         ORDER BY volume_id ASC, parent_id IS NOT NULL, parent_id ASC, sort_order ASC, title ASC",
+    )?;
+    let rows = statement.query_map([project_id], map_chapter)?;
+    let mut chapters = Vec::new();
+    for row in rows {
+        chapters.push(row?);
+    }
+    Ok(chapters)
+}
+
+pub fn get_by_id(connection: &Connection, id: &str) -> Result<Option<Chapter>, AppError> {
+    connection
+        .query_row(
+            "SELECT id, project_id, volume_id, parent_id, title, content, sort_order, status,
+                    word_count, created_at, updated_at
+             FROM chapters
+             WHERE id = ?1",
+            [id],
+            map_chapter,
+        )
+        .optional()
+        .map_err(AppError::from)
+}
+
+pub fn next_sort_order(
+    connection: &Connection,
+    volume_id: &str,
+    parent_id: Option<&str>,
+) -> Result<i64, AppError> {
+    let max: Option<i64> = match parent_id {
+        Some(parent) => connection.query_row(
+            "SELECT MAX(sort_order) FROM chapters WHERE volume_id = ?1 AND parent_id = ?2",
+            params![volume_id, parent],
+            |row| row.get(0),
+        )?,
+        None => connection.query_row(
+            "SELECT MAX(sort_order) FROM chapters WHERE volume_id = ?1 AND parent_id IS NULL",
+            [volume_id],
+            |row| row.get(0),
+        )?,
+    };
+    Ok(max.unwrap_or(-1) + 1)
+}
+
+pub fn list_siblings(
+    connection: &Connection,
+    volume_id: &str,
+    parent_id: Option<&str>,
+) -> Result<Vec<Chapter>, AppError> {
+    let mut statement = match parent_id {
+        Some(_) => connection.prepare(
+            "SELECT id, project_id, volume_id, parent_id, title, content, sort_order, status,
+                    word_count, created_at, updated_at
+             FROM chapters
+             WHERE volume_id = ?1 AND parent_id = ?2
+             ORDER BY sort_order ASC, title ASC",
+        )?,
+        None => connection.prepare(
+            "SELECT id, project_id, volume_id, parent_id, title, content, sort_order, status,
+                    word_count, created_at, updated_at
+             FROM chapters
+             WHERE volume_id = ?1 AND parent_id IS NULL
+             ORDER BY sort_order ASC, title ASC",
+        )?,
+    };
+
+    let rows = match parent_id {
+        Some(parent) => statement.query_map(params![volume_id, parent], map_chapter)?,
+        None => statement.query_map(params![volume_id], map_chapter)?,
+    };
+
+    let mut chapters = Vec::new();
+    for row in rows {
+        chapters.push(row?);
+    }
+    Ok(chapters)
+}
+
+pub fn insert(connection: &Connection, chapter: &Chapter) -> Result<(), AppError> {
+    connection.execute(
+        "INSERT INTO chapters (
+            id, project_id, volume_id, parent_id, title, content, sort_order, status,
+            word_count, created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+        params![
+            chapter.id,
+            chapter.project_id,
+            chapter.volume_id,
+            chapter.parent_id,
+            chapter.title,
+            chapter.content,
+            chapter.sort_order,
+            chapter.status.as_str(),
+            chapter.word_count,
+            chapter.created_at,
+            chapter.updated_at
+        ],
+    )?;
+    Ok(())
+}
+
+pub fn update_title_and_parent(connection: &Connection, chapter: &Chapter) -> Result<(), AppError> {
+    let changed = connection.execute(
+        "UPDATE chapters
+         SET title = ?2, parent_id = ?3, updated_at = ?4
+         WHERE id = ?1",
+        params![
+            chapter.id,
+            chapter.title,
+            chapter.parent_id,
+            chapter.updated_at
+        ],
+    )?;
+    if changed == 0 {
+        return Err(AppError::NotFound(format!(
+            "chapter not found: {}",
+            chapter.id
+        )));
+    }
+    Ok(())
+}
+
+pub fn set_sort_order(
+    connection: &Connection,
+    id: &str,
+    sort_order: i64,
+    updated_at: &str,
+) -> Result<(), AppError> {
+    let changed = connection.execute(
+        "UPDATE chapters SET sort_order = ?2, updated_at = ?3 WHERE id = ?1",
+        params![id, sort_order, updated_at],
+    )?;
+    if changed == 0 {
+        return Err(AppError::NotFound(format!("chapter not found: {id}")));
+    }
+    Ok(())
+}
+
+pub fn delete(connection: &Connection, id: &str) -> Result<(), AppError> {
+    let changed = connection.execute("DELETE FROM chapters WHERE id = ?1", [id])?;
+    if changed == 0 {
+        return Err(AppError::NotFound(format!("chapter not found: {id}")));
+    }
+    Ok(())
+}
+
+pub fn count_subtree(connection: &Connection, id: &str) -> Result<i64, AppError> {
+    let count: i64 = connection.query_row(
+        "WITH RECURSIVE subtree(id) AS (
+            SELECT id FROM chapters WHERE id = ?1
+            UNION ALL
+            SELECT c.id FROM chapters c
+            INNER JOIN subtree s ON c.parent_id = s.id
+         )
+         SELECT COUNT(*) FROM subtree",
+        [id],
+        |row| row.get(0),
+    )?;
+    Ok(count)
+}
+
+pub fn is_descendant(
+    connection: &Connection,
+    ancestor_id: &str,
+    maybe_descendant_id: &str,
+) -> Result<bool, AppError> {
+    let found: i64 = connection.query_row(
+        "WITH RECURSIVE subtree(id) AS (
+            SELECT id FROM chapters WHERE id = ?1
+            UNION ALL
+            SELECT c.id FROM chapters c
+            INNER JOIN subtree s ON c.parent_id = s.id
+         )
+         SELECT EXISTS(SELECT 1 FROM subtree WHERE id = ?2)",
+        params![ancestor_id, maybe_descendant_id],
+        |row| row.get(0),
+    )?;
+    Ok(found != 0)
+}
+
+fn map_chapter(row: &rusqlite::Row<'_>) -> rusqlite::Result<Chapter> {
+    let status_raw: String = row.get(7)?;
+    let status = ChapterStatus::parse(&status_raw).ok_or_else(|| {
+        rusqlite::Error::FromSqlConversionFailure(
+            7,
+            rusqlite::types::Type::Text,
+            Box::new(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("invalid chapter status: {status_raw}"),
+            )),
+        )
+    })?;
+
+    Ok(Chapter {
+        id: row.get(0)?,
+        project_id: row.get(1)?,
+        volume_id: row.get(2)?,
+        parent_id: row.get(3)?,
+        title: row.get(4)?,
+        content: row.get(5)?,
+        sort_order: row.get(6)?,
+        status,
+        word_count: row.get(8)?,
+        created_at: row.get(9)?,
+        updated_at: row.get(10)?,
+    })
+}

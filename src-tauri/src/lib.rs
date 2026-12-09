@@ -1,6 +1,10 @@
 mod commands;
 mod db;
 mod error;
+mod models;
+mod repositories;
+mod services;
+mod time_util;
 
 use std::sync::Mutex;
 
@@ -23,8 +27,25 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            commands::ping,
-            commands::db_health
+            commands::health::ping,
+            commands::health::db_health,
+            commands::projects::list_projects,
+            commands::projects::get_project,
+            commands::projects::create_project,
+            commands::projects::update_project,
+            commands::projects::archive_project,
+            commands::volumes::list_volumes,
+            commands::volumes::create_volume,
+            commands::volumes::update_volume,
+            commands::volumes::preview_delete_volume,
+            commands::volumes::delete_volume,
+            commands::volumes::move_volume,
+            commands::chapters::list_chapters,
+            commands::chapters::create_chapter,
+            commands::chapters::update_chapter,
+            commands::chapters::preview_delete_chapter,
+            commands::chapters::delete_chapter,
+            commands::chapters::move_chapter
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -6,16 +6,24 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::Connection;
 
 use crate::error::AppError;
+use crate::time_util::utc_now_iso;
 
 pub struct Db {
     pub connection: Mutex<Connection>,
     pub path: PathBuf,
 }
 
-const MIGRATIONS: &[(&str, &str)] = &[(
-    "0001_init",
-    include_str!("../migrations/0001_init.sql"),
-)];
+const MIGRATIONS: &[(&str, &str)] = &[
+    ("0001_init", include_str!("../migrations/0001_init.sql")),
+    (
+        "0002_projects",
+        include_str!("../migrations/0002_projects.sql"),
+    ),
+    (
+        "0003_volumes_chapters",
+        include_str!("../migrations/0003_volumes_chapters.sql"),
+    ),
+];
 
 pub fn open_and_migrate(path: &Path) -> Result<Connection, AppError> {
     if let Some(parent) = path.parent() {
@@ -23,6 +31,14 @@ pub fn open_and_migrate(path: &Path) -> Result<Connection, AppError> {
     }
 
     let connection = Connection::open(path)?;
+    connection.pragma_update(None, "foreign_keys", "ON")?;
+    apply_migrations(&connection)?;
+    Ok(connection)
+}
+
+#[cfg(test)]
+pub fn open_memory_migrated() -> Result<Connection, AppError> {
+    let connection = Connection::open_in_memory()?;
     connection.pragma_update(None, "foreign_keys", "ON")?;
     apply_migrations(&connection)?;
     Ok(connection)
@@ -50,7 +66,7 @@ fn apply_migrations(connection: &Connection) -> Result<(), AppError> {
         connection.execute_batch(sql)?;
         connection.execute(
             "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
-            [*version, &unix_now()],
+            [*version, &utc_now_iso()],
         )?;
     }
 
@@ -87,14 +103,34 @@ fn unix_now() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rusqlite::Connection;
 
     #[test]
-    fn applies_init_migration_and_round_trips_meta() {
-        let connection = Connection::open_in_memory().expect("in-memory sqlite");
-        apply_migrations(&connection).expect("migrations");
+    fn applies_init_projects_and_structure_migrations() {
+        let connection = open_memory_migrated().expect("migrated");
+        let enabled: i64 = connection
+            .query_row("PRAGMA foreign_keys", [], |row| row.get(0))
+            .expect("pragma");
+        assert_eq!(enabled, 1);
+
         let written = write_health_check(&connection).expect("write");
         let read = read_meta(&connection, "phase0_health").expect("read");
         assert_eq!(read, Some(written));
+
+        connection
+            .execute_batch(
+                "INSERT INTO projects (id, name, description, status, created_at, updated_at)
+                 VALUES ('1', 'Test', '', 'active', '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z');
+                 INSERT INTO volumes (id, project_id, title, description, sort_order, created_at, updated_at)
+                 VALUES ('v1', '1', 'Vol', '', 0, '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z');
+                 INSERT INTO chapters (
+                    id, project_id, volume_id, parent_id, title, content, sort_order, status,
+                    word_count, created_at, updated_at
+                 ) VALUES ('c1', '1', 'v1', NULL, 'Ch', '', 0, 'draft', 0, '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z');",
+            )
+            .expect("seed structure");
+        let count: i64 = connection
+            .query_row("SELECT COUNT(*) FROM chapters", [], |row| row.get(0))
+            .expect("count");
+        assert_eq!(count, 1);
     }
 }

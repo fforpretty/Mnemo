@@ -1,0 +1,49 @@
+:root {
+  font-family: "Segoe UI", sans-serif;
+  color: #1b1b1b;
+  background: #f4f1ea;
+}
+
+body {
+  margin: 0;
+}
+
+.page {
+  max-width: 40rem;
+  margin: 4rem auto;
+  padding: 0 1.5rem;
+}
+
+h1 {
+  margin-bottom: 0.25rem;
+}
+
+.lede {
+  color: #4a4a4a;
+}
+
+.actions {
+  display: flex;
+  gap: 0.75rem;
+  margin: 1.5rem 0;
+}
+
+button {
+  border: 1px solid #1b1b1b;
+  background: #fff;
+  padding: 0.5rem 0.9rem;
+  cursor: pointer;
+}
+
+.status {
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+
+.status.ok {
+  color: #1f6b3a;
+}
+
+.status.error {
+  color: #9b1c1c;
+}

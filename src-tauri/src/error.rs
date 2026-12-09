@@ -1,0 +1,44 @@
+use serde::Serialize;
+
+#[derive(Debug, thiserror::Error)]
+pub enum AppError {
+    #[error("{0}")]
+    Database(String),
+    #[error("{0}")]
+    Io(String),
+    #[error("{0}")]
+    #[allow(dead_code)]
+    Internal(String),
+}
+
+impl From<rusqlite::Error> for AppError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Database(error.to_string())
+    }
+}
+
+impl From<std::io::Error> for AppError {
+    fn from(error: std::io::Error) -> Self {
+        Self::Io(error.to_string())
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct CommandError {
+    pub code: String,
+    pub message: String,
+}
+
+impl From<AppError> for CommandError {
+    fn from(error: AppError) -> Self {
+        let code = match &error {
+            AppError::Database(_) => "DATABASE",
+            AppError::Io(_) => "IO",
+            AppError::Internal(_) => "INTERNAL",
+        };
+        Self {
+            code: code.to_string(),
+            message: error.to_string(),
+        }
+    }
+}

@@ -21,20 +21,39 @@ SQLite is opened and migrated from Phase 0. From Phase 2 onward, all formal busi
 
 **Goal:** Establish the development environment, application structure, and database bootstrap.
 
-Tasks:
+Phase 0 is split into four acceptance targets. Tailwind CSS and shadcn/ui are deferred to Phase 1.
 
-- [ ] Create GitHub repository.
-- [ ] Initialize a Tauri 2 app with the default layout: `src/` (React) and `src-tauri/` (Rust) at the repository root.
-- [ ] Configure React and TypeScript (strict).
-- [ ] Configure Tailwind CSS and shadcn/ui.
-- [ ] Establish frontend folders (`components`, `features`, `layouts`, `pages`, `hooks`, `services`, `types`, `utils`).
-- [ ] Restrict TypeScript `services` to Tauri `invoke` wrappers.
-- [ ] Configure Cursor project rules.
-- [ ] Create `docs/DECISIONS.md` and record technical choices.
-- [ ] Configure Git workflow.
-- [ ] Create the initial application window.
-- [ ] Open a SQLite database in the app data directory and run migrations on startup.
-- [ ] Verify Windows development and build environment.
+### 0.1 Project initialization
+
+- [x] Initialize Tauri 2 with `src/` (React) and `src-tauri/` (Rust) at the repository root.
+- [x] Configure React, TypeScript (strict), and Vite.
+- [x] Establish frontend folders (`components`, `features`, `layouts`, `pages`, `hooks`, `services`, `types`, `utils`).
+- [x] Create the initial application window.
+
+### 0.2 Frontend–backend communication
+
+- [x] Add Rust Tauri commands.
+- [x] Wrap `invoke` in TypeScript `services`.
+- [x] Use a shared `{ code, message }` error shape.
+
+### 0.3 SQLite initialization
+
+- [x] Use rusqlite (bundled) as the SQLite library.
+- [x] Open a SQLite database in the app data directory on startup.
+- [x] Run SQL migrations from `src-tauri/migrations`.
+- [x] Provide a write/read health command (no writing-domain tables yet).
+
+### 0.4 Project norms
+
+- [x] Cursor rules in `.cursor/rules/`.
+- [x] `docs/DECISIONS.md`.
+- [x] Git ignore rules for Node, Rust, and local data.
+- [x] Keep documentation and source layout aligned.
+
+Other:
+
+- [x] Create GitHub repository (remote exists; push depends on GitHub access).
+- [x] Verify Windows `npm run tauri dev` on this machine.
 
 Deliverable:
 

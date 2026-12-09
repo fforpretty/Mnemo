@@ -27,8 +27,15 @@ Mnemo/
 │   ├── DATA_MODEL.md
 │   ├── ROADMAP.md
 │   └── DECISIONS.md
-├── src/              # React 前端（初始化后）
-└── src-tauri/        # Rust / SQLite（初始化后）
+├── src/              # React 前端
+└── src-tauri/        # Rust / SQLite
+```
+
+## 本地运行
+
+```bash
+npm install
+npm run tauri dev
 ```
 
 更完整的产品说明见 [`docs/PRD.md`](docs/PRD.md)。重要技术选择见 [`docs/DECISIONS.md`](docs/DECISIONS.md)。

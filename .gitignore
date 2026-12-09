@@ -8,6 +8,10 @@ desktop.ini
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
 *.swp
 *~
 
@@ -19,19 +23,29 @@ desktop.ini
 # Dependencies and build
 node_modules/
 dist/
+dist-ssr/
 build/
 out/
 target/
 .venv/
 __pycache__/
 *.pyc
+*.local
 
 # Logs and caches
+logs/
 *.log
+npm-debug.log*
 .cache/
 .turbo/
 coverage/
 
+# Tauri
+src-tauri/target/
+src-tauri/gen/schemas
+
 # App data / local workspaces (never commit user worlds)
 *.mnemo
+*.sqlite
+*.sqlite-journal
 /user-data/

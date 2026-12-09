@@ -13,7 +13,7 @@ This file records choices that other documents depend on. Update it when a decis
 
 **Why:** The PRD requires local data that survives restart. Introducing SQLite only in Phase 4 would force a rewrite of writing and knowledge features.
 
-**Not decided here:** Which Rust SQLite crate to use.
+**SQLite crate (resolved in ADR-011):** `rusqlite` with the `bundled` feature.
 
 ---
 
@@ -95,3 +95,27 @@ This file records choices that other documents depend on. Update it when a decis
 **Why:** A single relationship table covers chapter↔knowledge and knowledge↔knowledge. SQLite cannot enforce polymorphic foreign keys, so the check belongs in RelationshipService.
 
 **Not decided here:** Closed enum vs free-text `relationship_type` labels (`mentions`, `lives_in`, …).
+
+---
+
+## ADR-011 — rusqlite (bundled)
+
+**Decision:** Use `rusqlite` with the `bundled` SQLite library. Do not use `sqlx` or `tauri-plugin-sql` for Phase 0.
+
+**Why:** Tauri commands are synchronous. rusqlite keeps SQL in Rust repositories without an async runtime or extra Tauri plugin. The bundled feature avoids depending on a system SQLite DLL on Windows.
+
+---
+
+## ADR-012 — Phase 0 split
+
+**Decision:** Phase 0 is delivered as 0.1 app shell, 0.2 invoke/commands, 0.3 SQLite, 0.4 project norms. Tailwind CSS and shadcn/ui wait until Phase 1.
+
+**Why:** A runnable Windows window is the first acceptance target. UI libraries are not required to prove Tauri, IPC, or SQLite.
+
+---
+
+## ADR-013 — Command errors
+
+**Decision:** Rust commands return `Result<T, CommandError>` with `{ code, message }`. The frontend `invokeCommand` wrapper converts failures into `AppError`. UI code does not call `invoke` directly.
+
+**Why:** One error shape on both sides, and business logic stays out of React.

@@ -1,0 +1,295 @@
+# Mnemo — Data Model
+
+**Version:** 0.2  
+**Status:** Aligned with architecture review
+
+## 1. Overview
+
+Mnemo uses SQLite as its primary structured data store.
+
+The data model is designed around two major domains:
+
+1. Writing Management
+2. Knowledge Management
+
+Both domains belong to the same local workspace and can be connected through explicit relationships.
+
+There is no in-memory or temporary substitute for these tables. Schema changes go through migrations. The database connection and migration runner exist from Phase 0. Business tables are created in the phase that ships the corresponding feature.
+
+The MVP does not include timeline, campaign, or cross-project knowledge entities.
+
+## 2. Core Entities
+
+### 2.1 Project
+
+Represents an independent writing project.
+
+Fields:
+
+| Field | Type | Description |
+|---|---|---|
+| id | UUID | Primary identifier |
+| name | TEXT | Project name |
+| description | TEXT | Project description |
+| status | TEXT | Project status |
+| created_at | DATETIME | Creation time |
+| updated_at | DATETIME | Last modification time |
+
+A project can contain multiple volumes and knowledge entries.
+
+### 2.2 Volume
+
+Represents a volume or major section within a project.
+
+Fields:
+
+| Field | Type | Description |
+|---|---|---|
+| id | UUID | Primary identifier |
+| project_id | UUID | Parent project |
+| title | TEXT | Volume title |
+| description | TEXT | Description |
+| sort_order | INTEGER | Display order |
+| created_at | DATETIME | Creation time |
+| updated_at | DATETIME | Last modification time |
+
+A volume belongs to one project and contains multiple chapters.
+
+### 2.3 Chapter
+
+Represents a chapter or nested writing section.
+
+Fields:
+
+| Field | Type | Description |
+|---|---|---|
+| id | UUID | Primary identifier |
+| project_id | UUID | Parent project |
+| volume_id | UUID | Parent volume |
+| parent_id | UUID | Parent chapter, nullable |
+| title | TEXT | Chapter title |
+| content | TEXT | Markdown content |
+| sort_order | INTEGER | Display order |
+| status | TEXT | Draft / In Progress / Completed |
+| word_count | INTEGER | Word count |
+| created_at | DATETIME | Creation time |
+| updated_at | DATETIME | Last modification time |
+
+The parent_id field supports hierarchical chapters with multiple nesting levels.
+
+Chapter content is stored as Markdown in `content`. Autosave updates `content`, `word_count`, and `updated_at` in one transaction. Nested chapters must belong to the same project and volume as their parent. `parent_id` must not form a cycle.
+
+### 2.4 KnowledgeType
+
+Defines the types of knowledge entries.
+
+Built-in types (global, read-only):
+
+- Character
+- Location
+- Event
+- Object
+- Organization
+- World Rule
+
+Built-in types are seeded by the application. They have `is_builtin = true` and `project_id` NULL. Users cannot update or delete them.
+
+Custom types belong to one project: `is_builtin = false` and `project_id` required.
+
+Fields:
+
+| Field | Type | Description |
+|---|---|---|
+| id | UUID | Primary identifier |
+| project_id | UUID | NULL for built-in types; required for custom types |
+| name | TEXT | Type name |
+| description | TEXT | Type description |
+| is_builtin | BOOLEAN | Built-in type flag |
+| schema | TEXT | Custom field definitions |
+| created_at | DATETIME | Creation time |
+
+### 2.5 KnowledgeEntry
+
+Represents a structured knowledge record. **Every entry must have a `project_id`.** Entries are never global and are not shared across projects.
+
+Fields:
+
+| Field | Type | Description |
+|---|---|---|
+| id | UUID | Primary identifier |
+| project_id | UUID | Parent project (required) |
+| type_id | UUID | Knowledge type |
+| name | TEXT | Entry name |
+| summary | TEXT | Short description |
+| content | TEXT | Main content |
+| custom_fields | TEXT | JSON custom fields |
+| created_at | DATETIME | Creation time |
+| updated_at | DATETIME | Last modification time |
+
+`type_id` must reference a built-in type or a custom type whose `project_id` matches the entry’s `project_id`.
+
+Examples:
+
+- Character: A protagonist or supporting character.
+- Location: A city, country, or fictional region.
+- Event: A historical or ongoing event.
+- Object: An important item or artifact.
+- Organization: A faction, guild, or institution.
+- World Rule: A rule governing the fictional world.
+
+### 2.6 Relationship
+
+Connects knowledge entries and writing content.
+
+Fields:
+
+| Field | Type | Description |
+|---|---|---|
+| id | UUID | Primary identifier |
+| source_type | TEXT | Source entity type |
+| source_id | UUID | Source entity ID |
+| target_type | TEXT | Target entity type |
+| target_id | UUID | Target entity ID |
+| relationship_type | TEXT | Relationship classification |
+| description | TEXT | Optional relationship description |
+| created_at | DATETIME | Creation time |
+
+MVP allowed `source_type` / `target_type` values: `chapter`, `knowledge_entry`.
+
+Examples:
+
+- Chapter → Character: mentions
+- Chapter → Location: takes_place_in
+- Character → Location: lives_in
+- Character → Character: related_to
+- Event → Character: involves
+
+SQLite cannot enforce polymorphic foreign keys. Rust RelationshipService must verify that both endpoints exist, that they belong to the same project, and that types are in the allowed set. Writes happen in a transaction. Deleting a chapter or entry must not leave dangling relationships.
+
+## 3. Additional Entities
+
+### 3.1 Tag
+
+Stores reusable tags scoped to a project.
+
+Fields:
+
+- id
+- project_id
+- name
+- created_at
+
+### 3.2 EntityTag
+
+Connects tags with supported entities.
+
+Fields:
+
+- tag_id
+- entity_type
+- entity_id
+
+The tagged entity must belong to the same project as the tag. Rust must validate polymorphic `entity_type` / `entity_id` the same way as Relationship.
+
+### 3.3 AppSettings
+
+Stores local application settings in SQLite from Phase 1.
+
+Examples:
+
+- Theme
+- Language
+- Editor preferences
+- Autosave delay
+- Default workspace
+
+Settings are application-scoped, not project-scoped.
+
+### 3.4 AIProviderConfig
+
+Stores AI provider configuration metadata (Phase 5).
+
+Examples:
+
+- Provider name
+- API endpoint
+- Model name
+- Enabled status
+
+API keys must be stored securely and must not be stored in public configuration files or committed to Git.
+
+## 4. Entity Relationships
+
+```text
+AppSettings (application-scoped)
+
+Built-in KnowledgeType (global, read-only)
+
+Project
+ ├── Volume
+ │    └── Chapter
+ │         └── Nested Chapter
+ │
+ ├── Custom KnowledgeType
+ ├── KnowledgeEntry (always project-scoped; type is built-in or custom)
+ ├── Tag
+ └── (no cross-project knowledge)
+
+Chapter
+   └── Relationship
+          └── KnowledgeEntry
+
+KnowledgeEntry
+   └── Relationship
+          └── KnowledgeEntry
+```
+
+## 5. Data Integrity Rules
+
+- Every entity must have a unique UUID.
+- A volume must belong to a valid project.
+- A chapter must belong to a valid project and volume.
+- Nested chapters must not form circular parent relationships.
+- Knowledge entries must have a project_id and a valid type_id.
+- Custom knowledge types must belong to a project; built-in types must not.
+- Relationships must reference existing entities in the same project.
+- Polymorphic associations are validated in Rust inside the write transaction.
+- Deletion must handle dependent records safely.
+- Database changes must use migrations.
+- Important write operations should use transactions.
+
+## 6. Data Scope
+
+The initial version is project-oriented.
+
+Each project has its own writing content, custom types, tags, and knowledge entries.
+
+Built-in knowledge types and application settings exist outside individual projects.
+
+Cross-project knowledge sharing is not supported in the MVP.
+
+## 7. Persistence Timing
+
+| Data | First persisted |
+|---|---|
+| SQLite file + migration runner | Phase 0 |
+| AppSettings | Phase 1 |
+| Project, Volume, Chapter | Phase 2 |
+| KnowledgeType, KnowledgeEntry, Relationship, Tag | Phase 3 |
+| Backup / restore / FTS5 | Phase 4 (reliability, not first persistence) |
+| AIProviderConfig | Phase 5 |
+
+## 8. Future Extensions
+
+Potential future entities:
+
+- WritingVersion
+- ResearchNote
+- Attachment
+- AIConversation
+- AIMessage
+- CharacterTimeline
+- KnowledgeRevision
+- Workspace
+
+These should only be introduced when required by actual product functionality. They are not MVP.

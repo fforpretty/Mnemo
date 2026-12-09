@@ -1,0 +1,29 @@
+---
+description: Project identity and product principles
+alwaysApply: true
+---
+
+# Project
+
+Build a local-first writing and knowledge management
+desktop application for individual writers.
+
+# Core Modules
+- Writing Management
+- Knowledge Base
+- AI Assistant
+- Data Management
+
+# Product Principles
+- Local-first: core functionality must work offline.
+- Open-source and user-owned data.
+- AI providers must be replaceable.
+- Never modify or delete original user content without confirmation.
+- Keep the application modular and maintainable.
+
+# Scope
+- Windows desktop first.
+- No user accounts in MVP.
+- No cloud synchronization in MVP.
+- Do not implement features outside the agreed roadmap
+  without discussing them first.

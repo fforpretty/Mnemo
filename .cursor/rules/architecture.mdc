@@ -1,0 +1,23 @@
+---
+description: Application architecture constraints
+alwaysApply: true
+---
+
+# Architecture
+
+- Use React and TypeScript for the frontend.
+- Use Tauri 2 for the desktop application.
+- Use SQLite for local structured data.
+- Keep database access separate from UI components.
+- Use a repository/service architecture.
+- Use stable UUIDs for persistent entities.
+- Use database migrations for schema changes.
+- Keep AI provider implementations behind a common interface.
+- Separate application logic from UI presentation.
+
+# Important
+
+- Do not put SQL queries directly inside React components.
+- Do not access the filesystem arbitrarily from frontend code.
+- Do not couple business logic to a specific AI provider.
+- Do not introduce cloud dependencies into local core features.

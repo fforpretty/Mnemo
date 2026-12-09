@@ -1,0 +1,229 @@
+# Mnemo — Software Architecture
+
+**Version:** 0.2  
+**Status:** Aligned with architecture review
+
+## 1. Architecture Overview
+
+Mnemo uses a local-first desktop architecture.
+
+The application separates the user interface, business logic, data access, and AI integration into independent layers.
+
+The goal is to keep the codebase maintainable, testable, and small enough for an individual-writer MVP.
+
+## 2. Technology Stack
+
+| Layer | Technology |
+|---|---|
+| Desktop framework | Tauri 2 |
+| Frontend | React |
+| Language | TypeScript (strict) |
+| Build tool | Vite |
+| UI styling | Tailwind CSS |
+| UI components | shadcn/ui |
+| Backend | Rust |
+| Database | SQLite |
+| Text format | Markdown |
+| Initial search | SQLite `LIKE` |
+| Later search | SQLite FTS5 (Phase 4) |
+| Version control | Git |
+
+Do not add extra infrastructure for hypothetical future needs.
+
+## 3. High-Level Architecture
+
+### 3.1 Presentation Layer (React, `src/`)
+
+Responsible for:
+
+- Application layout
+- Navigation
+- Editors
+- Dialogs and forms
+- User interactions
+- Displaying application state
+
+The presentation layer must not contain SQL, filesystem access, or business rules.
+
+TypeScript modules under `src/services/` only wrap Tauri `invoke` calls. They map arguments and results to frontend types and surface errors. They must not implement use cases or persistence.
+
+### 3.2 Application / Service Layer (Rust, `src-tauri/`)
+
+Responsible for application use cases.
+
+Examples:
+
+- ProjectService
+- ChapterService
+- KnowledgeService
+- RelationshipService
+- SearchService
+- SettingsService
+- BackupService
+- AIService (Phase 5)
+
+Services are invoked through Tauri commands. They coordinate validation, transactions, and repository calls.
+
+### 3.3 Data Access Layer (Rust, `src-tauri/`)
+
+Responsible for:
+
+- Database connections
+- SQL queries
+- Data mapping
+- Database migrations
+- Transaction management
+
+All SQL stays in repositories (or equivalent data-access modules) in Rust.
+
+SQLite is initialized in Phase 0: open a database file in the application data directory and run migrations on startup. Formal business tables are added in the phase that introduces those features. Repositories write those tables directly. In-memory collections or throwaway files must not stand in for persistence.
+
+### 3.4 AI Integration Layer (Rust, Phase 5)
+
+AI functionality should be independent of the specific model provider.
+
+Proposed responsibilities:
+
+- AI provider configuration
+- Model requests
+- Context construction
+- Retrieval of relevant project information
+- Response processing
+- Confirmation before modifying user data
+
+## 4. Data Storage Strategy
+
+SQLite is the only structured store for application and business data.
+
+It stores:
+
+- Projects, volumes, chapters
+- Knowledge types and knowledge entries
+- Relationships
+- Tags
+- Application settings
+- AI configuration metadata (when AI is introduced)
+
+Markdown chapter content is stored in the chapter row (`content`) so saves, backups, and consistency stay in one database.
+
+AppSettings are persisted in SQLite from Phase 1. Chapter and project records are persisted from Phase 2. Knowledge records are persisted from Phase 3.
+
+## 5. Chapter Autosave
+
+Autosave is a ChapterService use case, not an editor-only behavior.
+
+Basic mechanism:
+
+1. The editor keeps a local draft and a dirty flag.
+2. After the user stops typing for a short delay, the frontend calls the chapter-update command.
+3. The same command runs when the user switches chapter, switches project, or the window is closing.
+4. Rust updates `content`, `word_count`, and `updated_at` in a single transaction.
+5. The UI shows saving / saved / failed. A failed save keeps the draft and reports the error.
+6. The database row is the source of truth after a successful save.
+
+Do not keep a second unofficial store (memory cache, temp files) as the only copy of chapter text.
+
+Phase 4 hardens this path (backup, restore, crash/error handling, integrity checks). It does not introduce SQLite.
+
+## 6. Search Architecture
+
+Phase 2–3: search with SQL `LIKE` (and ordinary filters) on:
+
+- Project names
+- Chapter titles
+- Chapter content
+- Knowledge entry names
+- Knowledge entry content
+
+Phase 4: replace or supplement content search with SQLite FTS5.
+
+Vector and semantic search are not MVP.
+
+## 7. Relationship Integrity (Rust)
+
+`Relationship` is polymorphic (`source_type` + `source_id`, `target_type` + `target_id`). SQLite foreign keys cannot enforce those references, so RelationshipService must.
+
+Before insert or update, Rust must:
+
+- Allow only known entity types (MVP: `chapter`, `knowledge_entry`).
+- Load the source and target rows and reject missing IDs.
+- Require both ends to belong to the same project.
+- If a knowledge type is involved, the entry’s type must exist (built-in global or custom type for that project).
+- Reject cycles only where the product forbids them (chapter parent hierarchy is separate; relationship graphs may be cyclic unless a specific type says otherwise).
+
+On delete of a chapter or knowledge entry, dependent relationship rows must be removed or the delete must be rejected—never leave dangling IDs.
+
+These checks run in the same transaction as the write.
+
+## 8. Project Structure
+
+Use the Tauri default layout. Frontend lives in `src/`. Rust backend lives in `src-tauri/` at the repository root.
+
+```text
+mnemo/
+├── .github/
+├── .cursor/
+│   └── rules/
+├── docs/
+│   ├── PRD.md
+│   ├── ARCHITECTURE.md
+│   ├── DATA_MODEL.md
+│   ├── ROADMAP.md
+│   └── DECISIONS.md
+├── src/
+│   ├── components/
+│   ├── features/
+│   ├── layouts/
+│   ├── pages/
+│   ├── hooks/
+│   ├── services/      # Tauri invoke wrappers only
+│   ├── types/
+│   └── utils/
+├── src-tauri/
+│   ├── src/           # commands, services, repositories
+│   ├── migrations/
+│   ├── capabilities/
+│   └── Cargo.toml
+├── tests/
+├── README.md
+├── LICENSE
+└── .gitignore
+```
+
+## 9. Architecture Rules
+
+- Keep UI components focused and reusable.
+- Put business logic in Rust services, not in React.
+- Put SQL in Rust repositories, not in the frontend.
+- TypeScript `services` only wrap `invoke`.
+- Use UUIDs for persistent entity identifiers.
+- Use database migrations for schema changes.
+- Initialize SQLite and migrations in Phase 0.
+- Avoid unnecessary dependencies.
+- Handle errors explicitly.
+- Never silently discard user data.
+- Keep AI providers replaceable.
+- Do not introduce cloud dependencies into core local functionality.
+
+## 10. Security and Privacy
+
+- User writing data should remain local by default.
+- API keys must not be committed to Git.
+- AI requests should only send the context required for the operation.
+- AI data transmission should be transparent to the user.
+- File system access should be restricted to necessary application capabilities.
+- Backup and restore operations must be handled safely.
+
+## 11. Future Architecture Considerations
+
+Potential future capabilities:
+
+- Cloud synchronization
+- Local AI models
+- Plugin system
+- Cross-platform desktop support
+- Semantic search
+- File-based Markdown storage
+- Cross-project knowledge sharing
+
+These must not complicate the MVP.

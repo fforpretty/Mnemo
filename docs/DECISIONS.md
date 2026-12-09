@@ -1,0 +1,97 @@
+# Mnemo — Architecture Decisions
+
+**Version:** 0.1  
+**Status:** Phase 0 record
+
+This file records choices that other documents depend on. Update it when a decision changes. Do not treat it as a backlog of features.
+
+---
+
+## ADR-001 — SQLite from Phase 0
+
+**Decision:** Open a SQLite database and run migrations during Phase 0. Formal business data uses SQLite from the phase that introduces it (writing in Phase 2, knowledge in Phase 3). In-memory structures and temporary files must not replace persistence.
+
+**Why:** The PRD requires local data that survives restart. Introducing SQLite only in Phase 4 would force a rewrite of writing and knowledge features.
+
+**Not decided here:** Which Rust SQLite crate to use.
+
+---
+
+## ADR-002 — Tauri default directories
+
+**Decision:** Repository root contains `src/` (React frontend) and `src-tauri/` (Rust backend). Do not nest `src-tauri` under `src/`.
+
+**Why:** This matches `create-tauri-app` and keeps CLI paths, capabilities, and docs aligned.
+
+---
+
+## ADR-003 — Where logic lives
+
+**Decision:** TypeScript `src/services/` only wraps Tauri `invoke`. Rust implements services, repositories, and all SQL.
+
+**Why:** Product rules forbid SQL and arbitrary filesystem access in the UI. One place for validation and transactions avoids duplicated business rules.
+
+---
+
+## ADR-004 — MVP product boundary
+
+**Decision:** MVP is a novel writing workspace plus a per-project knowledge base. Tabletop RPG campaign management, timelines, and cross-project knowledge sharing are out of scope.
+
+**Why:** README previously mentioned RPG and timelines; the PRD targets novelists. A single boundary keeps Phase 2–3 small.
+
+---
+
+## ADR-005 — Knowledge types and project scope
+
+**Decision:**
+
+- `KnowledgeEntry.project_id` is required.
+- Built-in knowledge types are global, read-only, `project_id` NULL.
+- Custom knowledge types belong to one project.
+- No cross-project knowledge sharing in the MVP.
+
+**Why:** Entries must stay inside a book/project. Global built-in types avoid reseeding six types per project while still forbidding shared custom lore.
+
+---
+
+## ADR-006 — Search: LIKE then FTS5
+
+**Decision:** Phase 2–3 search uses SQL `LIKE`. Phase 4 upgrades content search to SQLite FTS5.
+
+**Why:** LIKE is enough to ship writing and knowledge search without extra schema. FTS5 is a reliability/quality upgrade, not a blocker for the editor.
+
+---
+
+## ADR-007 — AppSettings in SQLite from Phase 1
+
+**Decision:** The settings page reads and writes SQLite. Do not use `localStorage` as the settings source of truth.
+
+**Why:** One database simplifies backup and restart behavior. Phase 1 needs persistence before writing features exist.
+
+---
+
+## ADR-008 — Phase 4 is reliability, not first database
+
+**Decision:** Phase 4 covers FTS5, backup, restore, autosave recovery, error handling around data, and integrity tests. It does not introduce the database or migrations.
+
+**Why:** Avoids the Phase 2–3 throwaway storage trap described in ADR-001.
+
+---
+
+## ADR-009 — Chapter autosave
+
+**Decision:** The editor holds a draft and dirty flag. After a short idle delay, and on chapter switch or app close, the UI invokes a Rust chapter-update command. The command writes `content`, `word_count`, and `updated_at` in one transaction. Failed saves keep the draft and surface an error. After success, the SQLite row is the source of truth.
+
+**Why:** Matches “never lose user content silently” without a second storage system.
+
+**Not decided here:** Exact debounce interval (an AppSettings value is allowed).
+
+---
+
+## ADR-010 — Polymorphic relationships
+
+**Decision:** `Relationship` uses `source_type` / `source_id` and `target_type` / `target_id`. MVP types are `chapter` and `knowledge_entry`. Rust validates existence, allowed types, and same-project membership inside the write transaction. Deletes must not leave dangling relationship rows. `EntityTag` uses the same validation style.
+
+**Why:** A single relationship table covers chapter↔knowledge and knowledge↔knowledge. SQLite cannot enforce polymorphic foreign keys, so the check belongs in RelationshipService.
+
+**Not decided here:** Closed enum vs free-text `relationship_type` labels (`mentions`, `lives_in`, …).

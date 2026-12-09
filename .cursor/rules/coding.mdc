@@ -1,0 +1,31 @@
+---
+description: Coding standards and development workflow
+alwaysApply: true
+---
+
+# Coding Standards
+
+- TypeScript strict mode.
+- Prefer small, focused components.
+- Use clear and consistent naming.
+- Avoid unnecessary abstractions.
+- Avoid duplicated business logic.
+- Handle errors explicitly.
+- Do not use `any` unless justified.
+- Keep dependencies minimal.
+
+# Development Workflow
+
+Before implementing a feature:
+1. Inspect existing project structure.
+2. Explain the implementation approach.
+3. Identify affected files.
+4. Check whether existing code can be reused.
+
+After implementing:
+1. Run TypeScript checks.
+2. Run relevant tests.
+3. Fix build errors.
+4. Summarize changed files and decisions.
+
+Never rewrite unrelated modules without permission.

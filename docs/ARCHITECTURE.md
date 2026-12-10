@@ -155,7 +155,30 @@ On delete of a chapter or knowledge entry, dependent relationship rows must be r
 
 These checks run in the same transaction as the write.
 
-## 8. Project Structure
+## 8. Knowledge Custom Fields (Phase 3.4)
+
+Custom fields use the existing `KnowledgeType.schema` and `KnowledgeEntry.custom_fields` columns. Formal JSON shapes and retention rules are in `DATA_MODEL.md` and ADR-016.
+
+### Responsibilities
+
+| Layer | Responsibility |
+|---|---|
+| Presentation (React) | Schema editor for **custom** types only; render entry controls from `schema.fields`; build merged `custom_fields` on save; never drop orphan keys; never replace unreadable JSON with `{}` without an explicit user action. |
+| TypeScript `src/services/` | Invoke wrappers only; pass `schema` / `custom_fields` strings through. |
+| Rust services | Own validation of schema / custom_fields JSON when writes are accepted (object root; schema field list rules; reject invalid writes). Coordinate with project writable / archive guards. Reuse existing knowledge-type and knowledge-entry commands—**no new Tauri commands**. |
+| Repositories | Opaque TEXT read/write of the two columns; no SQL interpretation of JSON. |
+
+### Data flow
+
+1. User edits a custom type’s field list → UI produces canonical schema JSON → existing update/create custom-type command → Service validates → repository stores `schema`.
+2. User opens an entry → load entry + resolve type schema → UI renders fields for keys in `schema.fields` (built-in or empty schema → no custom-field controls).
+3. User saves entry → UI merges form values for schema-managed keys with any pre-existing keys outside the schema → existing update-entry command → Service validates → repository stores `custom_fields`.
+
+### Out of scope for this architecture slice
+
+Required-field engines, defaults, dependencies, extra field types, automatic orphan purge, editing built-in type schemas, new tables/migrations/commands.
+
+## 9. Project Structure
 
 Use the Tauri default layout. Frontend lives in `src/`. Rust backend lives in `src-tauri/` at the repository root.
 
@@ -190,7 +213,7 @@ mnemo/
 └── .gitignore
 ```
 
-## 9. Architecture Rules
+## 10. Architecture Rules
 
 - Keep UI components focused and reusable.
 - Put business logic in Rust services, not in React.
@@ -205,7 +228,7 @@ mnemo/
 - Keep AI providers replaceable.
 - Do not introduce cloud dependencies into core local functionality.
 
-## 10. Security and Privacy
+## 11. Security and Privacy
 
 - User writing data should remain local by default.
 - API keys must not be committed to Git.
@@ -214,7 +237,7 @@ mnemo/
 - File system access should be restricted to necessary application capabilities.
 - Backup and restore operations must be handled safely.
 
-## 11. Future Architecture Considerations
+## 12. Future Architecture Considerations
 
 Potential future capabilities:
 

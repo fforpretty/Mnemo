@@ -110,7 +110,11 @@ Tasks:
 - [ ] Seed built-in knowledge types as global read-only rows.
 - [ ] Implement custom knowledge types scoped to a project.
 - [ ] Create and edit knowledge entries (required `project_id`).
-- [ ] Support custom fields.
+- [ ] Phase 3.4 — Support custom fields (ADR-016, minimal dynamic form):
+  - Custom KnowledgeTypes only: edit `schema.fields` with types `text` | `textarea` | `number` | `boolean`.
+  - Entry UI renders and saves `custom_fields` from the type schema using merge + orphan-key retention.
+  - Built-in types stay read-only (no user-configurable schema); no new tables, migrations, or Tauri commands.
+  - Done when a user can define fields on a custom type, edit values on entries of that type, reload without losing orphan keys, and never silently overwrite JSON with `{}` on parse failure.
 - [ ] Implement tags.
 - [ ] Implement knowledge search and filtering with SQL `LIKE`.
 - [ ] Implement knowledge entry details.

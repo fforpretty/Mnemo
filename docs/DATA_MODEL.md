@@ -105,8 +105,40 @@ Fields:
 | name | TEXT | Type name |
 | description | TEXT | Type description |
 | is_builtin | BOOLEAN | Built-in type flag |
-| schema | TEXT | Custom field definitions |
+| schema | TEXT | JSON custom field definitions (see below) |
 | created_at | DATETIME | Creation time |
+
+#### KnowledgeType.schema
+
+`schema` is a JSON object stored as TEXT. Only **custom** types may be given a non-empty field list by users. Built-in types remain read-only; their seeded `schema` stays unused for user configuration (`{}` means no custom fields).
+
+Canonical empty schema: `{"fields": []}`. Legacy `{}` is treated as no custom fields (compatible with early seeds and creates).
+
+Minimal shape:
+
+```json
+{
+  "fields": [
+    { "key": "age", "label": "Age", "type": "number" },
+    { "key": "occupation", "label": "Occupation", "type": "text" },
+    { "key": "personality", "label": "Personality", "type": "textarea" },
+    { "key": "is_alive", "label": "Is Alive", "type": "boolean" }
+  ]
+}
+```
+
+Rules:
+
+- Root must be a JSON object; `fields` must be an array.
+- Each field requires `key`, `label`, and `type`.
+- `key` is the stable identifier, unique within one schema; once created it must not be renamed in place.
+- `label` is non-empty and may change without affecting stored entry values.
+- `type` is only `text`, `textarea`, `number`, or `boolean`.
+- Array order is the UI display order.
+- No required flags, defaults, dependencies, conditional visibility, or field groups in MVP.
+- Removing a field from `fields` does not cascade into entry `custom_fields` data.
+
+Phase 3.4 does not add tables or migrations for schema; the existing column is enough (ADR-016).
 
 ### 2.5 KnowledgeEntry
 
@@ -122,11 +154,35 @@ Fields:
 | name | TEXT | Entry name |
 | summary | TEXT | Short description |
 | content | TEXT | Main content |
-| custom_fields | TEXT | JSON custom fields |
+| custom_fields | TEXT | JSON object of custom field values (see below) |
 | created_at | DATETIME | Creation time |
 | updated_at | DATETIME | Last modification time |
 
 `type_id` must reference a built-in type or a custom type whose `project_id` matches the entry’s `project_id`.
+
+#### KnowledgeEntry.custom_fields
+
+`custom_fields` is a JSON object stored as TEXT. Keys match `schema.fields[].key`. Example:
+
+```json
+{
+  "age": 25,
+  "occupation": "Knight",
+  "personality": "Quiet and cautious",
+  "is_alive": true
+}
+```
+
+Rules:
+
+- Legacy `{}` is an empty object (no values set).
+- A missing key means the field is unset; do not invent defaults on load or save.
+- Value JSON types: `text` / `textarea` → string; `number` → number; `boolean` → boolean.
+- Entry updates **merge**: form values overwrite keys managed by the current type schema; keys not in that schema must be retained.
+- Deleting a schema field does not delete the orphan key in `custom_fields`.
+- Changing a field’s `type` does not auto-convert or delete the stored value; UI must not silently clear incompatible values.
+- Parse failure of existing JSON must not silently rewrite the column to `{}`.
+- No new column or migration in Phase 3.4 (ADR-016).
 
 Examples:
 
@@ -274,6 +330,8 @@ KnowledgeEntry
 - Nested chapters must not form circular parent relationships.
 - Knowledge entries must have a project_id and a valid type_id.
 - Custom knowledge types must belong to a project; built-in types must not.
+- Built-in knowledge types cannot be created, updated, or deleted by users (including their `schema`).
+- Custom-type `schema` and entry `custom_fields` follow ADR-016 merge and orphan-retention rules; UI saves must not drop undisplayed keys.
 - Relationships must reference existing entities in the same project; `project_id` on the row is redundant and must stay consistent.
 - Relationship rows are directed; self-links are forbidden; duplicates of the same endpoints and `relationship_type` are forbidden.
 - Knowledge entry tags must reference a tag and entry in the same project (composite FK).

@@ -650,3 +650,63 @@ fn archived_project_allows_tag_filtered_list() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].id, entry_id);
 }
+
+#[test]
+fn create_rejects_invalid_custom_fields_json_as_validation() {
+    let connection = setup();
+    let project_id = seed_project(&connection, "Novel");
+    let err = knowledge_entry_service::create_knowledge_entry(
+        &connection,
+        CreateKnowledgeEntryInput {
+            project_id,
+            type_id: BUILTIN_CHARACTER_ID.to_string(),
+            name: "Alice".to_string(),
+            summary: None,
+            content: None,
+            custom_fields: Some("[1]".to_string()),
+        },
+    )
+    .expect_err("array root");
+    match err {
+        AppError::Validation(message) => {
+            assert!(message.contains("root must be a JSON object"));
+        }
+        other => panic!("expected Validation, got {other:?}"),
+    }
+}
+
+#[test]
+fn update_preserves_orphan_and_nested_custom_fields() {
+    let connection = setup();
+    let project_id = seed_project(&connection, "Novel");
+    let created = knowledge_entry_service::create_knowledge_entry(
+        &connection,
+        CreateKnowledgeEntryInput {
+            project_id,
+            type_id: BUILTIN_CHARACTER_ID.to_string(),
+            name: "Alice".to_string(),
+            summary: None,
+            content: None,
+            custom_fields: Some(r#"{"age":20,"meta":{"tags":["a"]}}"#.to_string()),
+        },
+    )
+    .expect("create");
+
+    let updated = knowledge_entry_service::update_knowledge_entry(
+        &connection,
+        UpdateKnowledgeEntryInput {
+            id: created.id,
+            name: "Alice".to_string(),
+            summary: String::new(),
+            content: String::new(),
+            custom_fields: r#"{"age":21,"meta":{"tags":["a","b"]},"orphan":true}"#.to_string(),
+        },
+    )
+    .expect("update");
+
+    let parsed: serde_json::Value =
+        serde_json::from_str(&updated.custom_fields).expect("json");
+    assert_eq!(parsed["age"], 21);
+    assert_eq!(parsed["orphan"], true);
+    assert_eq!(parsed["meta"]["tags"][1], "b");
+}

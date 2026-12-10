@@ -147,3 +147,24 @@ This file records choices that other documents depend on. Update it when a decis
 **Why:** Fills ADR-010 gaps without splitting into typed junction tables. Matches Tag’s “delete cleans associations” UX while keeping polymorphic endpoints under Rust validation.
 
 **Not decided here:** Suggested UI label catalogs, undirected/symmetric relationship modes, or relationship graph visualization.
+
+---
+
+## ADR-016 — Custom fields minimal dynamic form (Phase 3.4)
+
+**Decision:** Phase 3.4 ships a **minimal dynamic form** on top of existing `KnowledgeType.schema` and `KnowledgeEntry.custom_fields` TEXT columns.
+
+Scope:
+
+- Only **custom** knowledge types (`is_builtin = false`) may define and edit a field schema. Built-in types stay global and read-only per ADR-005; users cannot configure their `schema`.
+- Allowed field types: `text`, `textarea`, `number`, `boolean` only.
+- No new database tables, no new migration, no new Tauri commands. Reuse create/update knowledge-type and knowledge-entry commands.
+- `schema` JSON shape: root object with a `fields` array of `{ key, label, type }`. Empty schema is `{"fields": []}`; legacy `{}` means no custom fields.
+- `custom_fields` is a JSON object keyed by field `key`. Missing keys mean unset (do not invent defaults).
+- Entry save **merges**: values for keys in the current schema come from the form; keys outside the current schema are retained. Deleting a schema field does **not** delete the corresponding `custom_fields` key. Renaming `label` does not change `key`. Changing `type` does not auto-convert or delete stored values.
+- UI must not drop undisplayed orphan keys on save. JSON parse failure must not silently rewrite storage to `{}`.
+- Archived projects remain read-only for schema and entry edits.
+
+**Why:** PRD/ROADMAP call for custom fields without requiring a full form engine. Passthrough-only leaves no user-visible value; a four-type schema on custom types matches worldbuilding needs while preserving ADR-005 and existing columns.
+
+**Not decided here:** Required fields, default values, field dependencies, grouping, select/date/rich-text types, orphan-key purge UI, or seeding non-empty schemas on built-in types.

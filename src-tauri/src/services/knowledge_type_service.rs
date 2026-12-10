@@ -7,6 +7,7 @@ use crate::models::{
     UpdateCustomKnowledgeTypeInput,
 };
 use crate::repositories::knowledge_type_repository;
+use crate::services::knowledge_field_json;
 use crate::services::project_guard;
 use crate::time_util::utc_now_iso;
 
@@ -29,7 +30,7 @@ pub fn create_custom_knowledge_type(
         .unwrap_or_default()
         .trim()
         .to_string();
-    let schema = normalize_schema(input.schema.as_deref())?;
+    let schema = knowledge_field_json::normalize_schema(input.schema.as_deref())?;
 
     let knowledge_type = KnowledgeType {
         id: Uuid::new_v4().to_string(),
@@ -68,7 +69,7 @@ pub fn update_custom_knowledge_type(
     let knowledge_type = KnowledgeType {
         name: normalize_name(&input.name)?,
         description: input.description.trim().to_string(),
-        schema: normalize_schema(Some(&input.schema))?,
+        schema: knowledge_field_json::normalize_schema(Some(&input.schema))?,
         // Keep identity / ownership immutable.
         ..existing
     };
@@ -138,15 +139,6 @@ fn normalize_name(name: &str) -> Result<String, AppError> {
         ));
     }
     Ok(trimmed.to_string())
-}
-
-fn normalize_schema(schema: Option<&str>) -> Result<String, AppError> {
-    let value = schema.unwrap_or("{}").trim();
-    if value.is_empty() {
-        return Ok("{}".to_string());
-    }
-    // Opaque JSON string for now; reject only obviously non-object empties later if needed.
-    Ok(value.to_string())
 }
 
 fn map_unique_name_error(error: AppError) -> AppError {

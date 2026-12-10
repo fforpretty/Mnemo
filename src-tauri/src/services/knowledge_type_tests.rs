@@ -363,3 +363,54 @@ fn empty_name_is_rejected() {
     .expect_err("empty name");
     assert!(matches!(err, AppError::Validation(_)));
 }
+
+#[test]
+fn create_rejects_invalid_schema_json_as_validation() {
+    let connection = setup();
+    let project_id = seed_project(&connection, "Novel");
+    let err = knowledge_type_service::create_custom_knowledge_type(
+        &connection,
+        CreateCustomKnowledgeTypeInput {
+            project_id,
+            name: "Hero".to_string(),
+            description: None,
+            schema: Some("{".to_string()),
+        },
+    )
+    .expect_err("invalid schema");
+    match err {
+        AppError::Validation(message) => assert!(message.contains("not valid JSON")),
+        other => panic!("expected Validation, got {other:?}"),
+    }
+}
+
+#[test]
+fn update_accepts_canonical_four_type_schema() {
+    let connection = setup();
+    let project_id = seed_project(&connection, "Novel");
+    let created = knowledge_type_service::create_custom_knowledge_type(
+        &connection,
+        CreateCustomKnowledgeTypeInput {
+            project_id,
+            name: "Hero".to_string(),
+            description: None,
+            schema: Some("{}".to_string()),
+        },
+    )
+    .expect("create");
+
+    let updated = knowledge_type_service::update_custom_knowledge_type(
+        &connection,
+        UpdateCustomKnowledgeTypeInput {
+            id: created.id.clone(),
+            name: "Hero".to_string(),
+            description: String::new(),
+            schema: r#"{"fields":[{"key":"age","label":"Age","type":"number"},{"key":"title","label":"Title","type":"text"},{"key":"bio","label":"Bio","type":"textarea"},{"key":"alive","label":"Alive","type":"boolean"}]}"#.to_string(),
+        },
+    )
+    .expect("update schema");
+
+    let parsed: serde_json::Value =
+        serde_json::from_str(&updated.schema).expect("schema json");
+    assert_eq!(parsed["fields"].as_array().unwrap().len(), 4);
+}

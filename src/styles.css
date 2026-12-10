@@ -643,6 +643,39 @@ body.is-resizing-split textarea {
   overflow: auto;
 }
 
+.knowledge-entry-custom-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.knowledge-entry-custom-fields__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.knowledge-entry-custom-fields__body {
+  gap: 0.65rem;
+}
+
+.field--checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.field--checkbox > span {
+  order: 2;
+}
+
+.field--checkbox > input[type="checkbox"] {
+  width: auto;
+  max-width: none;
+  order: 1;
+}
+
 .knowledge-entry-detail__content {
   display: block;
   width: 100%;
@@ -927,6 +960,56 @@ body.is-resizing-split textarea {
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   padding: 1.1rem 1.2rem 1.2rem;
+}
+
+.dialog--wide {
+  width: min(40rem, 100%);
+  max-height: min(90vh, 44rem);
+  overflow: auto;
+}
+
+.knowledge-type-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.knowledge-type-fields__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.knowledge-type-fields__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.knowledge-type-fields__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 0.9fr);
+  gap: 0.45rem 0.55rem;
+  padding: 0.55rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.knowledge-type-fields__cell {
+  margin: 0;
+}
+
+.knowledge-type-fields__row-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  justify-content: flex-end;
 }
 
 .dialog__title {

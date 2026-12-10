@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "../../components/PageHeader";
 import { AppError } from "../../services/errors";
 import {
@@ -81,6 +81,13 @@ import {
   type KnowledgeTypeFormValues,
 } from "./KnowledgeTypeFormDialog";
 import { KnowledgeTypeList, type TypeFilterId } from "./KnowledgeTypeList";
+import {
+  areCustomFieldsDirty,
+  loadEntryCustomFieldsState,
+  pickSchemaFieldDraft,
+  prepareCustomFieldsJsonForSave,
+} from "./knowledgeEntryCustomFieldsState";
+import { parseKnowledgeSchema, type KnowledgeField } from "./knowledgeSchema";
 
 type KnowledgeWorkspaceProps = {
   project: Project;
@@ -194,6 +201,15 @@ export function KnowledgeWorkspace({
   const [leaving, setLeaving] = useState(false);
   const [editorFrozen, setEditorFrozen] = useState(isEditorFrozen());
 
+  /** Full parsed custom_fields for the loaded entry (includes orphans). */
+  const [customFieldsBaseline, setCustomFieldsBaseline] = useState<
+    Record<string, unknown>
+  >({});
+  const [schemaKeys, setSchemaKeys] = useState<string[]>([]);
+  const [customFieldsBlockedReason, setCustomFieldsBlockedReason] = useState<
+    string | null
+  >(null);
+
   const typesTokenRef = useRef(0);
   const tagsTokenRef = useRef(0);
   const entriesTokenRef = useRef(0);
@@ -209,13 +225,29 @@ export function KnowledgeWorkspace({
   const selectedTypeIdRef = useRef<TypeFilterId>("all");
   const selectedTagIdRef = useRef<TagFilterId>("all");
   const dirtyRef = useRef(false);
+  const customFieldsBaselineRef = useRef<Record<string, unknown>>({});
+  const schemaKeysRef = useRef<string[]>([]);
+  const customFieldsBlockedReasonRef = useRef<string | null>(null);
+  const typesRef = useRef<KnowledgeType[]>([]);
 
-  const dirty =
+  const bodyDirty =
     !!loadedEntry &&
     !!draft &&
     (draft.name !== loadedEntry.name ||
       draft.summary !== loadedEntry.summary ||
       draft.content !== loadedEntry.content);
+
+  const customFieldsDirty =
+    !!loadedEntry &&
+    !!draft &&
+    customFieldsBlockedReason === null &&
+    areCustomFieldsDirty(
+      customFieldsBaseline,
+      schemaKeys,
+      draft.customFieldsDraft,
+    );
+
+  const dirty = bodyDirty || customFieldsDirty;
 
   dirtyRef.current = dirty;
   loadedEntryRef.current = loadedEntry;
@@ -223,6 +255,10 @@ export function KnowledgeWorkspace({
   selectedEntryIdRef.current = selectedEntryId;
   selectedTypeIdRef.current = selectedTypeId;
   selectedTagIdRef.current = selectedTagId;
+  customFieldsBaselineRef.current = customFieldsBaseline;
+  schemaKeysRef.current = schemaKeys;
+  customFieldsBlockedReasonRef.current = customFieldsBlockedReason;
+  typesRef.current = types;
 
   useEffect(() => subscribeEditorFrozen(setEditorFrozen), []);
 
@@ -233,6 +269,9 @@ export function KnowledgeWorkspace({
     setSelectedEntryId(null);
     setLoadedEntry(null);
     setDraft(null);
+    setCustomFieldsBaseline({});
+    setSchemaKeys([]);
+    setCustomFieldsBlockedReason(null);
     setEntryError(null);
     setEntryLoading(false);
     setEntryTags([]);
@@ -249,12 +288,29 @@ export function KnowledgeWorkspace({
   }, []);
 
   const applyLoadedEntry = useCallback((entry: KnowledgeEntry) => {
+    const customState = loadEntryCustomFieldsState(entry, typesRef.current);
     setLoadedEntry(entry);
-    setDraft({
-      name: entry.name,
-      summary: entry.summary,
-      content: entry.content,
-    });
+    if (!customState.ok) {
+      setCustomFieldsBaseline({});
+      setSchemaKeys([]);
+      setCustomFieldsBlockedReason(customState.error);
+      setDraft({
+        name: entry.name,
+        summary: entry.summary,
+        content: entry.content,
+        customFieldsDraft: {},
+      });
+    } else {
+      setCustomFieldsBaseline(customState.baseline);
+      setSchemaKeys(customState.schemaKeys);
+      setCustomFieldsBlockedReason(null);
+      setDraft({
+        name: entry.name,
+        summary: entry.summary,
+        content: entry.content,
+        customFieldsDraft: customState.draft,
+      });
+    }
     setEntryError(null);
   }, []);
 
@@ -264,18 +320,42 @@ export function KnowledgeWorkspace({
     if (!current || !currentDraft) {
       return true;
     }
-    if (
+
+    const blockedReason = customFieldsBlockedReasonRef.current;
+    if (blockedReason) {
+      setEntryError(
+        `Cannot save while custom fields data is unsafe: ${blockedReason}`,
+      );
+      return false;
+    }
+
+    const baseline = customFieldsBaselineRef.current;
+    const keys = schemaKeysRef.current;
+    const fieldsDirty = areCustomFieldsDirty(
+      baseline,
+      keys,
+      currentDraft.customFieldsDraft,
+    );
+    const bodyUnchanged =
       currentDraft.name === current.name &&
       currentDraft.summary === current.summary &&
-      currentDraft.content === current.content
-    ) {
+      currentDraft.content === current.content;
+    if (bodyUnchanged && !fieldsDirty) {
       return true;
     }
+
     const trimmedName = currentDraft.name.trim();
     if (!trimmedName) {
       setEntryError("Entry name is required.");
       return false;
     }
+
+    const customFieldsJson = prepareCustomFieldsJsonForSave(
+      baseline,
+      keys,
+      currentDraft.customFieldsDraft,
+    );
+
     setSaving(true);
     setEntryError(null);
     try {
@@ -284,8 +364,7 @@ export function KnowledgeWorkspace({
         name: trimmedName,
         summary: currentDraft.summary,
         content: currentDraft.content,
-        // Preserve opaque custom_fields; never invent or clear via UI.
-        customFields: current.custom_fields,
+        customFields: customFieldsJson,
       });
       if (selectedEntryIdRef.current !== updated.id) {
         return true;
@@ -319,10 +398,13 @@ export function KnowledgeWorkspace({
       setDraft(null);
       return;
     }
+    const baseline = customFieldsBaselineRef.current;
+    const keys = schemaKeysRef.current;
     setDraft({
       name: current.name,
       summary: current.summary,
       content: current.content,
+      customFieldsDraft: pickSchemaFieldDraft(baseline, keys),
     });
     setEntryError(null);
   }, []);
@@ -593,6 +675,9 @@ export function KnowledgeWorkspace({
           setEntryError("Entry does not belong to this project.");
           setLoadedEntry(null);
           setDraft(null);
+          setCustomFieldsBaseline({});
+          setSchemaKeys([]);
+          setCustomFieldsBlockedReason(null);
           return;
         }
         applyLoadedEntry(entry);
@@ -603,6 +688,9 @@ export function KnowledgeWorkspace({
         setEntryError(formatError(error));
         setLoadedEntry(null);
         setDraft(null);
+        setCustomFieldsBaseline({});
+        setSchemaKeys([]);
+        setCustomFieldsBlockedReason(null);
       } finally {
         if (token === entryTokenRef.current) {
           setEntryLoading(false);
@@ -610,6 +698,36 @@ export function KnowledgeWorkspace({
       }
     })();
   }, [selectedEntryId, project.id, applyLoadedEntry]);
+
+  // Types may arrive after an entry load; retry custom-fields init without wiping body draft edits.
+  useEffect(() => {
+    const entry = loadedEntryRef.current;
+    if (!entry || types.length === 0) {
+      return;
+    }
+    if (customFieldsBlockedReasonRef.current === null) {
+      return;
+    }
+    if (dirtyRef.current) {
+      return;
+    }
+    const next = loadEntryCustomFieldsState(entry, types);
+    if (!next.ok) {
+      setCustomFieldsBlockedReason(next.error);
+      return;
+    }
+    setCustomFieldsBaseline(next.baseline);
+    setSchemaKeys(next.schemaKeys);
+    setCustomFieldsBlockedReason(null);
+    setDraft((prev) =>
+      prev
+        ? {
+            ...prev,
+            customFieldsDraft: next.draft,
+          }
+        : prev,
+    );
+  }, [types]);
 
   useEffect(() => {
     if (!selectedEntryId) {
@@ -710,15 +828,14 @@ export function KnowledgeWorkspace({
           projectId: project.id,
           name: values.name,
           description: values.description || null,
-          schema: "{}",
+          schema: values.schema,
         });
       } else if (typeDialog.kind === "edit") {
         await updateCustomKnowledgeType({
           id: typeDialog.type.id,
           name: values.name,
           description: values.description,
-          // Preserve opaque schema; UI does not edit field definitions yet.
-          schema: typeDialog.type.schema,
+          schema: values.schema,
         });
       }
       setTypeDialog({ kind: "closed" });
@@ -1146,6 +1263,26 @@ export function KnowledgeWorkspace({
     return left.relationship.id.localeCompare(right.relationship.id);
   });
 
+  const entryType = useMemo(() => {
+    if (!loadedEntry) {
+      return null;
+    }
+    return types.find((item) => item.id === loadedEntry.type_id) ?? null;
+  }, [loadedEntry, types]);
+
+  const entryTypeIsBuiltin = entryType?.is_builtin ?? false;
+
+  const customFieldDefinitions = useMemo((): KnowledgeField[] => {
+    if (!entryType || entryType.is_builtin || customFieldsBlockedReason) {
+      return [];
+    }
+    const parsed = parseKnowledgeSchema(entryType.schema);
+    if (!parsed.ok) {
+      return [];
+    }
+    return parsed.fields;
+  }, [entryType, customFieldsBlockedReason]);
+
   return (
     <div className="knowledge-workspace">
       <div className="panel knowledge-workspace__header">
@@ -1234,6 +1371,9 @@ export function KnowledgeWorkspace({
           loading={entryLoading}
           saving={saving}
           error={entryError}
+          customFieldsBlockedReason={customFieldsBlockedReason}
+          customFieldDefinitions={customFieldDefinitions}
+          entryTypeIsBuiltin={entryTypeIsBuiltin}
           projectWritable={projectWritable}
           editorFrozen={editorFrozen}
           entryTags={entryTags}

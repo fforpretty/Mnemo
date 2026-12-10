@@ -75,6 +75,8 @@ Built-in knowledge types should include:
 
 Users must also be able to create custom knowledge types **within a project**. Built-in types are global and read-only. Knowledge entries always belong to one project. Cross-project knowledge sharing is not part of the MVP.
 
+On a **custom** knowledge type, users may define a small set of typed custom fields (text, long text, number, boolean). Built-in types do not offer user-configurable field definitions. Entries of a custom type can then fill those fields; values are stored with the entry and must not be silently discarded when the type’s field list changes.
+
 Each knowledge entry should support:
 
 - Name
@@ -82,7 +84,7 @@ Each knowledge entry should support:
 - Description
 - Main content
 - Tags
-- Custom fields
+- Custom fields (values driven by the entry’s type schema when that type defines fields)
 - Related entries
 - Related writing content
 - Creation and modification timestamps

@@ -6,11 +6,23 @@ import type {
   RelationshipDirection,
 } from "../../types/relationship";
 import type { Tag } from "../../types/tag";
+import {
+  applyCustomFieldDraftValue,
+  booleanDraftToChecked,
+  numberDraftToInputValue,
+  numberInputToDraftValue,
+  shouldShowCustomFieldsPanel,
+  textDraftToInputValue,
+  textInputToDraftValue,
+} from "./knowledgeEntryCustomFieldInputs";
+import type { KnowledgeField } from "./knowledgeSchema";
 
 export type KnowledgeEntryDraft = {
   name: string;
   summary: string;
   content: string;
+  /** Schema-managed custom field values only (orphans live in workspace baseline). */
+  customFieldsDraft: Record<string, unknown>;
 };
 
 export type EntryRelationshipRow = {
@@ -32,6 +44,12 @@ type KnowledgeEntryDetailProps = {
   loading: boolean;
   saving: boolean;
   error: string | null;
+  /** When set, Save is blocked so invalid schema/custom_fields JSON cannot be overwritten. */
+  customFieldsBlockedReason: string | null;
+  /** Parsed schema fields for the entry’s type (empty when builtin / none / unsafe). */
+  customFieldDefinitions: KnowledgeField[];
+  /** True when the entry’s knowledge type is built-in (no custom-field panel). */
+  entryTypeIsBuiltin: boolean;
   projectWritable: boolean;
   editorFrozen: boolean;
   entryTags: Tag[];
@@ -81,6 +99,9 @@ export function KnowledgeEntryDetail({
   loading,
   saving,
   error,
+  customFieldsBlockedReason,
+  customFieldDefinitions,
+  entryTypeIsBuiltin,
   projectWritable,
   editorFrozen,
   entryTags,
@@ -102,10 +123,31 @@ export function KnowledgeEntryDetail({
   onEditRelationship,
   onDeleteRelationship,
 }: KnowledgeEntryDetailProps) {
-  const locked = !projectWritable || editorFrozen || saving;
+  const customFieldsBlocked = customFieldsBlockedReason !== null;
+  // Body fields stay editable for viewing/copy; Save is blocked until JSON is safe.
+  const fieldsLocked = !projectWritable || editorFrozen || saving;
+  const saveLocked = fieldsLocked || customFieldsBlocked;
+  const customFieldsLocked = fieldsLocked || customFieldsBlocked;
   const tagsLocked = !projectWritable || editorFrozen || entryTagBusy;
   const relationshipsLocked =
     !projectWritable || editorFrozen || relationshipBusy;
+  const showCustomFields = shouldShowCustomFieldsPanel(customFieldDefinitions, {
+    customFieldsBlocked,
+    typeIsBuiltin: entryTypeIsBuiltin,
+  });
+
+  function patchCustomField(key: string, value: unknown) {
+    if (!draft) {
+      return;
+    }
+    onChange({
+      customFieldsDraft: applyCustomFieldDraftValue(
+        draft.customFieldsDraft,
+        key,
+        value,
+      ),
+    });
+  }
 
   return (
     <section className="panel panel--detail" aria-label="Entry detail">
@@ -124,12 +166,12 @@ export function KnowledgeEntryDetail({
           <div className="editor-header__actions">
             <button
               type="button"
-              disabled={locked || !dirty}
+              disabled={saveLocked || !dirty}
               onClick={onSave}
             >
               {saving ? "Saving…" : "Save"}
             </button>
-            <button type="button" disabled={locked} onClick={onDelete}>
+            <button type="button" disabled={fieldsLocked} onClick={onDelete}>
               Delete
             </button>
           </div>
@@ -141,6 +183,12 @@ export function KnowledgeEntryDetail({
       ) : null}
       {loading ? <p className="status">Loading entry…</p> : null}
       {error ? <p className="status status--error">{error}</p> : null}
+      {customFieldsBlockedReason ? (
+        <p className="status status--error">
+          Custom fields cannot be saved safely: {customFieldsBlockedReason}{" "}
+          Saving is disabled so the stored JSON is not overwritten.
+        </p>
+      ) : null}
 
       {!hasSelection && !loading ? (
         <EmptyState
@@ -155,7 +203,7 @@ export function KnowledgeEntryDetail({
             <span>Name</span>
             <input
               value={draft.name}
-              disabled={locked}
+              disabled={fieldsLocked}
               onChange={(event) => onChange({ name: event.target.value })}
             />
           </label>
@@ -163,10 +211,99 @@ export function KnowledgeEntryDetail({
             <span>Summary</span>
             <input
               value={draft.summary}
-              disabled={locked}
+              disabled={fieldsLocked}
               onChange={(event) => onChange({ summary: event.target.value })}
             />
           </label>
+
+          {showCustomFields ? (
+            <div
+              className="knowledge-entry-custom-fields"
+              aria-label="Custom fields"
+            >
+              <div className="knowledge-entry-custom-fields__header">
+                <span className="field__label">Custom fields</span>
+              </div>
+              <div className="form-stack knowledge-entry-custom-fields__body">
+                {customFieldDefinitions.map((field) => {
+                  const value = draft.customFieldsDraft[field.key];
+                  if (field.type === "textarea") {
+                    return (
+                      <label key={field.key} className="field">
+                        <span>{field.label}</span>
+                        <textarea
+                          value={textDraftToInputValue(value)}
+                          disabled={customFieldsLocked}
+                          rows={3}
+                          onChange={(event) =>
+                            patchCustomField(
+                              field.key,
+                              textInputToDraftValue(event.target.value),
+                            )
+                          }
+                        />
+                      </label>
+                    );
+                  }
+                  if (field.type === "number") {
+                    return (
+                      <label key={field.key} className="field">
+                        <span>{field.label}</span>
+                        <input
+                          type="number"
+                          value={numberDraftToInputValue(value)}
+                          disabled={customFieldsLocked}
+                          onChange={(event) => {
+                            const next = numberInputToDraftValue(
+                              event.target.value,
+                            );
+                            if (next === null) {
+                              return;
+                            }
+                            patchCustomField(field.key, next);
+                          }}
+                        />
+                      </label>
+                    );
+                  }
+                  if (field.type === "boolean") {
+                    return (
+                      <label
+                        key={field.key}
+                        className="field field--checkbox"
+                      >
+                        <span>{field.label}</span>
+                        <input
+                          type="checkbox"
+                          checked={booleanDraftToChecked(value)}
+                          disabled={customFieldsLocked}
+                          onChange={(event) =>
+                            patchCustomField(field.key, event.target.checked)
+                          }
+                        />
+                      </label>
+                    );
+                  }
+                  return (
+                    <label key={field.key} className="field">
+                      <span>{field.label}</span>
+                      <input
+                        type="text"
+                        value={textDraftToInputValue(value)}
+                        disabled={customFieldsLocked}
+                        onChange={(event) =>
+                          patchCustomField(
+                            field.key,
+                            textInputToDraftValue(event.target.value),
+                          )
+                        }
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
 
           <div className="knowledge-entry-tags" aria-label="Entry tags">
             <div className="knowledge-entry-tags__header">
@@ -331,7 +468,7 @@ export function KnowledgeEntryDetail({
             <textarea
               className="knowledge-entry-detail__content"
               value={draft.content}
-              disabled={locked}
+              disabled={fieldsLocked}
               rows={16}
               onChange={(event) => onChange({ content: event.target.value })}
             />

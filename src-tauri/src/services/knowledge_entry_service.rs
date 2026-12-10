@@ -9,6 +9,7 @@ use crate::models::{
 use crate::repositories::{
     knowledge_entry_repository, knowledge_type_repository, relationship_repository, tag_repository,
 };
+use crate::services::knowledge_field_json;
 use crate::services::project_guard;
 use crate::time_util::utc_now_iso;
 
@@ -48,7 +49,8 @@ pub fn create_knowledge_entry(
     let name = normalize_name(&input.name)?;
     let summary = input.summary.unwrap_or_default().trim().to_string();
     let content = input.content.unwrap_or_default();
-    let custom_fields = normalize_custom_fields(input.custom_fields.as_deref());
+    let custom_fields =
+        knowledge_field_json::normalize_custom_fields(input.custom_fields.as_deref())?;
     let now = utc_now_iso();
 
     let entry = KnowledgeEntry {
@@ -83,7 +85,7 @@ pub fn update_knowledge_entry(
         name: normalize_name(&input.name)?,
         summary: input.summary.trim().to_string(),
         content: input.content,
-        custom_fields: normalize_custom_fields(Some(&input.custom_fields)),
+        custom_fields: knowledge_field_json::normalize_custom_fields(Some(&input.custom_fields))?,
         updated_at: utc_now_iso(),
         // project_id and type_id stay immutable.
         ..existing
@@ -170,16 +172,3 @@ fn normalize_name(name: &str) -> Result<String, AppError> {
     Ok(trimmed.to_string())
 }
 
-fn normalize_custom_fields(value: Option<&str>) -> String {
-    match value {
-        None => "{}".to_string(),
-        Some(raw) => {
-            let trimmed = raw.trim();
-            if trimmed.is_empty() {
-                "{}".to_string()
-            } else {
-                trimmed.to_string()
-            }
-        }
-    }
-}

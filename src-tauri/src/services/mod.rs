@@ -1,5 +1,6 @@
 pub mod chapter_service;
 pub mod knowledge_entry_service;
+pub mod knowledge_field_json;
 pub mod knowledge_type_service;
 pub mod project_guard;
 pub mod project_service;

@@ -1,4 +1,5 @@
 pub mod chapter;
+pub mod knowledge_entry;
 pub mod knowledge_type;
 pub mod project;
 pub mod volume;
@@ -6,6 +7,10 @@ pub mod volume;
 pub use chapter::{
     Chapter, ChapterStatus, ChapterSummary, CreateChapterInput, SaveChapterContentInput,
     UpdateChapterInput,
+};
+pub use knowledge_entry::{
+    CreateKnowledgeEntryInput, KnowledgeEntry, KnowledgeEntryDeletePreview,
+    KnowledgeEntrySummary, UpdateKnowledgeEntryInput,
 };
 pub use knowledge_type::{
     CreateCustomKnowledgeTypeInput, KnowledgeType, KnowledgeTypeDeletePreview,

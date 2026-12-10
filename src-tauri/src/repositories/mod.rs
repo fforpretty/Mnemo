@@ -1,4 +1,5 @@
 pub mod chapter_repository;
+pub mod knowledge_entry_repository;
 pub mod knowledge_type_repository;
 pub mod project_repository;
 pub mod volume_repository;

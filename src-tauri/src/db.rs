@@ -23,6 +23,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0003_volumes_chapters",
         include_str!("../migrations/0003_volumes_chapters.sql"),
     ),
+    (
+        "0004_knowledge_types_entries",
+        include_str!("../migrations/0004_knowledge_types_entries.sql"),
+    ),
 ];
 
 pub fn open_and_migrate(path: &Path) -> Result<Connection, AppError> {
@@ -132,5 +136,14 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM chapters", [], |row| row.get(0))
             .expect("count");
         assert_eq!(count, 1);
+
+        let builtins: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM knowledge_types WHERE is_builtin = 1",
+                [],
+                |row| row.get(0),
+            )
+            .expect("builtin count");
+        assert_eq!(builtins, 6);
     }
 }

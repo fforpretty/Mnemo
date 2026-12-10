@@ -12,18 +12,25 @@ import { AppError } from "../../services/errors";
 import { getChapter, saveChapterContent } from "../../services/chapters";
 import type { ChapterSummary } from "../../types/chapter";
 import {
+  createChapterSaveController,
+  type ChapterSaveController,
+  type ChapterSaveStatus,
+} from "./chapterSaveController";
+import {
+  isEditorFrozen,
   registerEditorLeaveActions,
   setEditorDirtyChecker,
+  subscribeEditorFrozen,
 } from "./editorSession";
 import { MilkdownChapterEditor } from "./MilkdownChapterEditor";
 
-type SaveStatus = "idle" | "clean" | "dirty" | "saving" | "error";
+type SaveStatus = "idle" | ChapterSaveStatus;
 
 export type ChapterEditorHandle = {
   /** Returns false if the switch was blocked or deferred to the unsaved dialog. */
   attemptSelectChapter: (next: ChapterSummary | null) => boolean;
   isDirty: () => boolean;
-  /** Save-and-leave helper for workspace back navigation. */
+  /** Flush-save helper for workspace back navigation. */
   saveIfNeeded: () => Promise<boolean>;
   discardAndClear: () => void;
 };
@@ -51,31 +58,46 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
     const [status, setStatus] = useState<SaveStatus>("idle");
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
-    const [pendingSwitch, setPendingSwitch] = useState<PendingSwitch | null>(null);
+    const [pendingSwitch, setPendingSwitch] = useState<PendingSwitch | null>(
+      null,
+    );
+    const [editorFrozen, setEditorFrozenState] = useState(isEditorFrozen);
 
     const activeChapterIdRef = useRef<string | null>(null);
     const loadTokenRef = useRef(0);
-    const saveTokenRef = useRef(0);
     const draftRef = useRef("");
     const baselineRef = useRef("");
     const statusRef = useRef<SaveStatus>("idle");
-    const savingRef = useRef(false);
+    const acceptChangesRef = useRef(false);
+    const projectWritableRef = useRef(projectWritable);
+    const controllerRef = useRef<ChapterSaveController | null>(null);
     const onSelectChapterRef = useRef(onSelectChapter);
     onSelectChapterRef.current = onSelectChapter;
+    projectWritableRef.current = projectWritable;
 
     draftRef.current = draft;
     baselineRef.current = baseline;
     statusRef.current = status;
 
-    const isDirtyStatus = useCallback(
-      () => statusRef.current === "dirty" || statusRef.current === "error",
-      [],
-    );
+    useEffect(() => subscribeEditorFrozen(setEditorFrozenState), []);
+
+    const isDirtyStatus = useCallback(() => {
+      const controller = controllerRef.current;
+      if (controller?.needsPersist()) {
+        return true;
+      }
+      const current = statusRef.current;
+      return (
+        current === "dirty" ||
+        current === "saving" ||
+        current === "error"
+      );
+    }, []);
 
     const discardAndClear = useCallback(() => {
       loadTokenRef.current += 1;
-      saveTokenRef.current += 1;
-      savingRef.current = false;
+      controllerRef.current?.cancel();
+      acceptChangesRef.current = false;
       activeChapterIdRef.current = null;
       setDocumentKey(null);
       setTitle("");
@@ -90,6 +112,8 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
 
     const applyLoadedChapter = useCallback(
       (chapterId: string, chapterTitle: string, content: string) => {
+        controllerRef.current?.cancel();
+        acceptChangesRef.current = false;
         activeChapterIdRef.current = chapterId;
         setDocumentKey(`${chapterId}:${Date.now()}`);
         setTitle(chapterTitle);
@@ -103,82 +127,85 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       [],
     );
 
-    const saveCurrent = useCallback(async (): Promise<boolean> => {
-      const chapterId = activeChapterIdRef.current;
-      if (!chapterId || savingRef.current) {
-        return false;
+    const flushSave = useCallback(async (): Promise<boolean> => {
+      if (!activeChapterIdRef.current) {
+        return true;
       }
-      if (!projectWritable) {
+      if (!projectWritableRef.current) {
         setStatus("error");
         setError("Archived projects cannot be edited.");
         return false;
       }
-
-      const snapshot = draftRef.current;
-      const token = ++saveTokenRef.current;
-      savingRef.current = true;
-      setStatus("saving");
-      setError(null);
-
-      try {
-        const saved = await saveChapterContent({
-          id: chapterId,
-          content: snapshot,
-        });
-        if (
-          token !== saveTokenRef.current ||
-          activeChapterIdRef.current !== chapterId
-        ) {
-          return false;
-        }
-        setBaseline(snapshot);
-        baselineRef.current = snapshot;
-        if (draftRef.current === snapshot) {
-          setStatus("clean");
-        } else {
-          setStatus("dirty");
-        }
-        setTitle(saved.title);
-        return true;
-      } catch (err) {
-        if (
-          token !== saveTokenRef.current ||
-          activeChapterIdRef.current !== chapterId
-        ) {
-          return false;
-        }
-        setStatus("error");
-        setError(formatError(err));
-        return false;
-      } finally {
-        if (token === saveTokenRef.current) {
-          savingRef.current = false;
-        }
+      const controller = controllerRef.current;
+      if (!controller) {
+        return !isDirtyStatus();
       }
-    }, [projectWritable]);
+      if (!controller.needsPersist()) {
+        return true;
+      }
+      return controller.flush();
+    }, [isDirtyStatus]);
+
+    useEffect(() => {
+      const controller = createChapterSaveController({
+        getDraft: () => draftRef.current,
+        getBaseline: () => baselineRef.current,
+        persist: async (snapshot) => {
+          const chapterId = activeChapterIdRef.current;
+          if (!chapterId) {
+            throw new Error("No active chapter to save.");
+          }
+          if (!projectWritableRef.current) {
+            throw new Error("Archived projects cannot be edited.");
+          }
+          const saved = await saveChapterContent({
+            id: chapterId,
+            content: snapshot,
+          });
+          // Title may change elsewhere; keep local title in sync when present.
+          setTitle(saved.title);
+        },
+        onStatusChange: (next) => {
+          setStatus(next);
+        },
+        onError: (message) => {
+          setError(message);
+        },
+        onBaselineCommit: (snapshot) => {
+          baselineRef.current = snapshot;
+          setBaseline(snapshot);
+        },
+        formatError,
+      });
+      controllerRef.current = controller;
+      return () => {
+        controller.cancel();
+        if (controllerRef.current === controller) {
+          controllerRef.current = null;
+        }
+      };
+    }, []);
 
     useEffect(() => {
       setEditorDirtyChecker(isDirtyStatus);
       registerEditorLeaveActions({
         isDirty: isDirtyStatus,
-        save: async () => {
-          if (!isDirtyStatus()) {
-            return true;
-          }
-          return saveCurrent();
-        },
+        flushSave,
         discard: discardAndClear,
       });
       return () => {
         setEditorDirtyChecker(null);
         registerEditorLeaveActions(null);
       };
-    }, [discardAndClear, isDirtyStatus, saveCurrent]);
+    }, [discardAndClear, flushSave, isDirtyStatus]);
 
     useImperativeHandle(
       ref,
       () => ({
         attemptSelectChapter(next) {
+          if (isEditorFrozen()) {
+            return false;
+          }
           const currentId = activeChapterIdRef.current;
           if ((!next && !currentId) || next?.id === currentId) {
             onSelectChapterRef.current(next);
@@ -193,19 +220,18 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
         },
         isDirty: isDirtyStatus,
         async saveIfNeeded() {
-          if (!isDirtyStatus()) {
-            return true;
-          }
-          return saveCurrent();
+          return flushSave();
         },
         discardAndClear,
       }),
-      [discardAndClear, isDirtyStatus, saveCurrent],
+      [discardAndClear, flushSave, isDirtyStatus],
     );
 
     useEffect(() => {
       if (!chapter) {
         loadTokenRef.current += 1;
+        controllerRef.current?.cancel();
+        acceptChangesRef.current = false;
         activeChapterIdRef.current = null;
         setDocumentKey(null);
         setTitle("");
@@ -226,6 +252,8 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
 
       const chapterId = chapter.id;
       const token = ++loadTokenRef.current;
+      controllerRef.current?.cancel();
+      acceptChangesRef.current = false;
       setLoading(true);
       setError(null);
 
@@ -248,9 +276,10 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
           setError(formatError(err));
           setStatus("error");
         } finally {
-          if (token === loadTokenRef.current) {
-            setLoading(false);
+          if (token !== loadTokenRef.current) {
+            return;
           }
+          setLoading(false);
         }
       })();
     }, [chapter, projectId, applyLoadedChapter]);
@@ -264,7 +293,8 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
         return;
       }
       if (action === "discard") {
-        // Drop dirty state; do not write. Incoming chapter load remounts the editor.
+        controllerRef.current?.cancel();
+        acceptChangesRef.current = false;
         setStatus("clean");
         setError(null);
         draftRef.current = baselineRef.current;
@@ -274,7 +304,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
         onSelectChapterRef.current(next);
         return;
       }
-      const ok = await saveCurrent();
+      const ok = await flushSave();
       if (!ok) {
         return;
       }
@@ -283,17 +313,87 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       onSelectChapterRef.current(next);
     }
 
+    function handleEditActivity() {
+      if (
+        editorFrozen ||
+        !acceptChangesRef.current ||
+        activeChapterIdRef.current === null
+      ) {
+        return;
+      }
+      // Show Unsaved as soon as the user types / starts IME, even before markdownUpdated.
+      setStatus((current) => (current === "saving" ? current : "dirty"));
+    }
+
+    function handleCompositionEnd() {
+      if (
+        editorFrozen ||
+        !acceptChangesRef.current ||
+        activeChapterIdRef.current === null
+      ) {
+        return;
+      }
+      // Cancelled IME with no committed change should not stay Unsaved.
+      if (
+        draftRef.current === baselineRef.current &&
+        !controllerRef.current?.needsPersist()
+      ) {
+        setStatus((current) => (current === "saving" ? current : "clean"));
+      }
+    }
+
     function handleMarkdownChange(markdown: string) {
       if (activeChapterIdRef.current === null) {
         return;
       }
+
+      // Scheme A: ignore Milkdown init / content hydration until accepting edits.
+      if (!acceptChangesRef.current) {
+        acceptChangesRef.current = true;
+        draftRef.current = markdown;
+        baselineRef.current = markdown;
+        setDraft(markdown);
+        setBaseline(markdown);
+        setStatus("clean");
+        setError(null);
+        return;
+      }
+
+      if (editorFrozen) {
+        return;
+      }
+
       setDraft(markdown);
       draftRef.current = markdown;
-      if (markdown === baselineRef.current) {
-        setStatus((current) => (current === "saving" ? current : "clean"));
-      } else {
+      // Keep UI in sync immediately; controller also emits dirty/clean.
+      if (markdown !== baselineRef.current) {
         setStatus((current) => (current === "saving" ? current : "dirty"));
       }
+      controllerRef.current?.schedule();
+    }
+
+    async function handleManualSave() {
+      if (editorFrozen) {
+        return;
+      }
+      if (!projectWritableRef.current) {
+        setStatus("error");
+        setError("Archived projects cannot be edited.");
+        return;
+      }
+      await controllerRef.current?.saveNow();
+    }
+
+    async function handleRetry() {
+      if (editorFrozen) {
+        return;
+      }
+      if (!projectWritableRef.current) {
+        setStatus("error");
+        setError("Archived projects cannot be edited.");
+        return;
+      }
+      await controllerRef.current?.saveNow();
     }
 
     const statusLabel = (() => {
@@ -301,7 +401,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
         case "clean":
           return "Saved";
         case "dirty":
-          return "Unsaved changes";
+          return "Unsaved";
         case "saving":
           return "Saving…";
         case "error":
@@ -311,6 +411,17 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       }
     })();
 
+    const editingLocked = editorFrozen || !projectWritable;
+
+    const canManualSave =
+      Boolean(chapter) &&
+      projectWritable &&
+      !editorFrozen &&
+      !loading &&
+      status !== "saving" &&
+      status !== "clean" &&
+      status !== "idle";
+
     return (
       <section className="panel panel--editor" aria-label="Editor">
         <div className="panel-toolbar editor-header">
@@ -318,7 +429,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
             title={chapter ? title || chapter.title : "Editor"}
             description={
               chapter
-                ? "Markdown is stored in SQLite. Save manually when ready."
+                ? "Markdown autosaves to SQLite after you pause typing. You can also save manually."
                 : "Select a chapter to edit its Markdown body."
             }
           />
@@ -329,17 +440,19 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
             >
               {statusLabel}
             </span>
+            {status === "error" ? (
+              <button
+                type="button"
+                disabled={!chapter || editingLocked || loading}
+                onClick={() => void handleRetry()}
+              >
+                Retry
+              </button>
+            ) : null}
             <button
               type="button"
-              disabled={
-                !chapter ||
-                !projectWritable ||
-                loading ||
-                status === "saving" ||
-                status === "clean" ||
-                status === "idle"
-              }
-              onClick={() => void saveCurrent()}
+              disabled={!canManualSave}
+              onClick={() => void handleManualSave()}
             >
               Save
             </button>
@@ -364,7 +477,9 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
             documentKey={documentKey}
             initialMarkdown={baseline}
             onMarkdownChange={handleMarkdownChange}
-            disabled={!projectWritable}
+            onEditActivity={handleEditActivity}
+            onCompositionEnd={handleCompositionEnd}
+            disabled={editingLocked}
           />
         ) : null}
 
@@ -393,7 +508,10 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
                 >
                   Discard and switch
                 </button>
-                <button type="button" onClick={() => void handlePending("cancel")}>
+                <button
+                  type="button"
+                  onClick={() => void handlePending("cancel")}
+                >
                   Cancel
                 </button>
               </div>

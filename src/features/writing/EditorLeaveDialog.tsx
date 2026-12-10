@@ -2,22 +2,30 @@ import { useEffect, useState } from "react";
 import {
   isLeaveBusy,
   resolveLeavePrompt,
+  subscribeLeaveBusy,
   subscribeLeavePrompt,
+  type LeavePromptKind,
+  type LeavePromptView,
 } from "./editorSession";
 
 /**
- * Host for the shared leave-workspace prompt. Mount once near the app root.
+ * Host for the shared leave / quit prompt. Mount once near the app root.
  */
 export function EditorLeaveDialog() {
-  const [open, setOpen] = useState(false);
+  const [view, setView] = useState<LeavePromptView>({
+    open: false,
+    kind: "leave",
+  });
+  const [busy, setBusy] = useState(isLeaveBusy());
 
-  useEffect(() => subscribeLeavePrompt(setOpen), []);
+  useEffect(() => subscribeLeavePrompt(setView), []);
+  useEffect(() => subscribeLeaveBusy(setBusy), []);
 
-  if (!open) {
+  if (!view.open) {
     return null;
   }
 
-  const busy = isLeaveBusy();
+  const copy = copyForKind(view.kind);
 
   return (
     <div className="dialog-backdrop" role="presentation">
@@ -30,24 +38,21 @@ export function EditorLeaveDialog() {
         <h2 id="leave-workspace-title" className="dialog__title">
           Unsaved changes
         </h2>
-        <p>
-          The current chapter has unsaved Markdown. Save before leaving, discard
-          the draft, or stay in the editor.
-        </p>
+        <p>{copy.description}</p>
         <div className="dialog__actions">
           <button
             type="button"
             disabled={busy}
             onClick={() => resolveLeavePrompt("save")}
           >
-            Save and leave
+            {copy.save}
           </button>
           <button
             type="button"
             disabled={busy}
             onClick={() => resolveLeavePrompt("discard")}
           >
-            Discard and leave
+            {copy.discard}
           </button>
           <button
             type="button"
@@ -60,4 +65,25 @@ export function EditorLeaveDialog() {
       </div>
     </div>
   );
+}
+
+function copyForKind(kind: LeavePromptKind): {
+  description: string;
+  save: string;
+  discard: string;
+} {
+  if (kind === "quit") {
+    return {
+      description:
+        "The current chapter has unsaved Markdown. Save before quitting, discard the draft, or stay in the app.",
+      save: "Save and quit",
+      discard: "Discard and quit",
+    };
+  }
+  return {
+    description:
+      "The current chapter has unsaved Markdown. Save before leaving, discard the draft, or stay in the editor.",
+    save: "Save and leave",
+    discard: "Discard and leave",
+  };
 }

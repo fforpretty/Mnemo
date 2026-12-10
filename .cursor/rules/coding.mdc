@@ -1,6 +1,5 @@
 ---
-description: Coding standards and development workflow
-alwaysApply: false
+alwaysApply: true
 ---
 # Coding Standards
 

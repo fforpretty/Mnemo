@@ -26,6 +26,13 @@ export type MilkdownChapterEditorProps = {
   documentKey: string;
   initialMarkdown: string;
   onMarkdownChange: (markdown: string) => void;
+  /**
+   * Fires on local typing / IME composition start, before markdown may update.
+   * Used to show Unsaved immediately while composing.
+   */
+  onEditActivity?: () => void;
+  /** Fires when IME composition ends; parent can clear optimistic Unsaved if draft unchanged. */
+  onCompositionEnd?: () => void;
   disabled?: boolean;
 };
 
@@ -33,11 +40,17 @@ function MilkdownInner({
   documentKey,
   initialMarkdown,
   onMarkdownChange,
+  onEditActivity,
+  onCompositionEnd,
   disabled = false,
 }: MilkdownChapterEditorProps) {
   const initialRef = useRef(initialMarkdown);
   const onChangeRef = useRef(onMarkdownChange);
+  const onEditActivityRef = useRef(onEditActivity);
+  const onCompositionEndRef = useRef(onCompositionEnd);
   onChangeRef.current = onMarkdownChange;
+  onEditActivityRef.current = onEditActivity;
+  onCompositionEndRef.current = onCompositionEnd;
 
   useEditor(
     (root) =>
@@ -69,8 +82,27 @@ function MilkdownInner({
     action(editor);
   }
 
+  function notifyEditActivity() {
+    if (disabled) {
+      return;
+    }
+    onEditActivityRef.current?.();
+  }
+
+  function notifyCompositionEnd() {
+    if (disabled) {
+      return;
+    }
+    onCompositionEndRef.current?.();
+  }
+
   return (
-    <div className={`milkdown-chapter ${disabled ? "is-disabled" : ""}`}>
+    <div
+      className={`milkdown-chapter ${disabled ? "is-disabled" : ""}`}
+      onBeforeInput={notifyEditActivity}
+      onCompositionStart={notifyEditActivity}
+      onCompositionEnd={notifyCompositionEnd}
+    >
       <div className="editor-toolbar" role="toolbar" aria-label="Formatting">
         <button
           type="button"

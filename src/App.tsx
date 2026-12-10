@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { installAppCloseGuard } from "./features/writing/appCloseGuard";
 import { EditorLeaveDialog } from "./features/writing/EditorLeaveDialog";
 import { requestLeaveWorkspace } from "./features/writing/editorSession";
 import { AppShell } from "./layouts/AppShell";
@@ -11,6 +12,8 @@ import { WritingPage } from "./pages/WritingPage";
 export function App() {
   const [activePage, setActivePage] = useState<AppPage>("home");
   const [navigating, setNavigating] = useState(false);
+
+  useEffect(() => installAppCloseGuard(), []);
 
   async function handleNavigate(page: AppPage) {
     if (page === activePage || navigating) {

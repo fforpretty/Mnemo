@@ -240,6 +240,8 @@ Scope:
 
 **Not decided here:** Backup file naming/location UX, scheduled backups, or export formats beyond the SQLite snapshot.
 
+**Supplemented by:** ADR-022 locks Phase 4.3 connection lifecycle, validation, UI entry points, and fail-back behavior. The seven runtime constraints above remain in force. Scheduled backups and non-SQLite export formats remain out of scope.
+
 ---
 
 ## ADR-021 — SQLite WAL strategy
@@ -255,3 +257,87 @@ Scope:
 **Why:** Mnemo is a local writing and knowledge app; durability of user data outranks peak write throughput. With WAL, `synchronous = FULL` gives stronger durability on commit across power loss. Matching test and production connection settings prevents config-only drift. Default automatic checkpoint avoids extra operational complexity in MVP.
 
 **Not decided here:** Custom checkpoint intervals, additional PRAGMA tuning, or other database performance projects beyond this WAL + FULL lock.
+
+---
+
+## ADR-022 — Phase 4.3 backup and restore design
+
+**Decision:** Detailed design for implementing ADR-020. ADR-020’s seven constraints are not replaced.
+
+### Backup
+
+1. Create the snapshot with SQLite `VACUUM INTO` only. Do not copy the live main database file. Do not copy `-wal` / `-shm` sidecars as the backup method.
+2. Hold the shared database mutex for the entire backup so other commands cannot write mid-snapshot.
+3. The user-chosen final path must not already exist when the backup is committed there.
+4. Write via an app-controlled temporary path in the **same directory** as the user-chosen destination (`VACUUM INTO` temp), open that temp file on a separate connection, and run `integrity_check`. Only after verification succeeds, publish to the final path.
+5. **Final publish (Phase 4.3-C lock-in):** do **not** use ordinary `fs::rename` to publish the backup. On Windows, `fs::rename` may replace an existing destination, which violates no-clobber. Publish with same-directory `hard_link(temp, destination)` then `remove_file(temp)`:
+   - If the destination already exists, `hard_link` must fail and the existing file must remain untouched.
+   - If the filesystem does not support hard links, fail with a clear I/O error. Do **not** fall back to copy or overwrite rename.
+   - Temp and destination must stay on the same filesystem (same parent directory satisfies this).
+   - If publish succeeds but deleting the temporary directory entry fails, the backup at the destination is still valid; a residual temp name may remain (best-effort cleanup).
+   - If verification or publish fails before the destination is linked, delete the temp file and leave any pre-existing user path untouched.
+6. Backup success requires the post-`VACUUM INTO` `integrity_check` on the temp snapshot to pass **and** a successful no-clobber publish to the final path.
+7. The final path comes from a native save-file dialog (Tauri dialog plugin or equivalent). Default suggested name may include a timestamp; exact default string is an implementation detail.
+8. Backup does not create schema migrations or business tables.
+
+### Restore — candidate validation
+
+1. Validate before the candidate can become the live database. Validation must not make the candidate the live DB.
+2. Open the candidate on an **independent** connection. Do not use the live `Db` connection for candidate I/O.
+3. Do **not** modify the user-selected candidate file during validation (no migrations, no writes on that path).
+4. Run `PRAGMA integrity_check` on the candidate (same pass rules as Phase 4.1: exactly one row `ok`).
+5. Read `schema_migrations`. Compatibility:
+   - **Reject** if the candidate lists any migration version **not** in the application’s known `MIGRATIONS` set (newer / unknown schema).
+   - **Allow** candidates whose applied versions are a subset of known migrations (older or equal). Forward migration happens only after a successful file switch, via live `open_and_migrate`.
+6. Before switching live, prove that an older candidate can upgrade: create an **app-owned staging copy** from the candidate (consistent snapshot, e.g. `VACUUM INTO` staging from a read of the candidate, or equivalent that does not write the user file), run `open_and_migrate` on staging only. If staging upgrade or integrity fails, delete staging, abort restore, leave live DB and candidate file unchanged.
+7. `PRAGMA foreign_key_check` is **not** required for Phase 4.3 MVP. `integrity_check` covers physical structure; SQLite FK checks do not cover polymorphic relationship endpoints. Revisit later only if product evidence warrants it.
+8. Distinct error surfaces: candidate validation failure vs switch/open failure vs rolled-back failure vs **database unavailable** after rollback failure.
+
+### Connection lifecycle
+
+1. Change managed state from `Mutex<Connection>` to `Mutex<Option<Connection>>` (or equivalent) so the app can represent “no usable live connection.”
+2. Shared `lock_db` (all commands): if `None`, fail immediately with a stable unavailable code (e.g. `DATABASE_UNAVAILABLE`) and do not open ad-hoc connections around the mutex.
+3. **Backup:** lock mutex, require `Some`, hold guard for `VACUUM INTO` + related work, then release.
+4. **Restore exclusive access:** lock mutex, `take` the `Connection` leaving `None` so concurrent commands see unavailable; perform checked close; on close failure, put the connection back `Some` and abort restore (live DB remains usable).
+5. Closing must use `Connection::close()` (or equivalent fallible API). **Do not** treat `Drop` as a success-checked close.
+6. After successful file switch, `open_and_migrate` the live path, verify config (WAL/FULL/foreign_keys) and integrity via that path, then store `Some(new_connection)` and release the mutex.
+7. If reopen after switch fails, attempt fail-back (below). If fail-back also cannot produce a working `Some(connection)`, leave `None` and report **database unavailable**—commands must keep failing closed until a later successful open/restore/restart recovery path exists.
+8. Estimate: every command `lock_db` (projects, volumes, chapters, knowledge, tags, relationships, search, health) must understand `Option`; prefer one shared helper over divergent copies.
+
+### Restore — switch, sidecars, rollback
+
+Ordered steps:
+
+1. Frontend leave-guard: require clean editors (save/discard) before invoking restore; show busy UI; block repeat clicks.
+2. Validate candidate + staging upgrade proof (above); never point live path at an unvalidated file.
+3. Create a **safety copy** of the current live database with `VACUUM INTO` (mutex-held), then integrity-check that safety copy. If this fails, abort; live DB unchanged.
+4. Take restore exclusive access; fallible-close old connection; on close failure restore `Some` and abort.
+5. Remove live `-wal` / `-shm` sidecars for the live main path (including known Windows naming variants). Do not leave an old WAL paired with a replaced main file.
+6. Replace the live main file with the prepared staging database (staging already migrated/verified). Prefer replace within the app data directory using patterns that work on Windows (close handles first; replace/rename with clear errors; retry only if an evidence-based transient sharing violation appears).
+7. `open_and_migrate` live path; on success install `Some(connection)` and clear busy/unavailable.
+8. On any failure after the live file was disturbed: restore the safety copy over the live path, clear sidecars, `open_and_migrate`, install `Some`. Report **rolled back** if that succeeds.
+9. If fail-back cannot reopen: leave `None`, report **database unavailable** with an explicit message that the user must not assume writes succeeded; do not silently continue.
+
+Windows note: replacing an open SQLite file is unsafe; exclusive close is mandatory before replace. Prefer staging + replace of the final live name over in-place edits of the user candidate.
+
+### User experience
+
+1. Entry point: Settings → Data — **Backup** and **Restore** actions (manual only).
+2. Backup uses a native **save** dialog; Restore uses a native **open** dialog.
+3. Restore requires a second confirmation that states the current database will be replaced and that an automatic safety snapshot is created first.
+4. While backup/restore runs, show busy state and disable those actions.
+5. After **successful** restore: clear deep links, leave writing/knowledge workspaces, navigate to a safe page (Home or project list), and drop in-memory editor drafts—the restored DB is the source of truth and prior entity IDs may be absent.
+6. Surface distinct outcomes: validation rejected (live unchanged); switch failed but rolled back (live restored); database unavailable (rollback failed or reopen failed).
+7. Out of scope: scheduled backups, backup catalogs, cloud sync, multi-slot backup managers.
+
+### Why
+
+Mutex-only coordination matches the existing single-connection command model. `Option<Connection>` makes “closed for restore” and “unavailable after catastrophic fail-back” observable. Temp/staging/`VACUUM INTO` keep user backup files and the live path from being half-upgraded. Checked `close` avoids Windows replace races that `Drop` cannot report. Backup publish uses `hard_link` rather than `rename` so Windows cannot clobber an existing destination; unsupported hard-link volumes fail closed instead of copying unsafely.
+
+### Not decided here
+
+- Exact default backup filename template and whether the save dialog filters `*.sqlite` only.
+- Exact Tauri dialog plugin version / permission strings (chosen at implementation; must not grant broad filesystem access beyond dialog-selected paths and the app data DB).
+- Automatic app relaunch as the primary restore mechanism (in-process `Option<Connection>` is the chosen MVP path; relaunch remains a possible future escape hatch).
+- Retention/cleanup policy for safety copies and staging files beyond “delete on success / best-effort delete on abort.”
+- Whether Settings should expose a read-only “database unavailable” banner globally vs only on Data actions.

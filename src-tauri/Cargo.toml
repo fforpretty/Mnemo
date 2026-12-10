@@ -20,6 +20,9 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 thiserror = "2"
 uuid = { version = "1", features = ["v4"] }
 
+[dev-dependencies]
+sha2 = "0.10"
+
 [profile.release]
 codegen-units = 1
 lto = true

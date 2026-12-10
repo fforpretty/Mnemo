@@ -128,7 +128,7 @@ Users can manage worldbuilding for a project and connect it with chapters. Entri
 
 ## Phase 4 — Data Reliability
 
-**Goal:** Harden local data and ship project-scoped search. This phase does **not** introduce SQLite for the first time. Order is fixed by ADR-017–021.
+**Goal:** Harden local data and ship project-scoped search. This phase does **not** introduce SQLite for the first time. Order is fixed by ADR-017–022.
 
 ### 4.1 Database Hardening
 
@@ -148,10 +148,24 @@ Users can manage worldbuilding for a project and connect it with chapters. Entri
 
 ### 4.3 Backup & Restore
 
-- [ ] Implement backup/restore under ADR-020 runtime constraints (consistent snapshot via `VACUUM INTO`; coordinate writes during backup; stop writes and close connections before restore; handle WAL/SHM sidecars; validate integrity + migration status before switch; keep a safety copy and fail back on switch failure; reopen and re-check integrity after success).
-- [ ] Do not back up by copying a live main database file.
-- [ ] Explicit error handling around backup, restore, and integrity failures.
-- [ ] Restore-gate `integrity_check` and migration checks belong here (candidate DB before switch + post-reopen check), distinct from Phase 4.1 startup hardening checks.
+Design is locked by ADR-020 (runtime constraints) and ADR-022 (detailed design). No business-table Migration.
+
+Acceptance targets:
+
+- Manual Backup / Restore from Settings → Data only (no schedules, catalogs, or cloud sync).
+- Backup: mutex-held `VACUUM INTO` → temp integrity_check → rename to save-dialog path; never copy live main/WAL/SHM.
+- Restore: independent candidate validation (integrity + known `schema_migrations`); staging upgrade proof without writing the user file; live safety copy; fallible connection close; WAL/SHM handling; switch; `open_and_migrate`; fail-back to safety copy; `DATABASE_UNAVAILABLE` if fail-back cannot reopen.
+- Distinct user-visible outcomes: validation rejected; rolled back; unavailable.
+- After successful restore, UI leaves workspaces and drops drafts so stale entity IDs are not edited.
+
+Implementation slices:
+
+- [x] **4.3-B (docs):** ADR-022 + ARCHITECTURE / DATA_MODEL / ROADMAP alignment (this slice).
+- [ ] **4.3-C:** `Mutex<Option<Connection>>` + shared `lock_db` unavailable behavior; backup command (`VACUUM INTO`, temp verify, rename).
+- [ ] **4.3-D:** Candidate validation + staging upgrade proof + restore switch, sidecar handling, safety-copy fail-back, unavailable state.
+- [ ] **4.3-E:** Settings → Data UI, native save/open dialogs, restore confirmation, busy state, post-success UI reset, error mapping.
+- [ ] Explicit error handling around backup, restore, integrity, close, and fail-back failures.
+- [ ] Restore-gate `integrity_check` and migration checks remain distinct from Phase 4.1 startup hardening checks.
 
 ### 4.4 FTS5 Optimization
 
@@ -165,7 +179,7 @@ Users can manage worldbuilding for a project and connect it with chapters. Entri
 
 - [ ] Autosave regression (failure and recovery paths). Treat as verification only; do not expand into a new autosave feature unless defects are found.
 - [ ] Write-path transaction regression and relationship-cleanup regression.
-- [ ] Database recovery / restore tests (including ADR-020 fail-back behavior).
+- [ ] Database recovery / restore tests (including ADR-020 / ADR-022 fail-back and unavailable behavior).
 - [ ] Large-project search tests.
 - [ ] Sync docs only if implementation locks a detail already marked “not decided” elsewhere—do not re-open ADR-021 `synchronous`.
 

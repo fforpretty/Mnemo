@@ -4,6 +4,9 @@ use serde::Serialize;
 pub enum AppError {
     #[error("{0}")]
     Database(String),
+    /// Live database connection is not available (`Mutex<Option<Connection>>` is `None`).
+    #[error("{0}")]
+    Unavailable(String),
     #[error("{0}")]
     Io(String),
     #[error("{0}")]
@@ -37,6 +40,7 @@ impl From<AppError> for CommandError {
     fn from(error: AppError) -> Self {
         let code = match &error {
             AppError::Database(_) => "DATABASE",
+            AppError::Unavailable(_) => "DATABASE_UNAVAILABLE",
             AppError::Io(_) => "IO",
             AppError::Validation(_) => "VALIDATION",
             AppError::NotFound(_) => "NOT_FOUND",

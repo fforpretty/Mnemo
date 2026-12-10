@@ -1,4 +1,6 @@
+pub mod backup;
 pub mod chapters;
+pub mod db_lock;
 pub mod health;
 pub mod knowledge_entries;
 pub mod knowledge_types;

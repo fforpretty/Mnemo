@@ -79,6 +79,18 @@ All SQL stays in repositories (or equivalent data-access modules) in Rust.
 
 SQLite is initialized in Phase 0: open a database file in the application data directory and run migrations on startup. Formal business tables are added in the phase that introduces those features. Repositories write those tables directly. In-memory collections or throwaway files must not stand in for persistence.
 
+Connection management (Phase 4.1 / 4.3):
+
+- Production open path configures `foreign_keys`, `synchronous = FULL`, and `journal_mode = WAL`, then migrates and runs startup `integrity_check` (ADR-021).
+- Managed state holds at most one live business connection behind a mutex. Phase 4.3 uses `Mutex<Option<Connection>>` (ADR-022) so restore can clear the connection and so a failed fail-back can leave the database **unavailable** without pretending a live handle exists.
+- Commands obtain the connection through a shared lock helper. `None` means fail closed (`DATABASE_UNAVAILABLE`), not open a side channel.
+
+Backup and restore (Phase 4.3, ADR-020 + ADR-022) live in a Backup/Restore service invoked by Tauri commands—not in React:
+
+- **Backup:** mutex-held `VACUUM INTO` to a same-directory temp file, `integrity_check` on that snapshot, then no-clobber publish via `hard_link(temp, destination)` + `remove(temp)` (not ordinary `fs::rename`, which can overwrite on Windows). Destination must not already exist; hard-link-unsupported volumes fail closed. Never copy the live main file or WAL/SHM as the backup method. Final path comes from a native save dialog.
+- **Restore:** validate the candidate on an independent connection without writing that file; prove upgrades on app-owned staging; take a safety `VACUUM INTO` of the live DB; exclusive close via fallible `Connection::close()`; clear live WAL/SHM; replace the live main file; `open_and_migrate` again. On switch failure, restore the safety copy and reopen. If reopen/fail-back fails, leave `None` and report unavailable—never silent data loss.
+- Settings → Data is the UI entry; restore requires confirmation and a clean leave-guard. Success resets workspace UI to a safe page because entity IDs may no longer exist.
+
 ### 3.4 AI Integration Layer (Rust, Phase 5)
 
 AI functionality should be independent of the specific model provider.
@@ -124,7 +136,7 @@ Basic mechanism:
 
 Do not keep a second unofficial store (memory cache, temp files) as the only copy of chapter text.
 
-Phase 4 hardens this path (WAL/synchronous, backup, restore, crash/error handling, integrity checks) per ADR-020–021 and ROADMAP 4.1 / 4.3 / 4.5. It does not introduce SQLite.
+Phase 4 hardens this path (WAL/synchronous, backup, restore, crash/error handling, integrity checks) per ADR-020–022 and ROADMAP 4.1 / 4.3 / 4.5. It does not introduce SQLite.
 
 ## 6. Search Architecture
 
@@ -238,7 +250,7 @@ mnemo/
 - AI requests should only send the context required for the operation.
 - AI data transmission should be transparent to the user.
 - File system access should be restricted to necessary application capabilities.
-- Backup and restore operations must be handled safely.
+- Backup and restore operations must be handled safely (ADR-020, ADR-022): consistent snapshots, validated candidates, safety-copy fail-back, and an explicit unavailable state if fail-back cannot reopen the database.
 
 ## 12. Future Architecture Considerations
 

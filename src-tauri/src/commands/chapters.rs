@@ -1,8 +1,6 @@
-use std::sync::MutexGuard;
-
-use rusqlite::Connection;
 use tauri::State;
 
+use crate::commands::db_lock::lock_db;
 use crate::db::Db;
 use crate::error::CommandError;
 use crate::models::{
@@ -10,13 +8,6 @@ use crate::models::{
     SaveChapterContentInput, UpdateChapterInput,
 };
 use crate::services::chapter_service;
-
-fn lock_db<'a>(db: &'a State<'_, Db>) -> Result<MutexGuard<'a, Connection>, CommandError> {
-    db.connection.lock().map_err(|error| CommandError {
-        code: "DATABASE".to_string(),
-        message: format!("database lock poisoned: {error}"),
-    })
-}
 
 #[tauri::command]
 pub fn list_chapters(

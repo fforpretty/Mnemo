@@ -9,7 +9,9 @@ use crate::error::AppError;
 use crate::time_util::utc_now_iso;
 
 pub struct Db {
-    pub connection: Mutex<Connection>,
+    /// `None` means the live connection is closed or unavailable (ADR-022 / Phase 4.3-D4-B).
+    /// Callers must not reopen via `path` outside the restore lifecycle.
+    pub connection: Mutex<Option<Connection>>,
     pub path: PathBuf,
 }
 
@@ -33,6 +35,15 @@ const MIGRATIONS: &[(&str, &str)] = &[
         include_str!("../migrations/0006_relationships.sql"),
     ),
 ];
+
+/// Known migration version ids in apply order (derived from [`MIGRATIONS`], not a second list).
+pub(crate) fn known_migration_versions() -> &'static [&'static str] {
+    use std::sync::OnceLock;
+    static VERSIONS: OnceLock<Vec<&'static str>> = OnceLock::new();
+    VERSIONS
+        .get_or_init(|| MIGRATIONS.iter().map(|(version, _)| *version).collect())
+        .as_slice()
+}
 
 /// SQLite `PRAGMA synchronous=FULL` read-back value.
 const SYNCHRONOUS_FULL: i64 = 2;
@@ -96,8 +107,9 @@ fn verify_connection_config(
     Ok(())
 }
 
-/// Startup physical/structure check. Passes only when PRAGMA returns exactly one row: `ok`.
-fn integrity_check(connection: &Connection) -> Result<(), AppError> {
+/// Physical/structure check. Passes only when PRAGMA returns exactly one row: `ok`.
+/// Used on startup open and on backup snapshots (ADR-022).
+pub(crate) fn integrity_check(connection: &Connection) -> Result<(), AppError> {
     let mut statement = connection.prepare("PRAGMA integrity_check")?;
     let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
 

@@ -6,6 +6,9 @@ mod repositories;
 mod services;
 mod time_util;
 
+#[cfg(test)]
+mod vacuum_into_ro_probe_tests;
+
 use std::sync::Mutex;
 
 use tauri::Manager;
@@ -21,7 +24,7 @@ pub fn run() {
             let connection = db::open_and_migrate(&db_path)
                 .map_err(|error| Box::<dyn std::error::Error>::from(error.to_string()))?;
             app.manage(Db {
-                connection: Mutex::new(connection),
+                connection: Mutex::new(Some(connection)),
                 path: db_path,
             });
             Ok(())
@@ -29,6 +32,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::health::ping,
             commands::health::db_health,
+            commands::backup::backup_database,
             commands::projects::list_projects,
             commands::projects::get_project,
             commands::projects::create_project,

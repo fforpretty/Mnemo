@@ -6,7 +6,9 @@ use crate::models::{
     CreateKnowledgeEntryInput, KnowledgeEntry, KnowledgeEntryDeletePreview, KnowledgeEntrySummary,
     KnowledgeType, Tag, UpdateKnowledgeEntryInput,
 };
-use crate::repositories::{knowledge_entry_repository, knowledge_type_repository, tag_repository};
+use crate::repositories::{
+    knowledge_entry_repository, knowledge_type_repository, relationship_repository, tag_repository,
+};
 use crate::services::project_guard;
 use crate::time_util::utc_now_iso;
 
@@ -100,7 +102,10 @@ pub fn preview_delete_knowledge_entry(
     let entry = knowledge_entry_repository::get_by_id(connection, id)?
         .ok_or_else(|| AppError::NotFound(format!("knowledge entry not found: {id}")))?;
     project_guard::require_existing_project(connection, &entry.project_id)?;
-    Ok(KnowledgeEntryDeletePreview { name: entry.name })
+    Ok(KnowledgeEntryDeletePreview {
+        name: entry.name,
+        relationship_count: relationship_repository::count_for_knowledge_entry(connection, id)?,
+    })
 }
 
 pub fn delete_knowledge_entry(connection: &Connection, id: &str) -> Result<(), AppError> {
@@ -112,6 +117,9 @@ pub fn delete_knowledge_entry(connection: &Connection, id: &str) -> Result<(), A
     let still_there = knowledge_entry_repository::get_by_id(&tx, id)?
         .ok_or_else(|| AppError::NotFound(format!("knowledge entry not found: {id}")))?;
     project_guard::require_writable_project(&tx, &still_there.project_id)?;
+    // Polymorphic relationship endpoints have no FK CASCADE; clean them in-tx.
+    let _ = relationship_repository::count_for_knowledge_entry(&tx, id)?;
+    relationship_repository::delete_for_knowledge_entry(&tx, id)?;
     knowledge_entry_repository::delete(&tx, id)?;
     tx.commit()?;
     Ok(())

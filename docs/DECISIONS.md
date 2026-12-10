@@ -94,7 +94,7 @@ This file records choices that other documents depend on. Update it when a decis
 
 **Why:** A single relationship table covers chapter↔knowledge and knowledge↔knowledge. SQLite cannot enforce polymorphic foreign keys, so the check belongs in RelationshipService.
 
-**Not decided here:** Closed enum vs free-text `relationship_type` labels (`mentions`, `lives_in`, …).
+**Superseded / completed by ADR-015:** free-text `relationship_type`, directed edges, uniqueness, self-link ban, redundant `project_id`, and delete cleanup.
 
 ---
 
@@ -129,3 +129,21 @@ This file records choices that other documents depend on. Update it when a decis
 **Why:** Entry tagging and filter-by-tag are the Phase 3.2 product slice. A dedicated junction table gets real SQLite FKs (unlike polymorphic `entity_type` / `entity_id`). Chapter tagging and a shared EntityTag model can wait until a later slice needs them.
 
 **Not decided here:** Tag colors/icons/hierarchy, cross-project sharing, AI auto-tagging, or when to generalize to polymorphic EntityTag.
+
+---
+
+## ADR-015 — Relationship rules (Phase 3.3)
+
+**Decision:** Keep ADR-010’s single polymorphic `relationships` table. Phase 3.3 locks the open details as follows:
+
+- Store a redundant `project_id` (FK to `projects`) for scoped lists and archive guards; Service still verifies both endpoints belong to that project.
+- Relationships are directed; do not auto-create the reverse edge.
+- Forbid self-links (`same type and same id` on both ends); enforced in SQLite CHECK and again in Service.
+- `relationship_type` is free text (trimmed, non-empty), not a closed enum in MVP.
+- Uniqueness is `(source_type, source_id, target_type, target_id, relationship_type)` so the same pair may hold different types.
+- Do not put ordinary FKs on polymorphic `source_id` / `target_id`.
+- On chapter or knowledge entry delete, remove dependent relationship rows in the same write transaction (preview may report counts). Prefer cleanup over blocking delete.
+
+**Why:** Fills ADR-010 gaps without splitting into typed junction tables. Matches Tag’s “delete cleans associations” UX while keeping polymorphic endpoints under Rust validation.
+
+**Not decided here:** Suggested UI label catalogs, undirected/symmetric relationship modes, or relationship graph visualization.

@@ -712,8 +712,13 @@ export function KnowledgeWorkspace({ project, onBack }: KnowledgeWorkspaceProps)
     setActionError(null);
     try {
       const preview = await previewDeleteKnowledgeEntry(loadedEntry.id);
+      const entryName = preview.name || loadedEntry.name;
       const confirmed = window.confirm(
-        `Delete entry “${preview.name || loadedEntry.name}”? This cannot be undone.`,
+        preview.relationship_count > 0
+          ? `Delete entry “${entryName}”? It has ${preview.relationship_count} relationship${
+              preview.relationship_count === 1 ? "" : "s"
+            }, which will also be removed.`
+          : `Delete entry “${entryName}”? This cannot be undone.`,
       );
       if (!confirmed) {
         return;

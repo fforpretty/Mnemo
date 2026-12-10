@@ -65,4 +65,5 @@ pub struct UpdateKnowledgeEntryInput {
 #[derive(Debug, Serialize)]
 pub struct KnowledgeEntryDeletePreview {
     pub name: String,
+    pub relationship_count: i64,
 }

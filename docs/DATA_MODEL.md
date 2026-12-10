@@ -139,22 +139,31 @@ Examples:
 
 ### 2.6 Relationship
 
-Connects knowledge entries and writing content.
+Connects knowledge entries and writing content in a single polymorphic table.
 
 Fields:
 
 | Field | Type | Description |
 |---|---|---|
 | id | UUID | Primary identifier |
+| project_id | UUID | Redundant project scope (must match both endpoints) |
 | source_type | TEXT | Source entity type |
 | source_id | UUID | Source entity ID |
 | target_type | TEXT | Target entity type |
 | target_id | UUID | Target entity ID |
-| relationship_type | TEXT | Relationship classification |
+| relationship_type | TEXT | Free-text classification (trimmed, non-empty) |
 | description | TEXT | Optional relationship description |
 | created_at | DATETIME | Creation time |
 
 MVP allowed `source_type` / `target_type` values: `chapter`, `knowledge_entry`.
+
+Rules:
+
+- Relationships are **directed** (`source → target`). The reverse direction is a separate row if needed; nothing is auto-mirrored.
+- Self-links are forbidden (`source_type = target_type` and `source_id = target_id`).
+- Uniqueness: `(source_type, source_id, target_type, target_id, relationship_type)` — the same pair may hold different `relationship_type` values.
+- `project_id` is denormalized for listing and project guards. SQLite enforces `project_id → projects`. Rust RelationshipService must still verify both endpoints exist, belong to that project, and use allowed types. Polymorphic `source_id` / `target_id` have no ordinary foreign keys.
+- Deleting a chapter or knowledge entry must remove dependent relationship rows in the **same write transaction** (implemented in service delete paths, not by polymorphic FKs).
 
 Examples:
 
@@ -164,7 +173,7 @@ Examples:
 - Character → Character: related_to
 - Event → Character: involves
 
-SQLite cannot enforce polymorphic foreign keys. Rust RelationshipService must verify that both endpoints exist, that they belong to the same project, and that types are in the allowed set. Writes happen in a transaction. Deleting a chapter or entry must not leave dangling relationships.
+See ADR-010 and ADR-015.
 
 ## 3. Additional Entities
 
@@ -265,10 +274,11 @@ KnowledgeEntry
 - Nested chapters must not form circular parent relationships.
 - Knowledge entries must have a project_id and a valid type_id.
 - Custom knowledge types must belong to a project; built-in types must not.
-- Relationships must reference existing entities in the same project.
+- Relationships must reference existing entities in the same project; `project_id` on the row is redundant and must stay consistent.
+- Relationship rows are directed; self-links are forbidden; duplicates of the same endpoints and `relationship_type` are forbidden.
 - Knowledge entry tags must reference a tag and entry in the same project (composite FK).
 - Polymorphic associations (Relationship; future EntityTag) are validated in Rust inside the write transaction.
-- Deletion must handle dependent records safely (tag/entry tag links cascade).
+- Deletion must handle dependent records safely (tag/entry tag links cascade via FK; relationship rows are cleaned in the chapter/entry delete transaction).
 - Database changes must use migrations.
 - Important write operations should use transactions.
 

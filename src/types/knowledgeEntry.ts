@@ -15,4 +15,5 @@ export type KnowledgeEntry = KnowledgeEntrySummary & {
 
 export type KnowledgeEntryDeletePreview = {
   name: string;
+  relationship_count: number;
 };

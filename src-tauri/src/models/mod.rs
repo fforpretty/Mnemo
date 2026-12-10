@@ -2,6 +2,7 @@ pub mod chapter;
 pub mod knowledge_entry;
 pub mod knowledge_type;
 pub mod project;
+pub mod relationship;
 pub mod tag;
 pub mod volume;
 
@@ -20,6 +21,11 @@ pub use knowledge_type::{
     BUILTIN_WORLD_RULE_ID,
 };
 pub use project::{CreateProjectInput, Project, ProjectStatus, UpdateProjectInput};
+pub use relationship::{
+    CreateEntryRelationshipInput, EntryRelationshipView, Relationship, UpdateRelationshipInput,
+    ENTITY_TYPE_CHAPTER, ENTITY_TYPE_KNOWLEDGE_ENTRY, RELATIONSHIP_DIRECTION_INCOMING,
+    RELATIONSHIP_DIRECTION_OUTGOING,
+};
 pub use tag::{CreateTagInput, RenameTagInput, Tag, TagDeletePreview};
 pub use volume::{
     CreateVolumeInput, DeletePreview, MoveDirection, UpdateVolumeInput, Volume,

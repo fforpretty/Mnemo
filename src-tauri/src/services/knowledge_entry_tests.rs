@@ -100,6 +100,7 @@ fn knowledge_entry_crud_round_trip() {
         knowledge_entry_service::preview_delete_knowledge_entry(&connection, &created.id)
             .expect("preview");
     assert_eq!(preview.name, "Alicia");
+    assert_eq!(preview.relationship_count, 0);
 
     knowledge_entry_service::delete_knowledge_entry(&connection, &created.id).expect("delete");
     let missing = knowledge_entry_service::get_knowledge_entry(&connection, &created.id);

@@ -3,6 +3,7 @@ pub mod knowledge_entry_service;
 pub mod knowledge_type_service;
 pub mod project_guard;
 pub mod project_service;
+pub mod relationship_service;
 pub mod tag_service;
 pub mod volume_service;
 
@@ -12,6 +13,8 @@ mod entry_tag_tests;
 mod knowledge_entry_tests;
 #[cfg(test)]
 mod knowledge_type_tests;
+#[cfg(test)]
+mod relationship_tests;
 #[cfg(test)]
 mod tag_tests;
 #[cfg(test)]

@@ -4,9 +4,9 @@ use uuid::Uuid;
 use crate::error::AppError;
 use crate::models::{
     CreateKnowledgeEntryInput, KnowledgeEntry, KnowledgeEntryDeletePreview, KnowledgeEntrySummary,
-    KnowledgeType, UpdateKnowledgeEntryInput,
+    KnowledgeType, Tag, UpdateKnowledgeEntryInput,
 };
-use crate::repositories::{knowledge_entry_repository, knowledge_type_repository};
+use crate::repositories::{knowledge_entry_repository, knowledge_type_repository, tag_repository};
 use crate::services::project_guard;
 use crate::time_util::utc_now_iso;
 
@@ -14,12 +14,16 @@ pub fn list_knowledge_entries(
     connection: &Connection,
     project_id: &str,
     type_id: Option<&str>,
+    tag_id: Option<&str>,
 ) -> Result<Vec<KnowledgeEntrySummary>, AppError> {
     project_guard::require_existing_project(connection, project_id)?;
     if let Some(type_id) = type_id {
         resolve_usable_type(connection, project_id, type_id)?;
     }
-    knowledge_entry_repository::list_by_project(connection, project_id, type_id)
+    if let Some(tag_id) = tag_id {
+        resolve_project_tag(connection, project_id, tag_id)?;
+    }
+    knowledge_entry_repository::list_by_project(connection, project_id, type_id, tag_id)
 }
 
 pub fn get_knowledge_entry(
@@ -131,6 +135,21 @@ fn resolve_usable_type(
             "knowledge type does not belong to this project".to_string(),
         )),
     }
+}
+
+fn resolve_project_tag(
+    connection: &Connection,
+    project_id: &str,
+    tag_id: &str,
+) -> Result<Tag, AppError> {
+    let tag = tag_repository::get_by_id(connection, tag_id)?
+        .ok_or_else(|| AppError::NotFound(format!("tag not found: {tag_id}")))?;
+    if tag.project_id != project_id {
+        return Err(AppError::Validation(
+            "tag does not belong to this project".to_string(),
+        ));
+    }
+    Ok(tag)
 }
 
 fn normalize_name(name: &str) -> Result<String, AppError> {

@@ -23,12 +23,14 @@ pub fn list_knowledge_entries(
     db: State<'_, Db>,
     project_id: String,
     type_id: Option<String>,
+    tag_id: Option<String>,
 ) -> Result<Vec<KnowledgeEntrySummary>, CommandError> {
     let connection = lock_db(&db)?;
     Ok(knowledge_entry_service::list_knowledge_entries(
         &connection,
         &project_id,
         type_id.as_deref(),
+        tag_id.as_deref(),
     )?)
 }
 

@@ -2,6 +2,7 @@ pub mod chapter;
 pub mod knowledge_entry;
 pub mod knowledge_type;
 pub mod project;
+pub mod tag;
 pub mod volume;
 
 pub use chapter::{
@@ -19,6 +20,7 @@ pub use knowledge_type::{
     BUILTIN_WORLD_RULE_ID,
 };
 pub use project::{CreateProjectInput, Project, ProjectStatus, UpdateProjectInput};
+pub use tag::{CreateTagInput, RenameTagInput, Tag, TagDeletePreview};
 pub use volume::{
     CreateVolumeInput, DeletePreview, MoveDirection, UpdateVolumeInput, Volume,
 };

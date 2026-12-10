@@ -1,5 +1,6 @@
 import { EmptyState } from "../../components/EmptyState";
 import { PageHeader } from "../../components/PageHeader";
+import type { Tag } from "../../types/tag";
 
 export type KnowledgeEntryDraft = {
   name: string;
@@ -16,9 +17,16 @@ type KnowledgeEntryDetailProps = {
   error: string | null;
   projectWritable: boolean;
   editorFrozen: boolean;
+  entryTags: Tag[];
+  availableTags: Tag[];
+  entryTagsLoading: boolean;
+  entryTagsError: string | null;
+  entryTagBusy: boolean;
   onChange: (patch: Partial<KnowledgeEntryDraft>) => void;
   onSave: () => void;
   onDelete: () => void;
+  onAttachTag: (tagId: string) => void;
+  onDetachTag: (tagId: string) => void;
 };
 
 export function KnowledgeEntryDetail({
@@ -30,11 +38,19 @@ export function KnowledgeEntryDetail({
   error,
   projectWritable,
   editorFrozen,
+  entryTags,
+  availableTags,
+  entryTagsLoading,
+  entryTagsError,
+  entryTagBusy,
   onChange,
   onSave,
   onDelete,
+  onAttachTag,
+  onDetachTag,
 }: KnowledgeEntryDetailProps) {
   const locked = !projectWritable || editorFrozen || saving;
+  const tagsLocked = !projectWritable || editorFrozen || entryTagBusy;
 
   return (
     <section className="panel panel--detail" aria-label="Entry detail">
@@ -100,6 +116,76 @@ export function KnowledgeEntryDetail({
               onChange={(event) => onChange({ summary: event.target.value })}
             />
           </label>
+
+          <div className="knowledge-entry-tags" aria-label="Entry tags">
+            <div className="knowledge-entry-tags__header">
+              <span className="field__label">Tags</span>
+            </div>
+
+            {entryTagsLoading ? (
+              <p className="status">Loading tags…</p>
+            ) : null}
+            {entryTagsError ? (
+              <p className="status status--error">{entryTagsError}</p>
+            ) : null}
+
+            {!entryTagsLoading && entryTags.length === 0 ? (
+              <p className="tree-empty">No tags on this entry.</p>
+            ) : null}
+
+            {!entryTagsLoading && entryTags.length > 0 ? (
+              <ul className="knowledge-entry-tags__chips">
+                {entryTags.map((tag) => (
+                  <li key={tag.id} className="knowledge-entry-tags__chip">
+                    <span>{tag.name}</span>
+                    {projectWritable ? (
+                      <button
+                        type="button"
+                        title={`Remove ${tag.name}`}
+                        disabled={tagsLocked}
+                        onClick={() => onDetachTag(tag.id)}
+                      >
+                        ×
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+
+            {projectWritable ? (
+              <div className="knowledge-entry-tags__add">
+                <label className="field knowledge-entry-tags__add-field">
+                  <span className="visually-hidden">Add tag</span>
+                  <select
+                    disabled={tagsLocked || availableTags.length === 0}
+                    defaultValue=""
+                    key={entryTags.map((tag) => tag.id).join(",") || "empty"}
+                    onChange={(event) => {
+                      const tagId = event.target.value;
+                      if (!tagId) {
+                        return;
+                      }
+                      onAttachTag(tagId);
+                      event.target.value = "";
+                    }}
+                  >
+                    <option value="" disabled>
+                      {availableTags.length === 0
+                        ? "No more tags to add"
+                        : "Add tag…"}
+                    </option>
+                    {availableTags.map((tag) => (
+                      <option key={tag.id} value={tag.id}>
+                        {tag.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            ) : null}
+          </div>
+
           <label className="field">
             <span>Content (Markdown)</span>
             <textarea

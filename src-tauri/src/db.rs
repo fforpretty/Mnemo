@@ -27,6 +27,7 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0004_knowledge_types_entries",
         include_str!("../migrations/0004_knowledge_types_entries.sql"),
     ),
+    ("0005_tags", include_str!("../migrations/0005_tags.sql")),
 ];
 
 pub fn open_and_migrate(path: &Path) -> Result<Connection, AppError> {
@@ -145,5 +146,210 @@ mod tests {
             )
             .expect("builtin count");
         assert_eq!(builtins, 6);
+
+        assert_table_exists(&connection, "tags");
+        assert_table_exists(&connection, "knowledge_entry_tags");
+    }
+
+    #[test]
+    fn upgrades_from_0004_preserves_data_and_enforces_tag_fks() {
+        let path = std::env::temp_dir().join(format!(
+            "mnemo-tag-upgrade-{}-{}.sqlite",
+            std::process::id(),
+            unix_now()
+        ));
+        let _ = fs::remove_file(&path);
+
+        {
+            let connection = Connection::open(&path).expect("create 0004 db file");
+            connection
+                .pragma_update(None, "foreign_keys", "ON")
+                .expect("fk on");
+            connection
+                .execute_batch(
+                    "CREATE TABLE IF NOT EXISTS schema_migrations (
+                        version TEXT PRIMARY KEY NOT NULL,
+                        applied_at TEXT NOT NULL
+                    );",
+                )
+                .expect("schema_migrations");
+
+            for (version, sql) in MIGRATIONS.iter().take_while(|(v, _)| *v != "0005_tags") {
+                connection.execute_batch(sql).expect("apply through 0004");
+                connection
+                    .execute(
+                        "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+                        [*version, "2024-01-01T00:00:00Z"],
+                    )
+                    .expect("record migration");
+            }
+
+            connection
+                .execute_batch(
+                    "INSERT INTO projects (id, name, description, status, created_at, updated_at)
+                     VALUES
+                       ('p1', 'Project One', '', 'active', '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z'),
+                       ('p2', 'Project Two', '', 'active', '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z');
+                     INSERT INTO volumes (id, project_id, title, description, sort_order, created_at, updated_at)
+                     VALUES ('v1', 'p1', 'Vol', '', 0, '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z');
+                     INSERT INTO chapters (
+                        id, project_id, volume_id, parent_id, title, content, sort_order, status,
+                        word_count, created_at, updated_at
+                     ) VALUES (
+                        'c1', 'p1', 'v1', NULL, 'Ch', 'body', 0, 'draft', 4,
+                        '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z'
+                     );
+                     INSERT INTO knowledge_types (
+                        id, project_id, name, description, is_builtin, schema, created_at
+                     ) VALUES (
+                        'kt-custom', 'p1', 'Custom', '', 0, '{}', '2024-01-01T00:00:00Z'
+                     );
+                     INSERT INTO knowledge_entries (
+                        id, project_id, type_id, name, summary, content, custom_fields,
+                        created_at, updated_at
+                     ) VALUES
+                       (
+                         'e1', 'p1', '11111111-1111-4111-8111-111111111101',
+                         'Hero', 's', 'c', '{}',
+                         '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z'
+                       ),
+                       (
+                         'e2', 'p2', '11111111-1111-4111-8111-111111111101',
+                         'Other', 's', 'c', '{}',
+                         '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z'
+                       );",
+                )
+                .expect("seed pre-0005 data");
+        }
+
+        let connection = open_and_migrate(&path).expect("upgrade file db to 0005");
+        let _ = fs::remove_file(&path);
+
+        let tag_migration: i64 = connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = '0005_tags')",
+                [],
+                |row| row.get(0),
+            )
+            .expect("0005 recorded");
+        assert_eq!(tag_migration, 1);
+
+        let chapter_body: String = connection
+            .query_row(
+                "SELECT content FROM chapters WHERE id = 'c1'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("chapter");
+        assert_eq!(chapter_body, "body");
+
+        let custom_types: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM knowledge_types WHERE id = 'kt-custom'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("custom type");
+        assert_eq!(custom_types, 1);
+
+        let entries: i64 = connection
+            .query_row("SELECT COUNT(*) FROM knowledge_entries", [], |row| row.get(0))
+            .expect("entries");
+        assert_eq!(entries, 2);
+
+        connection
+            .execute(
+                "INSERT INTO tags (id, project_id, name, created_at)
+                 VALUES ('t1', 'p1', 'faction', '2024-01-01T00:00:00Z')",
+                [],
+            )
+            .expect("create tag");
+        connection
+            .execute(
+                "INSERT INTO knowledge_entry_tags (entry_id, tag_id, project_id, created_at)
+                 VALUES ('e1', 't1', 'p1', '2024-01-01T00:00:00Z')",
+                [],
+            )
+            .expect("same-project link");
+
+        let cross_project = connection.execute(
+            "INSERT INTO knowledge_entry_tags (entry_id, tag_id, project_id, created_at)
+             VALUES ('e2', 't1', 'p1', '2024-01-01T00:00:00Z')",
+            [],
+        );
+        assert!(
+            cross_project.is_err(),
+            "cross-project entry/tag link must fail"
+        );
+
+        let cross_project_mismatched_project_id = connection.execute(
+            "INSERT INTO knowledge_entry_tags (entry_id, tag_id, project_id, created_at)
+             VALUES ('e2', 't1', 'p2', '2024-01-01T00:00:00Z')",
+            [],
+        );
+        assert!(
+            cross_project_mismatched_project_id.is_err(),
+            "tag/entry from different projects must fail even with entry project_id"
+        );
+
+        connection
+            .execute("DELETE FROM tags WHERE id = 't1'", [])
+            .expect("delete tag");
+        let links_after_tag_delete: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM knowledge_entry_tags WHERE tag_id = 't1'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("links after tag delete");
+        assert_eq!(links_after_tag_delete, 0);
+
+        connection
+            .execute(
+                "INSERT INTO tags (id, project_id, name, created_at)
+                 VALUES ('t2', 'p1', 'faction', '2024-01-01T00:00:00Z')",
+                [],
+            )
+            .expect("recreate tag");
+        connection
+            .execute(
+                "INSERT INTO knowledge_entry_tags (entry_id, tag_id, project_id, created_at)
+                 VALUES ('e1', 't2', 'p1', '2024-01-01T00:00:00Z')",
+                [],
+            )
+            .expect("relink");
+        connection
+            .execute("DELETE FROM knowledge_entries WHERE id = 'e1'", [])
+            .expect("delete entry");
+        let links_after_entry_delete: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM knowledge_entry_tags WHERE entry_id = 'e1'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("links after entry delete");
+        assert_eq!(links_after_entry_delete, 0);
+
+        let remaining_tag: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM tags WHERE id = 't2'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("tag remains");
+        assert_eq!(remaining_tag, 1);
+    }
+
+    fn assert_table_exists(connection: &Connection, name: &str) {
+        let exists: i64 = connection
+            .query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1
+                 )",
+                [name],
+                |row| row.get(0),
+            )
+            .unwrap_or_else(|_| panic!("table lookup failed: {name}"));
+        assert_eq!(exists, 1, "expected table {name}");
     }
 }

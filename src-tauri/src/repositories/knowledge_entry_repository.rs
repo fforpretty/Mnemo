@@ -7,25 +7,60 @@ pub fn list_by_project(
     connection: &Connection,
     project_id: &str,
     type_id: Option<&str>,
+    tag_id: Option<&str>,
 ) -> Result<Vec<KnowledgeEntrySummary>, AppError> {
-    if let Some(type_id) = type_id {
-        let mut statement = connection.prepare(
-            "SELECT id, project_id, type_id, name, summary, custom_fields, created_at, updated_at
-             FROM knowledge_entries
-             WHERE project_id = ?1 AND type_id = ?2
-             ORDER BY name ASC, created_at ASC",
-        )?;
-        let rows = statement.query_map(params![project_id, type_id], map_summary)?;
-        collect_summaries(rows)
-    } else {
-        let mut statement = connection.prepare(
-            "SELECT id, project_id, type_id, name, summary, custom_fields, created_at, updated_at
-             FROM knowledge_entries
-             WHERE project_id = ?1
-             ORDER BY name ASC, created_at ASC",
-        )?;
-        let rows = statement.query_map([project_id], map_summary)?;
-        collect_summaries(rows)
+    match (type_id, tag_id) {
+        (None, None) => {
+            let mut statement = connection.prepare(
+                "SELECT id, project_id, type_id, name, summary, custom_fields, created_at, updated_at
+                 FROM knowledge_entries
+                 WHERE project_id = ?1
+                 ORDER BY name ASC, created_at ASC",
+            )?;
+            let rows = statement.query_map([project_id], map_summary)?;
+            collect_summaries(rows)
+        }
+        (Some(type_id), None) => {
+            let mut statement = connection.prepare(
+                "SELECT id, project_id, type_id, name, summary, custom_fields, created_at, updated_at
+                 FROM knowledge_entries
+                 WHERE project_id = ?1 AND type_id = ?2
+                 ORDER BY name ASC, created_at ASC",
+            )?;
+            let rows = statement.query_map(params![project_id, type_id], map_summary)?;
+            collect_summaries(rows)
+        }
+        (None, Some(tag_id)) => {
+            let mut statement = connection.prepare(
+                "SELECT e.id, e.project_id, e.type_id, e.name, e.summary, e.custom_fields,
+                        e.created_at, e.updated_at
+                 FROM knowledge_entries e
+                 WHERE e.project_id = ?1
+                   AND EXISTS (
+                        SELECT 1 FROM knowledge_entry_tags ket
+                        WHERE ket.entry_id = e.id AND ket.tag_id = ?2
+                   )
+                 ORDER BY e.name ASC, e.created_at ASC",
+            )?;
+            let rows = statement.query_map(params![project_id, tag_id], map_summary)?;
+            collect_summaries(rows)
+        }
+        (Some(type_id), Some(tag_id)) => {
+            let mut statement = connection.prepare(
+                "SELECT e.id, e.project_id, e.type_id, e.name, e.summary, e.custom_fields,
+                        e.created_at, e.updated_at
+                 FROM knowledge_entries e
+                 WHERE e.project_id = ?1
+                   AND e.type_id = ?2
+                   AND EXISTS (
+                        SELECT 1 FROM knowledge_entry_tags ket
+                        WHERE ket.entry_id = e.id AND ket.tag_id = ?3
+                   )
+                 ORDER BY e.name ASC, e.created_at ASC",
+            )?;
+            let rows = statement.query_map(params![project_id, type_id, tag_id], map_summary)?;
+            collect_summaries(rows)
+        }
     }
 }
 

@@ -8,10 +8,12 @@ import { invokeCommand } from "./tauri";
 export function listKnowledgeEntries(input: {
   projectId: string;
   typeId?: string | null;
+  tagId?: string | null;
 }): Promise<KnowledgeEntrySummary[]> {
   return invokeCommand<KnowledgeEntrySummary[]>("list_knowledge_entries", {
     projectId: input.projectId,
     typeId: input.typeId ?? null,
+    tagId: input.tagId ?? null,
   });
 }
 

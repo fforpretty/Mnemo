@@ -179,17 +179,27 @@ Fields:
 - name
 - created_at
 
-### 3.2 EntityTag
+Tag names are unique within a project (case-sensitive after trim). Tags are not shared across projects.
 
-Connects tags with supported entities.
+### 3.2 KnowledgeEntryTag
+
+Connects a project-scoped tag with a knowledge entry in the **same** project.
 
 Fields:
 
+- entry_id
 - tag_id
-- entity_type
-- entity_id
+- project_id
+- created_at
 
-The tagged entity must belong to the same project as the tag. Rust must validate polymorphic `entity_type` / `entity_id` the same way as Relationship.
+SQLite enforces same-project membership with composite foreign keys:
+
+- `(tag_id, project_id)` → `tags (id, project_id)`
+- `(entry_id, project_id)` → `knowledge_entries (id, project_id)`
+
+Deleting a tag or an entry cascades to remove association rows.
+
+**Deferred:** Polymorphic `EntityTag` (`entity_type` / `entity_id`) for chapters and other entities. See ADR-014.
 
 ### 3.3 AppSettings
 
@@ -233,6 +243,7 @@ Project
  ├── Custom KnowledgeType
  ├── KnowledgeEntry (always project-scoped; type is built-in or custom)
  ├── Tag
+ ├── KnowledgeEntryTag (entry ↔ tag, same project)
  └── (no cross-project knowledge)
 
 Chapter
@@ -240,8 +251,10 @@ Chapter
           └── KnowledgeEntry
 
 KnowledgeEntry
-   └── Relationship
-          └── KnowledgeEntry
+ ├── Relationship
+ │      └── KnowledgeEntry
+ └── KnowledgeEntryTag
+        └── Tag
 ```
 
 ## 5. Data Integrity Rules
@@ -253,8 +266,9 @@ KnowledgeEntry
 - Knowledge entries must have a project_id and a valid type_id.
 - Custom knowledge types must belong to a project; built-in types must not.
 - Relationships must reference existing entities in the same project.
-- Polymorphic associations are validated in Rust inside the write transaction.
-- Deletion must handle dependent records safely.
+- Knowledge entry tags must reference a tag and entry in the same project (composite FK).
+- Polymorphic associations (Relationship; future EntityTag) are validated in Rust inside the write transaction.
+- Deletion must handle dependent records safely (tag/entry tag links cascade).
 - Database changes must use migrations.
 - Important write operations should use transactions.
 

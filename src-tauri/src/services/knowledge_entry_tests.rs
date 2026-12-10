@@ -4,11 +4,11 @@ use crate::db;
 use crate::error::AppError;
 use crate::models::{
     BUILTIN_CHARACTER_ID, CreateCustomKnowledgeTypeInput, CreateKnowledgeEntryInput,
-    CreateProjectInput, ProjectStatus, UpdateKnowledgeEntryInput,
+    CreateProjectInput, CreateTagInput, ProjectStatus, UpdateKnowledgeEntryInput,
 };
 use crate::repositories::knowledge_entry_repository;
 use crate::services::{
-    knowledge_entry_service, knowledge_type_service, project_service,
+    knowledge_entry_service, knowledge_type_service, project_service, tag_service,
 };
 
 fn setup() -> Connection {
@@ -67,7 +67,7 @@ fn knowledge_entry_crud_round_trip() {
     assert_eq!(created.type_id, BUILTIN_CHARACTER_ID);
 
     let listed =
-        knowledge_entry_service::list_knowledge_entries(&connection, &project_id, None)
+        knowledge_entry_service::list_knowledge_entries(&connection, &project_id, None, None)
             .expect("list");
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].id, created.id);
@@ -139,7 +139,7 @@ fn list_filters_by_type_and_omits_content_column() {
     .expect("spell");
 
     let all =
-        knowledge_entry_service::list_knowledge_entries(&connection, &project_id, None)
+        knowledge_entry_service::list_knowledge_entries(&connection, &project_id, None, None)
             .expect("all");
     assert_eq!(all.len(), 2);
 
@@ -147,6 +147,7 @@ fn list_filters_by_type_and_omits_content_column() {
         &connection,
         &project_id,
         Some(&custom_type),
+        None,
     )
     .expect("spells");
     assert_eq!(spells.len(), 1);
@@ -246,6 +247,7 @@ fn list_rejects_foreign_custom_type_filter() {
         &connection,
         &project_b,
         Some(&type_a),
+        None,
     )
     .expect_err("foreign filter");
     assert!(matches!(err, AppError::Validation(_)));
@@ -271,7 +273,8 @@ fn archived_project_allows_read_but_rejects_writes() {
     project_service::archive_project(&connection, &project_id).expect("archive");
 
     knowledge_entry_service::get_knowledge_entry(&connection, &created.id).expect("read");
-    knowledge_entry_service::list_knowledge_entries(&connection, &project_id, None).expect("list");
+    knowledge_entry_service::list_knowledge_entries(&connection, &project_id, None, None)
+        .expect("list");
 
     let create_err = knowledge_entry_service::create_knowledge_entry(
         &connection,
@@ -403,6 +406,7 @@ fn missing_project_type_or_entry_errors() {
         &connection,
         "missing-project",
         None,
+        None,
     )
     .expect_err("missing project");
     assert!(matches!(missing_project, AppError::NotFound(_)));
@@ -438,4 +442,210 @@ fn missing_project_type_or_entry_errors() {
     )
     .expect_err("update missing");
     assert!(matches!(missing_update, AppError::NotFound(_)));
+}
+
+fn seed_tag(connection: &Connection, project_id: &str, name: &str) -> String {
+    tag_service::create_tag(
+        connection,
+        CreateTagInput {
+            project_id: project_id.to_string(),
+            name: name.to_string(),
+        },
+    )
+    .expect("tag")
+    .id
+}
+
+fn seed_entry(
+    connection: &Connection,
+    project_id: &str,
+    type_id: &str,
+    name: &str,
+) -> String {
+    knowledge_entry_service::create_knowledge_entry(
+        connection,
+        CreateKnowledgeEntryInput {
+            project_id: project_id.to_string(),
+            type_id: type_id.to_string(),
+            name: name.to_string(),
+            summary: None,
+            content: None,
+            custom_fields: None,
+        },
+    )
+    .expect("entry")
+    .id
+}
+
+#[test]
+fn list_filters_by_tag_type_and_combination() {
+    let connection = setup();
+    let project_id = seed_project(&connection, "Novel");
+    let spell_type = seed_custom_type(&connection, &project_id, "Spell");
+    let faction = seed_tag(&connection, &project_id, "faction");
+    let guild = seed_tag(&connection, &project_id, "guild");
+
+    let alice = seed_entry(&connection, &project_id, BUILTIN_CHARACTER_ID, "Alice");
+    let bob = seed_entry(&connection, &project_id, BUILTIN_CHARACTER_ID, "Bob");
+    let fireball = seed_entry(&connection, &project_id, &spell_type, "Fireball");
+
+    tag_service::attach_tag_to_entry(&connection, &alice, &faction).expect("alice faction");
+    tag_service::attach_tag_to_entry(&connection, &alice, &guild).expect("alice guild");
+    tag_service::attach_tag_to_entry(&connection, &fireball, &faction).expect("fireball faction");
+    let _ = bob;
+
+    let all =
+        knowledge_entry_service::list_knowledge_entries(&connection, &project_id, None, None)
+            .expect("all");
+    assert_eq!(all.len(), 3);
+
+    let by_type = knowledge_entry_service::list_knowledge_entries(
+        &connection,
+        &project_id,
+        Some(BUILTIN_CHARACTER_ID),
+        None,
+    )
+    .expect("characters");
+    assert_eq!(by_type.len(), 2);
+
+    let by_tag = knowledge_entry_service::list_knowledge_entries(
+        &connection,
+        &project_id,
+        None,
+        Some(&faction),
+    )
+    .expect("faction");
+    let faction_names: Vec<&str> = by_tag.iter().map(|row| row.name.as_str()).collect();
+    assert_eq!(faction_names, vec!["Alice", "Fireball"]);
+
+    let combined = knowledge_entry_service::list_knowledge_entries(
+        &connection,
+        &project_id,
+        Some(BUILTIN_CHARACTER_ID),
+        Some(&faction),
+    )
+    .expect("character + faction");
+    assert_eq!(combined.len(), 1);
+    assert_eq!(combined[0].name, "Alice");
+}
+
+#[test]
+fn list_by_tag_does_not_duplicate_multi_tagged_entries() {
+    let connection = setup();
+    let project_id = seed_project(&connection, "Novel");
+    let faction = seed_tag(&connection, &project_id, "faction");
+    let guild = seed_tag(&connection, &project_id, "guild");
+    let entry = seed_entry(&connection, &project_id, BUILTIN_CHARACTER_ID, "Alice");
+
+    tag_service::attach_tag_to_entry(&connection, &entry, &faction).expect("faction");
+    tag_service::attach_tag_to_entry(&connection, &entry, &guild).expect("guild");
+
+    let rows = knowledge_entry_service::list_knowledge_entries(
+        &connection,
+        &project_id,
+        None,
+        Some(&faction),
+    )
+    .expect("list");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].id, entry);
+}
+
+#[test]
+fn list_rejects_missing_and_foreign_tag_filters() {
+    let connection = setup();
+    let project_a = seed_project(&connection, "A");
+    let project_b = seed_project(&connection, "B");
+    let tag_b = seed_tag(&connection, &project_b, "secret");
+    seed_entry(&connection, &project_a, BUILTIN_CHARACTER_ID, "Alice");
+
+    let missing = knowledge_entry_service::list_knowledge_entries(
+        &connection,
+        &project_a,
+        None,
+        Some("missing-tag"),
+    )
+    .expect_err("missing tag");
+    assert!(matches!(missing, AppError::NotFound(_)));
+
+    let foreign = knowledge_entry_service::list_knowledge_entries(
+        &connection,
+        &project_a,
+        None,
+        Some(&tag_b),
+    )
+    .expect_err("foreign tag");
+    assert!(matches!(foreign, AppError::Validation(_)));
+}
+
+#[test]
+fn list_by_unused_project_tag_returns_empty() {
+    let connection = setup();
+    let project_id = seed_project(&connection, "Novel");
+    let unused = seed_tag(&connection, &project_id, "unused");
+    seed_entry(&connection, &project_id, BUILTIN_CHARACTER_ID, "Alice");
+
+    let rows = knowledge_entry_service::list_knowledge_entries(
+        &connection,
+        &project_id,
+        None,
+        Some(&unused),
+    )
+    .expect("empty");
+    assert!(rows.is_empty());
+}
+
+#[test]
+fn list_by_tag_isolates_projects() {
+    let connection = setup();
+    let project_a = seed_project(&connection, "A");
+    let project_b = seed_project(&connection, "B");
+    let tag_a = seed_tag(&connection, &project_a, "shared-name");
+    let tag_b = seed_tag(&connection, &project_b, "shared-name");
+    let entry_a = seed_entry(&connection, &project_a, BUILTIN_CHARACTER_ID, "A Hero");
+    let entry_b = seed_entry(&connection, &project_b, BUILTIN_CHARACTER_ID, "B Hero");
+
+    tag_service::attach_tag_to_entry(&connection, &entry_a, &tag_a).expect("a");
+    tag_service::attach_tag_to_entry(&connection, &entry_b, &tag_b).expect("b");
+
+    let list_a = knowledge_entry_service::list_knowledge_entries(
+        &connection,
+        &project_a,
+        None,
+        Some(&tag_a),
+    )
+    .expect("a");
+    assert_eq!(list_a.len(), 1);
+    assert_eq!(list_a[0].id, entry_a);
+
+    let list_b = knowledge_entry_service::list_knowledge_entries(
+        &connection,
+        &project_b,
+        None,
+        Some(&tag_b),
+    )
+    .expect("b");
+    assert_eq!(list_b.len(), 1);
+    assert_eq!(list_b[0].id, entry_b);
+}
+
+#[test]
+fn archived_project_allows_tag_filtered_list() {
+    let connection = setup();
+    let project_id = seed_project(&connection, "Novel");
+    let tag_id = seed_tag(&connection, &project_id, "faction");
+    let entry_id = seed_entry(&connection, &project_id, BUILTIN_CHARACTER_ID, "Alice");
+    tag_service::attach_tag_to_entry(&connection, &entry_id, &tag_id).expect("attach");
+
+    project_service::archive_project(&connection, &project_id).expect("archive");
+
+    let rows = knowledge_entry_service::list_knowledge_entries(
+        &connection,
+        &project_id,
+        None,
+        Some(&tag_id),
+    )
+    .expect("archived filter");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].id, entry_id);
 }

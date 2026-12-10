@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ProjectSearchDialog } from "./features/search/ProjectSearchDialog";
 import { installAppCloseGuard } from "./features/writing/appCloseGuard";
 import { EditorLeaveDialog } from "./features/writing/EditorLeaveDialog";
 import { requestLeaveWorkspace } from "./features/writing/editorSession";
@@ -8,19 +9,42 @@ import {
   setKnowledgeDeepLink,
   type KnowledgeDeepLink,
 } from "./navigation/knowledgeDeepLink";
+import {
+  consumeWritingDeepLink,
+  setWritingDeepLink,
+  type WritingDeepLink,
+} from "./navigation/writingDeepLink";
 import type { AppPage } from "./navigation/types";
 import { HomePage } from "./pages/HomePage";
 import { KnowledgePage } from "./pages/KnowledgePage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { WritingPage } from "./pages/WritingPage";
+import type { SearchHit } from "./services/search";
 
 export function App() {
   const [activePage, setActivePage] = useState<AppPage>("home");
   const [navigating, setNavigating] = useState(false);
   const [knowledgeDeepLink, setKnowledgeDeepLinkState] =
     useState<KnowledgeDeepLink | null>(null);
+  const [writingDeepLink, setWritingDeepLinkState] =
+    useState<WritingDeepLink | null>(null);
+  const [workspaceProjectId, setWorkspaceProjectId] = useState<string | null>(
+    null,
+  );
+  const [searchOpen, setSearchOpen] = useState(false);
 
   useEffect(() => installAppCloseGuard(), []);
+
+  useEffect(() => {
+    setSearchOpen(false);
+  }, [workspaceProjectId, activePage]);
+
+  function clearDeepLinks() {
+    consumeKnowledgeDeepLink();
+    setKnowledgeDeepLinkState(null);
+    consumeWritingDeepLink();
+    setWritingDeepLinkState(null);
+  }
 
   async function handleNavigate(page: AppPage) {
     if (page === activePage || navigating) {
@@ -37,49 +61,117 @@ export function App() {
         setNavigating(false);
       }
     }
-    consumeKnowledgeDeepLink();
-    setKnowledgeDeepLinkState(null);
+    clearDeepLinks();
     setActivePage(page);
   }
 
-  async function openKnowledgeEntry(projectId: string, entryId: string) {
+  async function openKnowledgeEntry(
+    projectId: string,
+    entryId: string,
+  ): Promise<boolean> {
     if (navigating) {
-      return;
+      return false;
     }
     if (activePage === "writing" || activePage === "knowledge") {
       setNavigating(true);
       try {
         const allowed = await requestLeaveWorkspace();
         if (!allowed) {
-          return;
+          return false;
         }
       } finally {
         setNavigating(false);
       }
     }
+    consumeWritingDeepLink();
+    setWritingDeepLinkState(null);
     const link = { projectId, entryId };
     setKnowledgeDeepLink(link);
     setKnowledgeDeepLinkState(link);
     setActivePage("knowledge");
+    return true;
   }
 
-  function handleDeepLinkConsumed() {
+  async function openWritingChapter(
+    projectId: string,
+    chapterId: string,
+  ): Promise<boolean> {
+    if (navigating) {
+      return false;
+    }
+    if (activePage === "writing" || activePage === "knowledge") {
+      setNavigating(true);
+      try {
+        const allowed = await requestLeaveWorkspace();
+        if (!allowed) {
+          return false;
+        }
+      } finally {
+        setNavigating(false);
+      }
+    }
+    consumeKnowledgeDeepLink();
+    setKnowledgeDeepLinkState(null);
+    const link = { projectId, chapterId };
+    setWritingDeepLink(link);
+    setWritingDeepLinkState(link);
+    setActivePage("writing");
+    return true;
+  }
+
+  function handleKnowledgeDeepLinkConsumed() {
     consumeKnowledgeDeepLink();
     setKnowledgeDeepLinkState(null);
   }
+
+  function handleWritingDeepLinkConsumed() {
+    consumeWritingDeepLink();
+    setWritingDeepLinkState(null);
+  }
+
+  async function handleSearchSelect(hit: SearchHit) {
+    const ok =
+      hit.kind === "chapter"
+        ? await openWritingChapter(hit.project_id, hit.id)
+        : await openKnowledgeEntry(hit.project_id, hit.id);
+    if (ok) {
+      setSearchOpen(false);
+    }
+  }
+
+  const searchAvailable =
+    workspaceProjectId !== null &&
+    (activePage === "writing" || activePage === "knowledge");
 
   return (
     <>
       <AppShell
         activePage={activePage}
         onNavigate={(page) => void handleNavigate(page)}
+        searchAvailable={searchAvailable}
+        onOpenSearch={() => {
+          if (searchAvailable) {
+            setSearchOpen(true);
+          }
+        }}
       >
         {renderPage(activePage, {
           knowledgeDeepLink,
-          onDeepLinkConsumed: handleDeepLinkConsumed,
+          writingDeepLink,
+          onKnowledgeDeepLinkConsumed: handleKnowledgeDeepLinkConsumed,
+          onWritingDeepLinkConsumed: handleWritingDeepLinkConsumed,
           onOpenKnowledgeEntry: openKnowledgeEntry,
+          onOpenWritingChapter: openWritingChapter,
+          onWorkspaceProjectIdChange: setWorkspaceProjectId,
         })}
       </AppShell>
+      {searchOpen && workspaceProjectId ? (
+        <ProjectSearchDialog
+          projectId={workspaceProjectId}
+          onClose={() => setSearchOpen(false)}
+          onSelect={(hit) => void handleSearchSelect(hit)}
+        />
+      ) : null}
       <EditorLeaveDialog />
     </>
   );
@@ -87,8 +179,12 @@ export function App() {
 
 type PageCallbacks = {
   knowledgeDeepLink: KnowledgeDeepLink | null;
-  onDeepLinkConsumed: () => void;
-  onOpenKnowledgeEntry: (projectId: string, entryId: string) => void;
+  writingDeepLink: WritingDeepLink | null;
+  onKnowledgeDeepLinkConsumed: () => void;
+  onWritingDeepLinkConsumed: () => void;
+  onOpenKnowledgeEntry: (projectId: string, entryId: string) => Promise<boolean>;
+  onOpenWritingChapter: (projectId: string, chapterId: string) => Promise<boolean>;
+  onWorkspaceProjectIdChange: (projectId: string | null) => void;
 };
 
 function renderPage(page: AppPage, callbacks: PageCallbacks) {
@@ -98,6 +194,9 @@ function renderPage(page: AppPage, callbacks: PageCallbacks) {
     case "writing":
       return (
         <WritingPage
+          deepLink={callbacks.writingDeepLink}
+          onDeepLinkConsumed={callbacks.onWritingDeepLinkConsumed}
+          onWorkspaceProjectIdChange={callbacks.onWorkspaceProjectIdChange}
           onOpenKnowledgeEntry={(projectId, entryId) =>
             void callbacks.onOpenKnowledgeEntry(projectId, entryId)
           }
@@ -107,7 +206,8 @@ function renderPage(page: AppPage, callbacks: PageCallbacks) {
       return (
         <KnowledgePage
           deepLink={callbacks.knowledgeDeepLink}
-          onDeepLinkConsumed={callbacks.onDeepLinkConsumed}
+          onDeepLinkConsumed={callbacks.onKnowledgeDeepLinkConsumed}
+          onWorkspaceProjectIdChange={callbacks.onWorkspaceProjectIdChange}
         />
       );
     case "settings":

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PageHeader } from "../../components/PageHeader";
+import { AppError } from "../../services/errors";
+import { listChapters } from "../../services/chapters";
 import { formatProjectStatus, type Project } from "../../types/project";
 import type { ChapterSummary } from "../../types/chapter";
 import {
@@ -19,19 +21,28 @@ type ProjectWorkspaceProps = {
   project: Project;
   onBack: () => void;
   onOpenKnowledgeEntry: (entryId: string) => void;
+  initialChapterId?: string | null;
+  onInitialChapterApplied?: () => void;
 };
 
 export function ProjectWorkspace({
   project,
   onBack,
   onOpenKnowledgeEntry,
+  initialChapterId = null,
+  onInitialChapterApplied,
 }: ProjectWorkspaceProps) {
   const [selectedChapter, setSelectedChapter] = useState<ChapterSummary | null>(
     null,
   );
   const [leaving, setLeaving] = useState(false);
   const [editorFrozen, setEditorFrozen] = useState(isEditorFrozen());
+  const [deepLinkError, setDeepLinkError] = useState<string | null>(null);
   const editorRef = useRef<ChapterEditorHandle>(null);
+  const initialChapterIdRef = useRef<string | null>(initialChapterId);
+  const onInitialChapterAppliedRef = useRef(onInitialChapterApplied);
+  initialChapterIdRef.current = initialChapterId;
+  onInitialChapterAppliedRef.current = onInitialChapterApplied;
   const projectWritable = project.status !== "archived";
 
   useEffect(() => subscribeEditorFrozen(setEditorFrozen), []);
@@ -48,6 +59,51 @@ export function ProjectWorkspace({
     }
     editor.attemptSelectChapter(chapter);
   }
+
+  useEffect(() => {
+    if (!initialChapterId) {
+      return;
+    }
+
+    const targetChapterId = initialChapterId;
+    const projectId = project.id;
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const chapters = await listChapters(projectId);
+        if (cancelled || initialChapterIdRef.current !== targetChapterId) {
+          return;
+        }
+
+        const found = chapters.find((chapter) => chapter.id === targetChapterId);
+        if (!found || found.project_id !== projectId) {
+          setDeepLinkError("Chapter not found in this project.");
+          onInitialChapterAppliedRef.current?.();
+          return;
+        }
+
+        setDeepLinkError(null);
+        const editor = editorRef.current;
+        if (!editor) {
+          setSelectedChapter(found);
+        } else {
+          editor.attemptSelectChapter(found);
+        }
+        onInitialChapterAppliedRef.current?.();
+      } catch (error) {
+        if (cancelled || initialChapterIdRef.current !== targetChapterId) {
+          return;
+        }
+        setDeepLinkError(formatError(error));
+        onInitialChapterAppliedRef.current?.();
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialChapterId, project.id]);
 
   async function handleBack() {
     if (leaving) {
@@ -87,6 +143,10 @@ export function ProjectWorkspace({
           </div>
         </div>
       </div>
+
+      {deepLinkError ? (
+        <p className="status status--error banner-error">{deepLinkError}</p>
+      ) : null}
 
       <WritingSplitLayout
         left={
@@ -137,4 +197,14 @@ export function ProjectWorkspace({
       />
     </div>
   );
+}
+
+function formatError(error: unknown): string {
+  if (error instanceof AppError) {
+    return `${error.code}: ${error.message}`;
+  }
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return "Unknown error";
 }

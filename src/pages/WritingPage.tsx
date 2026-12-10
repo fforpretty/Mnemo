@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ProjectFormDialog,
   type ProjectFormValues,
 } from "../features/writing/ProjectFormDialog";
 import { ProjectList } from "../features/writing/ProjectList";
 import { ProjectWorkspace } from "../features/writing/ProjectWorkspace";
+import type { WritingDeepLink } from "../navigation/writingDeepLink";
 import { AppError } from "../services/errors";
 import {
   archiveProject,
@@ -25,10 +26,18 @@ type DialogState =
   | { kind: "edit"; project: Project };
 
 type WritingPageProps = {
+  deepLink?: WritingDeepLink | null;
+  onDeepLinkConsumed?: () => void;
+  onWorkspaceProjectIdChange?: (projectId: string | null) => void;
   onOpenKnowledgeEntry: (projectId: string, entryId: string) => void;
 };
 
-export function WritingPage({ onOpenKnowledgeEntry }: WritingPageProps) {
+export function WritingPage({
+  deepLink = null,
+  onDeepLinkConsumed,
+  onWorkspaceProjectIdChange,
+  onOpenKnowledgeEntry,
+}: WritingPageProps) {
   const [view, setView] = useState<View>({ kind: "list" });
   const [projects, setProjects] = useState<Project[]>([]);
   const [workspaceProject, setWorkspaceProject] = useState<Project | null>(null);
@@ -39,6 +48,34 @@ export function WritingPage({ onOpenKnowledgeEntry }: WritingPageProps) {
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [pendingChapterId, setPendingChapterId] = useState<string | null>(null);
+  const onDeepLinkConsumedRef = useRef(onDeepLinkConsumed);
+  onDeepLinkConsumedRef.current = onDeepLinkConsumed;
+  const onWorkspaceProjectIdChangeRef = useRef(onWorkspaceProjectIdChange);
+  onWorkspaceProjectIdChangeRef.current = onWorkspaceProjectIdChange;
+
+  useEffect(() => {
+    if (!deepLink) {
+      return;
+    }
+    setView({ kind: "workspace", projectId: deepLink.projectId });
+    setPendingChapterId(deepLink.chapterId);
+    onDeepLinkConsumedRef.current?.();
+  }, [deepLink]);
+
+  useEffect(() => {
+    const open =
+      view.kind === "workspace" &&
+      workspaceProject !== null &&
+      workspaceProject.id === view.projectId;
+    onWorkspaceProjectIdChangeRef.current?.(open ? workspaceProject.id : null);
+  }, [view, workspaceProject]);
+
+  useEffect(() => {
+    return () => {
+      onWorkspaceProjectIdChangeRef.current?.(null);
+    };
+  }, []);
 
   const refreshProjects = useCallback(async () => {
     setLoading(true);
@@ -64,9 +101,10 @@ export function WritingPage({ onOpenKnowledgeEntry }: WritingPageProps) {
     }
 
     let cancelled = false;
+    const tokenProjectId = view.projectId;
     void (async () => {
       try {
-        const project = await getProject(view.projectId);
+        const project = await getProject(tokenProjectId);
         if (!cancelled) {
           setWorkspaceProject(project);
           setActionError(null);
@@ -74,6 +112,7 @@ export function WritingPage({ onOpenKnowledgeEntry }: WritingPageProps) {
       } catch (error) {
         if (!cancelled) {
           setActionError(formatError(error));
+          setPendingChapterId(null);
           setView({ kind: "list" });
           await refreshProjects();
         }
@@ -122,6 +161,7 @@ export function WritingPage({ onOpenKnowledgeEntry }: WritingPageProps) {
       await archiveProject(project.id);
       if (view.kind === "workspace" && view.projectId === project.id) {
         setView({ kind: "list" });
+        setPendingChapterId(null);
       }
       await refreshProjects();
     } catch (error) {
@@ -151,11 +191,16 @@ export function WritingPage({ onOpenKnowledgeEntry }: WritingPageProps) {
           }}
           onArchive={(project) => void handleArchive(project)}
         />
-      ) : workspaceProject ? (
+      ) : workspaceProject &&
+        view.kind === "workspace" &&
+        workspaceProject.id === view.projectId ? (
         <ProjectWorkspace
           project={workspaceProject}
+          initialChapterId={pendingChapterId}
+          onInitialChapterApplied={() => setPendingChapterId(null)}
           onBack={() => {
             setView({ kind: "list" });
+            setPendingChapterId(null);
             void refreshProjects();
           }}
           onOpenKnowledgeEntry={(entryId) =>

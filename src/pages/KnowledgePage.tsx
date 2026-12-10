@@ -27,11 +27,13 @@ type DialogState =
 type KnowledgePageProps = {
   deepLink?: { projectId: string; entryId: string } | null;
   onDeepLinkConsumed?: () => void;
+  onWorkspaceProjectIdChange?: (projectId: string | null) => void;
 };
 
 export function KnowledgePage({
   deepLink = null,
   onDeepLinkConsumed,
+  onWorkspaceProjectIdChange,
 }: KnowledgePageProps) {
   const [view, setView] = useState<View>({ kind: "list" });
   const [projects, setProjects] = useState<Project[]>([]);
@@ -46,6 +48,8 @@ export function KnowledgePage({
   const [pendingEntryId, setPendingEntryId] = useState<string | null>(null);
   const onDeepLinkConsumedRef = useRef(onDeepLinkConsumed);
   onDeepLinkConsumedRef.current = onDeepLinkConsumed;
+  const onWorkspaceProjectIdChangeRef = useRef(onWorkspaceProjectIdChange);
+  onWorkspaceProjectIdChangeRef.current = onWorkspaceProjectIdChange;
 
   useEffect(() => {
     if (!deepLink) {
@@ -55,6 +59,20 @@ export function KnowledgePage({
     setPendingEntryId(deepLink.entryId);
     onDeepLinkConsumedRef.current?.();
   }, [deepLink]);
+
+  useEffect(() => {
+    const open =
+      view.kind === "workspace" &&
+      workspaceProject !== null &&
+      workspaceProject.id === view.projectId;
+    onWorkspaceProjectIdChangeRef.current?.(open ? workspaceProject.id : null);
+  }, [view, workspaceProject]);
+
+  useEffect(() => {
+    return () => {
+      onWorkspaceProjectIdChangeRef.current?.(null);
+    };
+  }, []);
 
   const refreshProjects = useCallback(async () => {
     setLoading(true);
@@ -174,7 +192,9 @@ export function KnowledgePage({
           }}
           onArchive={(project) => void handleArchive(project)}
         />
-      ) : workspaceProject ? (
+      ) : workspaceProject &&
+        view.kind === "workspace" &&
+        workspaceProject.id === view.projectId ? (
         <KnowledgeWorkspace
           project={workspaceProject}
           initialEntryId={pendingEntryId}

@@ -127,7 +127,7 @@ pub fn delete_knowledge_entry(connection: &Connection, id: &str) -> Result<(), A
     Ok(())
 }
 
-fn resolve_usable_type(
+pub(crate) fn resolve_usable_type(
     connection: &Connection,
     project_id: &str,
     type_id: &str,
@@ -147,7 +147,7 @@ fn resolve_usable_type(
     }
 }
 
-fn resolve_project_tag(
+pub(crate) fn resolve_project_tag(
     connection: &Connection,
     project_id: &str,
     tag_id: &str,

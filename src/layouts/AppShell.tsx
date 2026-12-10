@@ -7,17 +7,29 @@ import type { AppPage } from "../navigation/types";
 type AppShellProps = {
   activePage: AppPage;
   onNavigate: (page: AppPage) => void;
+  searchAvailable?: boolean;
+  onOpenSearch?: () => void;
   children: ReactNode;
 };
 
-export function AppShell({ activePage, onNavigate, children }: AppShellProps) {
+export function AppShell({
+  activePage,
+  onNavigate,
+  searchAvailable = false,
+  onOpenSearch,
+  children,
+}: AppShellProps) {
   const item = getNavItem(activePage);
 
   return (
     <div className="app-shell">
       <Sidebar activePage={activePage} onNavigate={onNavigate} />
       <div className="app-shell__main">
-        <Header item={item} />
+        <Header
+          item={item}
+          searchAvailable={searchAvailable}
+          onOpenSearch={onOpenSearch}
+        />
         <main className="app-shell__content">{children}</main>
       </div>
     </div>

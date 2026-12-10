@@ -51,6 +51,7 @@ pub fn run() {
             commands::knowledge_entries::update_knowledge_entry,
             commands::knowledge_entries::preview_delete_knowledge_entry,
             commands::knowledge_entries::delete_knowledge_entry,
+            commands::search::search_project,
             commands::relationships::list_entry_relationships,
             commands::relationships::create_entry_relationship,
             commands::relationships::update_relationship,

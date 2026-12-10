@@ -166,9 +166,15 @@ input:disabled {
 .app-header {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
   padding: 0 1.5rem;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
+}
+
+.app-header__text {
+  min-width: 0;
 }
 
 .app-header__title {
@@ -181,6 +187,10 @@ input:disabled {
   margin: 0.15rem 0 0;
   color: var(--text-muted);
   font-size: 0.85rem;
+}
+
+.app-header__actions {
+  flex-shrink: 0;
 }
 
 .app-shell__content {

@@ -3,6 +3,7 @@ pub mod knowledge_entry;
 pub mod knowledge_type;
 pub mod project;
 pub mod relationship;
+pub mod search;
 pub mod tag;
 pub mod volume;
 
@@ -27,6 +28,7 @@ pub use relationship::{
     ENTITY_TYPE_CHAPTER, ENTITY_TYPE_KNOWLEDGE_ENTRY, RELATIONSHIP_DIRECTION_INCOMING,
     RELATIONSHIP_DIRECTION_OUTGOING,
 };
+pub use search::{escape_like_pattern, SearchHit, SearchProjectInput};
 pub use tag::{CreateTagInput, RenameTagInput, Tag, TagDeletePreview};
 pub use volume::{
     CreateVolumeInput, DeletePreview, MoveDirection, UpdateVolumeInput, Volume,

@@ -18,7 +18,7 @@ import {
 } from "./chapterSaveController";
 import {
   isEditorFrozen,
-  registerEditorLeaveActions,
+  registerLeaveSource,
   setEditorDirtyChecker,
   subscribeEditorFrozen,
 } from "./editorSession";
@@ -188,14 +188,14 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
 
     useEffect(() => {
       setEditorDirtyChecker(isDirtyStatus);
-      registerEditorLeaveActions({
+      registerLeaveSource("chapter", {
         isDirty: isDirtyStatus,
         flushSave,
         discard: discardAndClear,
       });
       return () => {
         setEditorDirtyChecker(null);
-        registerEditorLeaveActions(null);
+        registerLeaveSource("chapter", null);
       };
     }, [discardAndClear, flushSave, isDirtyStatus]);
 

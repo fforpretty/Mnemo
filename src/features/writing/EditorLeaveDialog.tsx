@@ -75,14 +75,14 @@ function copyForKind(kind: LeavePromptKind): {
   if (kind === "quit") {
     return {
       description:
-        "The current chapter has unsaved Markdown. Save before quitting, discard the draft, or stay in the app.",
+        "You have unsaved edits. Save before quitting, discard the draft, or stay in the app.",
       save: "Save and quit",
       discard: "Discard and quit",
     };
   }
   return {
     description:
-      "The current chapter has unsaved Markdown. Save before leaving, discard the draft, or stay in the editor.",
+      "You have unsaved edits. Save before leaving, discard the draft, or stay.",
     save: "Save and leave",
     discard: "Discard and leave",
   };

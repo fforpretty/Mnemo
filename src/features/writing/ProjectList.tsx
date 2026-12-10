@@ -12,6 +12,8 @@ type ProjectListProps = {
   onOpen: (project: Project) => void;
   onEdit: (project: Project) => void;
   onArchive: (project: Project) => void;
+  title?: string;
+  description?: string;
 };
 
 export function ProjectList({
@@ -24,15 +26,14 @@ export function ProjectList({
   onOpen,
   onEdit,
   onArchive,
+  title = "Projects",
+  description = "Create and open writing projects stored in the local database.",
 }: ProjectListProps) {
   return (
     <div className="page-stack project-list-page">
       <section className="panel">
         <div className="panel-toolbar">
-          <PageHeader
-            title="Projects"
-            description="Create and open writing projects stored in the local database."
-          />
+          <PageHeader title={title} description={description} />
           <button type="button" onClick={onCreate}>
             New project
           </button>

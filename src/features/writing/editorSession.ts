@@ -18,6 +18,9 @@ export type EditorLeaveActions = {
   discard: () => void;
 };
 
+/** Independent editors that can block navigation / app close. */
+export type LeaveSourceId = "chapter" | "knowledge";
+
 type LeavePromptState = {
   kind: LeavePromptKind;
   resolve: (choice: LeaveChoice) => void;
@@ -25,8 +28,9 @@ type LeavePromptState = {
 
 type DirtyChecker = () => boolean;
 
+const leaveSources = new Map<LeaveSourceId, EditorLeaveActions>();
+
 let dirtyChecker: DirtyChecker | null = null;
-let leaveActions: EditorLeaveActions | null = null;
 let leaveBusy = false;
 let editorFrozen = false;
 let promptState: LeavePromptState | null = null;
@@ -38,17 +42,38 @@ export function setEditorDirtyChecker(checker: DirtyChecker | null): void {
   dirtyChecker = checker;
 }
 
-export function isEditorDirty(): boolean {
-  if (leaveActions) {
-    return leaveActions.isDirty();
+/**
+ * Register or clear a leave source. Sources are independent; registering
+ * knowledge must not replace chapter actions (and vice versa).
+ */
+export function registerLeaveSource(
+  id: LeaveSourceId,
+  actions: EditorLeaveActions | null,
+): void {
+  if (actions) {
+    leaveSources.set(id, actions);
+  } else {
+    leaveSources.delete(id);
   }
-  return dirtyChecker?.() ?? false;
 }
 
+/**
+ * @deprecated Prefer registerLeaveSource("chapter", …). Kept as a thin alias
+ * so older call sites remain valid during migration.
+ */
 export function registerEditorLeaveActions(
   actions: EditorLeaveActions | null,
 ): void {
-  leaveActions = actions;
+  registerLeaveSource("chapter", actions);
+}
+
+export function isEditorDirty(): boolean {
+  for (const actions of leaveSources.values()) {
+    if (actions.isDirty()) {
+      return true;
+    }
+  }
+  return dirtyChecker?.() ?? false;
 }
 
 export function subscribeLeavePrompt(
@@ -150,23 +175,40 @@ export function resolveLeavePrompt(choice: LeaveChoice): void {
   resolve(choice);
 }
 
+async function flushSources(sources: EditorLeaveActions[]): Promise<boolean> {
+  for (const actions of sources) {
+    if (!actions.isDirty()) {
+      continue;
+    }
+    const saved = await actions.flushSave();
+    if (!saved) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function discardSources(sources: EditorLeaveActions[]): void {
+  for (const actions of sources) {
+    if (actions.isDirty()) {
+      actions.discard();
+    }
+  }
+}
+
 async function runGuardedLeave(
   kind: LeavePromptKind,
+  sources: EditorLeaveActions[],
 ): Promise<"allow" | "block"> {
   if (leaveBusy || promptState) {
     return "block";
   }
 
-  if (!isEditorDirty()) {
+  const pending = sources.filter((actions) => actions.isDirty());
+  if (pending.length === 0) {
     return "allow";
   }
 
-  if (!leaveActions) {
-    // Dirty flag without actions — block to avoid silent data loss.
-    return "block";
-  }
-
-  const actions = leaveActions;
   setEditorFrozen(true);
 
   try {
@@ -182,13 +224,15 @@ async function runGuardedLeave(
       }
 
       if (choice === "discard") {
-        actions.discard();
+        discardSources(pending);
         return "allow";
       }
 
       setLeaveBusy(true);
       try {
-        const saved = await actions.flushSave();
+        // Re-read dirty set in case an earlier source became clean.
+        const stillDirty = sources.filter((actions) => actions.isDirty());
+        const saved = await flushSources(stillDirty);
         if (saved) {
           return "allow";
         }
@@ -203,38 +247,52 @@ async function runGuardedLeave(
 }
 
 /**
- * Unified leave guard for unloading ProjectWorkspace / leaving Writing.
- * Returns true when navigation may proceed.
+ * Unified leave guard for unloading ProjectWorkspace / leaving Writing or Knowledge.
+ * Flushes every registered dirty leave source.
  */
 export async function requestLeaveWorkspace(): Promise<boolean> {
-  const result = await runGuardedLeave("leave");
+  const result = await runGuardedLeave("leave", [...leaveSources.values()]);
   if (result === "block") {
     setEditorFrozen(false);
     return false;
   }
-  // Navigation continues; workspace may unmount the editor.
   setEditorFrozen(false);
   return true;
 }
 
 /**
  * App close guard. Returns true when the window may be destroyed.
- * Caller must preventDefault before awaiting when the session may be dirty.
  */
 export async function requestAppClose(): Promise<boolean> {
-  const result = await runGuardedLeave("quit");
+  const result = await runGuardedLeave("quit", [...leaveSources.values()]);
   if (result === "block") {
     setEditorFrozen(false);
     return false;
   }
-  // Keep frozen until the window is destroyed to avoid late edits.
+  return true;
+}
+
+/**
+ * In-page leave for a single editor (e.g. switching knowledge entries).
+ * Does not flush other registered sources.
+ */
+export async function requestScopedLeave(
+  actions: EditorLeaveActions,
+  kind: LeavePromptKind = "leave",
+): Promise<boolean> {
+  const result = await runGuardedLeave(kind, [actions]);
+  if (result === "block") {
+    setEditorFrozen(false);
+    return false;
+  }
+  setEditorFrozen(false);
   return true;
 }
 
 /** Test-only reset for Vitest isolation. */
 export function resetEditorSessionForTests(): void {
   dirtyChecker = null;
-  leaveActions = null;
+  leaveSources.clear();
   leaveBusy = false;
   editorFrozen = false;
   if (promptState) {

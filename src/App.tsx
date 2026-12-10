@@ -19,7 +19,7 @@ export function App() {
     if (page === activePage || navigating) {
       return;
     }
-    if (activePage === "writing") {
+    if (activePage === "writing" || activePage === "knowledge") {
       setNavigating(true);
       try {
         const allowed = await requestLeaveWorkspace();

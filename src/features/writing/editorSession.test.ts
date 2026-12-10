@@ -4,13 +4,28 @@ import {
   resetAppCloseGuardForTests,
 } from "./appCloseGuard";
 import {
+  isEditorDirty,
   isEditorFrozen,
+  isLeavePromptOpen,
   registerEditorLeaveActions,
+  registerLeaveSource,
   requestAppClose,
+  requestLeaveWorkspace,
+  requestScopedLeave,
   resetEditorSessionForTests,
   resolveLeavePrompt,
   setEditorDirtyChecker,
 } from "./editorSession";
+
+async function waitForLeavePromptOpen(): Promise<void> {
+  for (let i = 0; i < 50; i += 1) {
+    if (isLeavePromptOpen()) {
+      return;
+    }
+    await Promise.resolve();
+  }
+  throw new Error("leave prompt did not open");
+}
 
 describe("app close protection via editorSession", () => {
   beforeEach(() => {
@@ -119,15 +134,18 @@ describe("app close protection via editorSession", () => {
       destroy,
     );
 
-    await Promise.resolve();
+    await waitForLeavePromptOpen();
     resolveLeavePrompt("save");
-    await Promise.resolve();
-    await Promise.resolve();
+
+    for (let i = 0; i < 50 && flushSave.mock.calls.length < 1; i += 1) {
+      await Promise.resolve();
+    }
     expect(flushSave).toHaveBeenCalledTimes(1);
     expect(destroy).not.toHaveBeenCalled();
     expect(isEditorFrozen()).toBe(true);
 
     shouldFail = false;
+    await waitForLeavePromptOpen();
     resolveLeavePrompt("save");
     await closePromise;
 
@@ -235,5 +253,122 @@ describe("app close protection via editorSession", () => {
 
     expect(flushSave).toHaveBeenCalled();
     expect(destroy).toHaveBeenCalled();
+  });
+});
+
+describe("multi-source leave coordination", () => {
+  beforeEach(() => {
+    resetEditorSessionForTests();
+    resetAppCloseGuardForTests();
+  });
+
+  afterEach(() => {
+    resetEditorSessionForTests();
+    resetAppCloseGuardForTests();
+  });
+
+  it("registering knowledge does not replace chapter leave actions", async () => {
+    let chapterDirty = true;
+    let knowledgeDirty = true;
+    const chapterFlush = vi.fn(async () => {
+      chapterDirty = false;
+      return true;
+    });
+    const knowledgeFlush = vi.fn(async () => {
+      knowledgeDirty = false;
+      return true;
+    });
+
+    registerLeaveSource("chapter", {
+      isDirty: () => chapterDirty,
+      flushSave: chapterFlush,
+      discard: vi.fn(),
+    });
+    registerLeaveSource("knowledge", {
+      isDirty: () => knowledgeDirty,
+      flushSave: knowledgeFlush,
+      discard: vi.fn(),
+    });
+
+    expect(isEditorDirty()).toBe(true);
+
+    const leavePromise = requestLeaveWorkspace();
+    await Promise.resolve();
+    resolveLeavePrompt("save");
+    await expect(leavePromise).resolves.toBe(true);
+
+    expect(chapterFlush).toHaveBeenCalledTimes(1);
+    expect(knowledgeFlush).toHaveBeenCalledTimes(1);
+  });
+
+  it("scoped leave only flushes the requested source", async () => {
+    let chapterDirty = true;
+    let knowledgeDirty = true;
+    const chapterFlush = vi.fn(async () => {
+      chapterDirty = false;
+      return true;
+    });
+    const knowledgeFlush = vi.fn(async () => {
+      knowledgeDirty = false;
+      return true;
+    });
+    const knowledgeActions = {
+      isDirty: () => knowledgeDirty,
+      flushSave: knowledgeFlush,
+      discard: vi.fn(),
+    };
+
+    registerLeaveSource("chapter", {
+      isDirty: () => chapterDirty,
+      flushSave: chapterFlush,
+      discard: vi.fn(),
+    });
+    registerLeaveSource("knowledge", knowledgeActions);
+
+    const scoped = requestScopedLeave(knowledgeActions);
+    await Promise.resolve();
+    resolveLeavePrompt("save");
+    await expect(scoped).resolves.toBe(true);
+
+    expect(knowledgeFlush).toHaveBeenCalledTimes(1);
+    expect(chapterFlush).not.toHaveBeenCalled();
+    expect(chapterDirty).toBe(true);
+  });
+
+  it("app close flushes every dirty source before destroy", async () => {
+    let chapterDirty = true;
+    let knowledgeDirty = true;
+    const chapterFlush = vi.fn(async () => {
+      chapterDirty = false;
+      return true;
+    });
+    const knowledgeFlush = vi.fn(async () => {
+      knowledgeDirty = false;
+      return true;
+    });
+
+    registerLeaveSource("chapter", {
+      isDirty: () => chapterDirty,
+      flushSave: chapterFlush,
+      discard: vi.fn(),
+    });
+    registerLeaveSource("knowledge", {
+      isDirty: () => knowledgeDirty,
+      flushSave: knowledgeFlush,
+      discard: vi.fn(),
+    });
+
+    const destroy = vi.fn(async () => undefined);
+    const closePromise = handleCloseRequested(
+      { preventDefault: vi.fn() },
+      destroy,
+    );
+    await Promise.resolve();
+    resolveLeavePrompt("save");
+    await closePromise;
+
+    expect(chapterFlush).toHaveBeenCalledTimes(1);
+    expect(knowledgeFlush).toHaveBeenCalledTimes(1);
+    expect(destroy).toHaveBeenCalledTimes(1);
   });
 });

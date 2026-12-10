@@ -5,8 +5,8 @@ import type {
 } from "../types/project";
 import { invokeCommand } from "./tauri";
 
-export function listProjects(): Promise<Project[]> {
-  return invokeCommand<Project[]>("list_projects");
+export function listProjects(includeArchived = false): Promise<Project[]> {
+  return invokeCommand<Project[]>("list_projects", { includeArchived });
 }
 
 export function getProject(id: string): Promise<Project> {

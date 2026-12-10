@@ -6,7 +6,8 @@ use tauri::State;
 use crate::db::Db;
 use crate::error::CommandError;
 use crate::models::{
-    Chapter, CreateChapterInput, DeletePreview, MoveDirection, UpdateChapterInput,
+    Chapter, ChapterSummary, CreateChapterInput, DeletePreview, MoveDirection,
+    SaveChapterContentInput, UpdateChapterInput,
 };
 use crate::services::chapter_service;
 
@@ -18,9 +19,18 @@ fn lock_db<'a>(db: &'a State<'_, Db>) -> Result<MutexGuard<'a, Connection>, Comm
 }
 
 #[tauri::command]
-pub fn list_chapters(db: State<'_, Db>, project_id: String) -> Result<Vec<Chapter>, CommandError> {
+pub fn list_chapters(
+    db: State<'_, Db>,
+    project_id: String,
+) -> Result<Vec<ChapterSummary>, CommandError> {
     let connection = lock_db(&db)?;
     Ok(chapter_service::list_chapters(&connection, &project_id)?)
+}
+
+#[tauri::command]
+pub fn get_chapter(db: State<'_, Db>, id: String) -> Result<Chapter, CommandError> {
+    let connection = lock_db(&db)?;
+    Ok(chapter_service::get_chapter(&connection, &id)?)
 }
 
 #[tauri::command]
@@ -30,7 +40,7 @@ pub fn create_chapter(
     volume_id: String,
     parent_id: Option<String>,
     title: String,
-) -> Result<Chapter, CommandError> {
+) -> Result<ChapterSummary, CommandError> {
     let connection = lock_db(&db)?;
     Ok(chapter_service::create_chapter(
         &connection,
@@ -49,7 +59,7 @@ pub fn update_chapter(
     id: String,
     title: String,
     parent_id: Option<String>,
-) -> Result<Chapter, CommandError> {
+) -> Result<ChapterSummary, CommandError> {
     let connection = lock_db(&db)?;
     Ok(chapter_service::update_chapter(
         &connection,
@@ -58,6 +68,19 @@ pub fn update_chapter(
             title,
             parent_id,
         },
+    )?)
+}
+
+#[tauri::command]
+pub fn save_chapter_content(
+    db: State<'_, Db>,
+    id: String,
+    content: String,
+) -> Result<Chapter, CommandError> {
+    let connection = lock_db(&db)?;
+    Ok(chapter_service::save_chapter_content(
+        &connection,
+        SaveChapterContentInput { id, content },
     )?)
 }
 
@@ -81,7 +104,7 @@ pub fn move_chapter(
     db: State<'_, Db>,
     id: String,
     direction: MoveDirection,
-) -> Result<Chapter, CommandError> {
+) -> Result<ChapterSummary, CommandError> {
     let connection = lock_db(&db)?;
     Ok(chapter_service::move_chapter(&connection, &id, direction)?)
 }

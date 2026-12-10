@@ -34,19 +34,20 @@ export function WritingPage() {
   const [dialogBusy, setDialogBusy] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
 
   const refreshProjects = useCallback(async () => {
     setLoading(true);
     setListError(null);
     try {
-      const rows = await listProjects();
+      const rows = await listProjects(showArchived);
       setProjects(rows);
     } catch (error) {
       setListError(formatError(error));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [showArchived]);
 
   useEffect(() => {
     void refreshProjects();
@@ -133,6 +134,8 @@ export function WritingPage() {
           projects={projects}
           loading={loading}
           error={listError}
+          showArchived={showArchived}
+          onShowArchivedChange={setShowArchived}
           onCreate={() => {
             setDialogError(null);
             setDialog({ kind: "create" });

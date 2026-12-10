@@ -42,6 +42,44 @@ pub struct Chapter {
     pub updated_at: String,
 }
 
+/// Chapter metadata without Markdown body (for tree listing).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChapterSummary {
+    pub id: String,
+    pub project_id: String,
+    pub volume_id: String,
+    pub parent_id: Option<String>,
+    pub title: String,
+    pub sort_order: i64,
+    pub status: ChapterStatus,
+    pub word_count: i64,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+impl From<Chapter> for ChapterSummary {
+    fn from(chapter: Chapter) -> Self {
+        Self {
+            id: chapter.id,
+            project_id: chapter.project_id,
+            volume_id: chapter.volume_id,
+            parent_id: chapter.parent_id,
+            title: chapter.title,
+            sort_order: chapter.sort_order,
+            status: chapter.status,
+            word_count: chapter.word_count,
+            created_at: chapter.created_at,
+            updated_at: chapter.updated_at,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SaveChapterContentInput {
+    pub id: String,
+    pub content: String,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct CreateChapterInput {
     pub project_id: String,

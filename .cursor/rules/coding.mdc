@@ -1,8 +1,7 @@
 ---
 description: Coding standards and development workflow
-alwaysApply: true
+alwaysApply: false
 ---
-
 # Coding Standards
 
 - TypeScript strict mode.

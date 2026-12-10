@@ -1,8 +1,6 @@
 ---
-description: Application architecture constraints
 alwaysApply: true
 ---
-
 # Architecture
 
 - Use React and TypeScript for the frontend.

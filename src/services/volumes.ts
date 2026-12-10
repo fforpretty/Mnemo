@@ -2,7 +2,7 @@ import type { DeletePreview, MoveDirection, Volume } from "../types/volume";
 import { invokeCommand } from "./tauri";
 
 export function listVolumes(projectId: string): Promise<Volume[]> {
-  return invokeCommand<Volume[]>("list_volumes", { project_id: projectId });
+  return invokeCommand<Volume[]>("list_volumes", { projectId });
 }
 
 export function createVolume(input: {
@@ -11,7 +11,7 @@ export function createVolume(input: {
   description?: string;
 }): Promise<Volume> {
   return invokeCommand<Volume>("create_volume", {
-    project_id: input.projectId,
+    projectId: input.projectId,
     title: input.title,
     description: input.description ?? null,
   });

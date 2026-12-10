@@ -386,3 +386,129 @@ fn archived_project_rejects_writes_but_allows_reads() {
     .is_err());
     assert!(volume_service::delete_volume(&connection, &volume.id).is_err());
 }
+
+#[test]
+fn save_and_reload_chapter_markdown_content() {
+    use crate::models::SaveChapterContentInput;
+    use std::thread;
+    use std::time::Duration;
+
+    let connection = setup();
+    let project_id = seed_project(&connection);
+    let volume = volume_service::create_volume(
+        &connection,
+        CreateVolumeInput {
+            project_id: project_id.clone(),
+            title: "Vol".to_string(),
+            description: None,
+        },
+    )
+    .expect("volume");
+    let chapter = chapter_service::create_chapter(
+        &connection,
+        CreateChapterInput {
+            project_id: project_id.clone(),
+            volume_id: volume.id.clone(),
+            parent_id: None,
+            title: "Body".to_string(),
+        },
+    )
+    .expect("chapter");
+
+    let listed = chapter_service::list_chapters(&connection, &project_id).expect("list");
+    assert!(listed.iter().any(|item| item.id == chapter.id));
+    // summaries must not expose body via ChapterSummary (no content field)
+
+    let loaded = chapter_service::get_chapter(&connection, &chapter.id).expect("get empty");
+    assert_eq!(loaded.content, "");
+    let before_updated = loaded.updated_at.clone();
+    let before_words = loaded.word_count;
+
+    thread::sleep(Duration::from_millis(1100));
+
+    let markdown = "# 标题\n\n- 嵌套\n  - 子项\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n";
+    let saved = chapter_service::save_chapter_content(
+        &connection,
+        SaveChapterContentInput {
+            id: chapter.id.clone(),
+            content: markdown.to_string(),
+        },
+    )
+    .expect("save");
+    assert_eq!(saved.content, markdown);
+    assert_ne!(saved.updated_at, before_updated);
+    assert_eq!(saved.word_count, before_words);
+
+    let reloaded = chapter_service::get_chapter(&connection, &chapter.id).expect("reload");
+    assert_eq!(reloaded.content, markdown);
+    assert_eq!(reloaded.word_count, before_words);
+
+    let empty = chapter_service::save_chapter_content(
+        &connection,
+        SaveChapterContentInput {
+            id: chapter.id.clone(),
+            content: String::new(),
+        },
+    )
+    .expect("save empty");
+    assert_eq!(empty.content, "");
+}
+
+#[test]
+fn save_chapter_content_rejects_missing_and_archived() {
+    use crate::models::SaveChapterContentInput;
+
+    let connection = setup();
+    let project = project_service::create_project(
+        &connection,
+        CreateProjectInput {
+            name: "Write".to_string(),
+            description: None,
+            status: Some(ProjectStatus::Active),
+        },
+    )
+    .expect("project");
+    let volume = volume_service::create_volume(
+        &connection,
+        CreateVolumeInput {
+            project_id: project.id.clone(),
+            title: "V".to_string(),
+            description: None,
+        },
+    )
+    .expect("volume");
+    let chapter = chapter_service::create_chapter(
+        &connection,
+        CreateChapterInput {
+            project_id: project.id.clone(),
+            volume_id: volume.id,
+            parent_id: None,
+            title: "C".to_string(),
+        },
+    )
+    .expect("chapter");
+
+    let missing = chapter_service::save_chapter_content(
+        &connection,
+        SaveChapterContentInput {
+            id: "missing-chapter".to_string(),
+            content: "x".to_string(),
+        },
+    );
+    assert!(missing.is_err());
+
+    project_service::archive_project(&connection, &project.id).expect("archive");
+    let chapter_id = chapter.id.clone();
+    let archived = chapter_service::save_chapter_content(
+        &connection,
+        SaveChapterContentInput {
+            id: chapter.id,
+            content: "should fail".to_string(),
+        },
+    );
+    assert!(archived.is_err());
+    assert!(chapter_service::get_chapter(&connection, &chapter_id)
+        .expect("read still ok")
+        .content
+        .is_empty());
+}

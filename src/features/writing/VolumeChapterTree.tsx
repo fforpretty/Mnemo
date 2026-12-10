@@ -18,12 +18,13 @@ import {
   previewDeleteVolume,
   updateVolume,
 } from "../../services/volumes";
-import type { Chapter } from "../../types/chapter";
+import type { ChapterSummary } from "../../types/chapter";
 import type { Volume } from "../../types/volume";
 import {
   ChapterFormDialog,
   type ChapterFormValues,
 } from "./ChapterFormDialog";
+import { isEditorDirty } from "./editorSession";
 import {
   VolumeFormDialog,
   type VolumeFormValues,
@@ -32,7 +33,9 @@ import {
 type VolumeChapterTreeProps = {
   projectId: string;
   selectedChapterId: string | null;
-  onSelectChapter: (chapter: Chapter | null) => void;
+  onSelectChapter: (chapter: ChapterSummary | null) => void;
+  /** Bypass unsaved guard after the selected chapter/volume was deleted. */
+  onClearSelection: () => void;
 };
 
 type VolumeDialog =
@@ -43,15 +46,16 @@ type VolumeDialog =
 type ChapterDialog =
   | { kind: "closed" }
   | { kind: "create"; volumeId: string; parentId: string | null; label: string }
-  | { kind: "edit"; chapter: Chapter };
+  | { kind: "edit"; chapter: ChapterSummary };
 
 export function VolumeChapterTree({
   projectId,
   selectedChapterId,
   onSelectChapter,
+  onClearSelection,
 }: VolumeChapterTreeProps) {
   const [volumes, setVolumes] = useState<Volume[]>([]);
-  const [chapters, setChapters] = useState<Chapter[]>([]);
+  const [chapters, setChapters] = useState<ChapterSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [collapsedVolumes, setCollapsedVolumes] = useState<Record<string, boolean>>({});
@@ -83,7 +87,7 @@ export function VolumeChapterTree({
   }, [refresh]);
 
   const chaptersByParent = useMemo(() => {
-    const map = new Map<string, Chapter[]>();
+    const map = new Map<string, ChapterSummary[]>();
     for (const chapter of chapters) {
       const key = `${chapter.volume_id}::${chapter.parent_id ?? "root"}`;
       const list = map.get(key) ?? [];
@@ -152,20 +156,25 @@ export function VolumeChapterTree({
   async function handleDeleteVolume(volume: Volume) {
     try {
       const preview = await previewDeleteVolume(volume.id);
+      const clearsSelection =
+        selectedChapterId !== null &&
+        chapters.some(
+          (item) =>
+            item.id === selectedChapterId && item.volume_id === volume.id,
+        );
+      const losesUnsavedDraft = clearsSelection && isEditorDirty();
       const confirmed = window.confirm(
-        `Delete volume “${volume.title}”? This will permanently remove ${preview.chapter_count} chapter(s) in this volume.`,
+        `Delete volume “${volume.title}”? This will permanently remove ${preview.chapter_count} chapter(s) in this volume.` +
+          (losesUnsavedDraft
+            ? "\n\nThe current chapter has unsaved Markdown. Confirming will discard that draft (already-saved content in SQLite for other chapters is unaffected; this volume’s chapters will be deleted)."
+            : ""),
       );
       if (!confirmed) {
         return;
       }
       await deleteVolume(volume.id);
-      if (selectedChapterId) {
-        const stillThere = chapters.some(
-          (chapter) => chapter.id === selectedChapterId && chapter.volume_id === volume.id,
-        );
-        if (stillThere) {
-          onSelectChapter(null);
-        }
+      if (clearsSelection) {
+        onClearSelection();
       }
       await refresh();
     } catch (err) {
@@ -173,18 +182,27 @@ export function VolumeChapterTree({
     }
   }
 
-  async function handleDeleteChapter(chapter: Chapter) {
+  async function handleDeleteChapter(chapter: ChapterSummary) {
     try {
       const preview = await previewDeleteChapter(chapter.id);
+      const clearsSelection = isChapterInSubtree(
+        chapters,
+        chapter.id,
+        selectedChapterId,
+      );
+      const losesUnsavedDraft = clearsSelection && isEditorDirty();
       const confirmed = window.confirm(
-        `Delete chapter “${chapter.title}”? This will permanently remove ${preview.chapter_count} chapter(s) including nested children.`,
+        `Delete chapter “${chapter.title}”? This will permanently remove ${preview.chapter_count} chapter(s) including nested children.` +
+          (losesUnsavedDraft
+            ? "\n\nThe current chapter has unsaved Markdown. Confirming will discard that draft (content already saved in SQLite for chapters outside this delete is unaffected)."
+            : ""),
       );
       if (!confirmed) {
         return;
       }
       await deleteChapter(chapter.id);
-      if (selectedChapterId === chapter.id) {
-        onSelectChapter(null);
+      if (clearsSelection) {
+        onClearSelection();
       }
       await refresh();
     } catch (err) {
@@ -422,6 +440,33 @@ export function VolumeChapterTree({
       ) : null}
     </aside>
   );
+}
+
+function isChapterInSubtree(
+  chapters: ChapterSummary[],
+  rootId: string,
+  maybeId: string | null,
+): boolean {
+  if (!maybeId) {
+    return false;
+  }
+  if (maybeId === rootId) {
+    return true;
+  }
+  const byId = new Map(chapters.map((chapter) => [chapter.id, chapter]));
+  const seen = new Set<string>();
+  let current = byId.get(maybeId);
+  while (current?.parent_id) {
+    if (seen.has(current.id)) {
+      break;
+    }
+    seen.add(current.id);
+    if (current.parent_id === rootId) {
+      return true;
+    }
+    current = byId.get(current.parent_id);
+  }
+  return false;
 }
 
 function formatError(error: unknown): string {

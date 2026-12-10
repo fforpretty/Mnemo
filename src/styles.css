@@ -217,16 +217,20 @@ input:disabled {
   margin: 0;
   font-size: 1rem;
   font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .page-header__description {
   margin: 0.3rem 0 0;
   color: var(--text-muted);
   font-size: 0.9rem;
+  line-height: 1.4;
 }
 
 .empty-state {
-  padding: 1.25rem 0.25rem 0.5rem;
+  padding: 1rem 0.25rem 1rem;
+  min-width: 0;
 }
 
 .empty-state__title {
@@ -239,17 +243,20 @@ input:disabled {
   color: var(--text-muted);
   font-size: 0.9rem;
   max-width: 36rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .split-layout {
   display: grid;
   gap: 1rem;
   height: 100%;
-  min-height: 28rem;
+  min-height: 0;
 }
 
 .split-layout--writing {
-  grid-template-columns: minmax(220px, 280px) 1fr;
+  /* Desktop-first: keep three columns; shrink mins instead of stacking. */
+  grid-template-columns: minmax(160px, 240px) minmax(0, 1fr) minmax(160px, 220px);
 }
 
 .split-layout--knowledge {
@@ -261,6 +268,9 @@ input:disabled {
 .panel--detail {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
 }
 
 .settings-group .settings-note {
@@ -410,6 +420,17 @@ input:disabled {
   flex-shrink: 0;
 }
 
+.project-list__filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 0.85rem;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
 .project-list--compact .project-list__item {
   padding-block: 0.55rem;
 }
@@ -422,8 +443,24 @@ input:disabled {
   min-height: 0;
 }
 
+.project-workspace__header {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+
+.project-workspace__header .panel-toolbar {
+  align-items: flex-start;
+  margin-bottom: 0;
+}
+
 .project-workspace__header .page-header {
-  margin-top: 0.35rem;
+  margin-top: 0.45rem;
+  margin-bottom: 0;
+}
+
+.project-workspace > .split-layout {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .linkish {
@@ -503,11 +540,13 @@ input:disabled {
 }
 
 .tree-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.35rem;
   min-height: 1.85rem;
   padding-left: calc(var(--depth, 0) * 0.85rem);
+  border-radius: 6px;
 }
 
 .tree-row.is-selected .tree-label {
@@ -523,8 +562,8 @@ input:disabled {
 .tree-actions button {
   border: 1px solid transparent;
   background: transparent;
-  padding: 0.15rem 0.35rem;
-  min-width: 1.5rem;
+  padding: 0.1rem 0.28rem;
+  min-width: 1.35rem;
 }
 
 .tree-toggle:disabled {
@@ -536,7 +575,12 @@ input:disabled {
   background: transparent;
   padding: 0.15rem 0.25rem;
   text-align: left;
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  /* CJK can wrap per glyph; keep titles on one line in the narrow rail. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 
@@ -545,10 +589,36 @@ input:disabled {
   cursor: default;
 }
 
+/* Overlay actions so hover does not steal title width in the narrow rail. */
 .tree-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: none;
+  align-items: center;
+  gap: 0.05rem;
+  padding-left: 1.1rem;
+  background: linear-gradient(
+    to right,
+    transparent 0,
+    var(--surface-raised) 0.9rem
+  );
+}
+
+.tree-row:hover,
+.tree-row:focus-within {
+  background: var(--accent-soft);
+}
+
+.tree-row:hover .tree-actions,
+.tree-row:focus-within .tree-actions {
   display: flex;
-  gap: 0.1rem;
-  flex-shrink: 0;
+  background: linear-gradient(
+    to right,
+    transparent 0,
+    var(--accent-soft) 0.9rem
+  );
 }
 
 .tree-children {
@@ -561,12 +631,109 @@ input:disabled {
   font-size: 0.85rem;
 }
 
+.editor-header {
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.editor-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.editor-status {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.editor-status--dirty,
+.editor-status--error {
+  color: var(--danger, #9b2c2c);
+}
+
+.editor-status--saving {
+  color: var(--accent);
+}
+
+.editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-bottom: 0.65rem;
+}
+
+.editor-toolbar button {
+  font-size: 0.8rem;
+  padding: 0.25rem 0.45rem;
+}
+
+.editor-toolbar__sep {
+  width: 1px;
+  align-self: stretch;
+  background: var(--border);
+  margin: 0 0.15rem;
+}
+
+.milkdown-chapter {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.milkdown-chapter.is-disabled {
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.milkdown-chapter__surface {
+  flex: 1 1 auto;
+  min-height: 16rem;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 0.75rem 0.9rem;
+}
+
+.milkdown-chapter__surface .milkdown {
+  outline: none;
+}
+
+.milkdown-chapter__surface .ProseMirror {
+  min-height: 14rem;
+  line-height: 1.55;
+}
+
+.milkdown-chapter__surface .ProseMirror:focus {
+  outline: none;
+}
+
+.panel--editor {
+  min-width: 0;
+}
+
 @media (max-width: 960px) {
   .split-layout--knowledge {
     grid-template-columns: 1fr;
   }
+}
 
+/* Only stack writing panes on very narrow windows; prefer horizontal shrink. */
+@media (max-width: 720px) {
   .split-layout--writing {
     grid-template-columns: 1fr;
+    height: auto;
+  }
+
+  .split-layout--writing > .panel--rail,
+  .split-layout--writing > .panel--editor,
+  .split-layout--writing > .panel--detail {
+    min-height: 14rem;
+    overflow: visible;
   }
 }

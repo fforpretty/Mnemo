@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
-import type { Chapter } from "../../types/chapter";
+import type { ChapterSummary } from "../../types/chapter";
 
 export type ChapterFormValues = {
   title: string;
@@ -7,7 +7,7 @@ export type ChapterFormValues = {
 
 type ChapterFormDialogProps = {
   mode: "create" | "edit";
-  initial?: Chapter | null;
+  initial?: ChapterSummary | null;
   contextLabel: string;
   busy?: boolean;
   error?: string | null;

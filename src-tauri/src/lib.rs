@@ -41,8 +41,10 @@ pub fn run() {
             commands::volumes::delete_volume,
             commands::volumes::move_volume,
             commands::chapters::list_chapters,
+            commands::chapters::get_chapter,
             commands::chapters::create_chapter,
             commands::chapters::update_chapter,
+            commands::chapters::save_chapter_content,
             commands::chapters::preview_delete_chapter,
             commands::chapters::delete_chapter,
             commands::chapters::move_chapter

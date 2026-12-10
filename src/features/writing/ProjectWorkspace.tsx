@@ -1,8 +1,13 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { PageHeader } from "../../components/PageHeader";
 import { formatProjectStatus, type Project } from "../../types/project";
-import type { Chapter } from "../../types/chapter";
+import type { ChapterSummary } from "../../types/chapter";
+import {
+  ChapterEditor,
+  type ChapterEditorHandle,
+} from "./ChapterEditor";
+import { requestLeaveWorkspace } from "./editorSession";
 import { VolumeChapterTree } from "./VolumeChapterTree";
 
 type ProjectWorkspaceProps = {
@@ -11,14 +16,53 @@ type ProjectWorkspaceProps = {
 };
 
 export function ProjectWorkspace({ project, onBack }: ProjectWorkspaceProps) {
-  const [selectedChapter, setSelectedChapter] = useState<Chapter | null>(null);
+  const [selectedChapter, setSelectedChapter] = useState<ChapterSummary | null>(
+    null,
+  );
+  const [leaving, setLeaving] = useState(false);
+  const editorRef = useRef<ChapterEditorHandle>(null);
+  const projectWritable = project.status !== "archived";
+
+  const commitSelectChapter = useCallback((chapter: ChapterSummary | null) => {
+    setSelectedChapter(chapter);
+  }, []);
+
+  function handleTreeSelect(chapter: ChapterSummary | null) {
+    const editor = editorRef.current;
+    if (!editor) {
+      setSelectedChapter(chapter);
+      return;
+    }
+    editor.attemptSelectChapter(chapter);
+  }
+
+  async function handleBack() {
+    if (leaving) {
+      return;
+    }
+    setLeaving(true);
+    try {
+      const allowed = await requestLeaveWorkspace();
+      if (!allowed) {
+        return;
+      }
+      onBack();
+    } finally {
+      setLeaving(false);
+    }
+  }
 
   return (
     <div className="project-workspace">
       <div className="panel project-workspace__header">
         <div className="panel-toolbar">
           <div>
-            <button type="button" className="linkish" onClick={onBack}>
+            <button
+              type="button"
+              className="linkish"
+              disabled={leaving}
+              onClick={() => void handleBack()}
+            >
               ← Back to projects
             </button>
             <PageHeader
@@ -35,25 +79,38 @@ export function ProjectWorkspace({ project, onBack }: ProjectWorkspaceProps) {
         <VolumeChapterTree
           projectId={project.id}
           selectedChapterId={selectedChapter?.id ?? null}
-          onSelectChapter={setSelectedChapter}
+          onSelectChapter={handleTreeSelect}
+          onClearSelection={() => {
+            editorRef.current?.discardAndClear();
+            setSelectedChapter(null);
+          }}
         />
-        <section className="panel panel--editor" aria-label="Editor">
+
+        <ChapterEditor
+          ref={editorRef}
+          projectId={project.id}
+          chapter={selectedChapter}
+          projectWritable={projectWritable}
+          onSelectChapter={commitSelectChapter}
+        />
+
+        <aside className="panel panel--detail" aria-label="Chapter properties">
           <PageHeader
-            title={selectedChapter ? selectedChapter.title : "Editor"}
-            description="Markdown editing arrives in a later phase. Structure is managed in the left pane."
+            title="Properties"
+            description="Chapter metadata and AI tools arrive in later phases."
           />
           {selectedChapter ? (
             <EmptyState
-              title="Chapter selected"
-              description={`“${selectedChapter.title}” is ready for a future Markdown editor. Content is not editable in Phase 2.2.`}
+              title={selectedChapter.title}
+              description={`Status: ${selectedChapter.status}. Word count and richer properties are deferred.`}
             />
           ) : (
             <EmptyState
-              title="Select a chapter"
-              description="Choose a chapter from the tree to inspect it here. Writing tools are not connected yet."
+              title="No chapter selected"
+              description="Select a chapter to inspect properties here."
             />
           )}
-        </section>
+        </aside>
       </div>
     </div>
   );

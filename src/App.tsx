@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { EditorLeaveDialog } from "./features/writing/EditorLeaveDialog";
+import { requestLeaveWorkspace } from "./features/writing/editorSession";
 import { AppShell } from "./layouts/AppShell";
 import type { AppPage } from "./navigation/types";
 import { HomePage } from "./pages/HomePage";
@@ -8,11 +10,33 @@ import { WritingPage } from "./pages/WritingPage";
 
 export function App() {
   const [activePage, setActivePage] = useState<AppPage>("home");
+  const [navigating, setNavigating] = useState(false);
+
+  async function handleNavigate(page: AppPage) {
+    if (page === activePage || navigating) {
+      return;
+    }
+    if (activePage === "writing") {
+      setNavigating(true);
+      try {
+        const allowed = await requestLeaveWorkspace();
+        if (!allowed) {
+          return;
+        }
+      } finally {
+        setNavigating(false);
+      }
+    }
+    setActivePage(page);
+  }
 
   return (
-    <AppShell activePage={activePage} onNavigate={setActivePage}>
-      {renderPage(activePage)}
-    </AppShell>
+    <>
+      <AppShell activePage={activePage} onNavigate={(page) => void handleNavigate(page)}>
+        {renderPage(activePage)}
+      </AppShell>
+      <EditorLeaveDialog />
+    </>
   );
 }
 

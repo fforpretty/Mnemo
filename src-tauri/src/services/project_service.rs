@@ -6,8 +6,15 @@ use crate::models::{CreateProjectInput, Project, ProjectStatus, UpdateProjectInp
 use crate::repositories::project_repository;
 use crate::time_util::utc_now_iso;
 
-pub fn list_projects(connection: &Connection) -> Result<Vec<Project>, AppError> {
-    project_repository::list_active(connection)
+pub fn list_projects(
+    connection: &Connection,
+    include_archived: bool,
+) -> Result<Vec<Project>, AppError> {
+    if include_archived {
+        project_repository::list_all(connection)
+    } else {
+        project_repository::list_active(connection)
+    }
 }
 
 pub fn get_project(connection: &Connection, id: &str) -> Result<Project, AppError> {
@@ -138,7 +145,7 @@ mod tests {
         assert_eq!(created.description, "first draft");
         assert_eq!(created.status, ProjectStatus::Active);
 
-        let listed = list_projects(&connection).expect("list");
+        let listed = list_projects(&connection, false).expect("list");
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].id, created.id);
 
@@ -161,7 +168,12 @@ mod tests {
 
         let archived = archive_project(&connection, &created.id).expect("archive");
         assert_eq!(archived.status, ProjectStatus::Archived);
-        assert!(list_projects(&connection).expect("list after archive").is_empty());
+        assert!(list_projects(&connection, false)
+            .expect("list after archive")
+            .is_empty());
+        let with_archived = list_projects(&connection, true).expect("list including archived");
+        assert_eq!(with_archived.len(), 1);
+        assert_eq!(with_archived[0].status, ProjectStatus::Archived);
 
         let stored = get_project(&connection, &created.id).expect("get archived");
         assert_eq!(stored.status, ProjectStatus::Archived);

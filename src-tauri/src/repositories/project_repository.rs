@@ -19,6 +19,24 @@ pub fn list_active(connection: &Connection) -> Result<Vec<Project>, AppError> {
     Ok(projects)
 }
 
+pub fn list_all(connection: &Connection) -> Result<Vec<Project>, AppError> {
+    let mut statement = connection.prepare(
+        "SELECT id, name, description, status, created_at, updated_at
+         FROM projects
+         ORDER BY
+           CASE status WHEN 'archived' THEN 1 ELSE 0 END ASC,
+           updated_at DESC,
+           name ASC",
+    )?;
+
+    let rows = statement.query_map([], map_project)?;
+    let mut projects = Vec::new();
+    for row in rows {
+        projects.push(row?);
+    }
+    Ok(projects)
+}
+
 pub fn get_by_id(connection: &Connection, id: &str) -> Result<Option<Project>, AppError> {
     connection
         .query_row(

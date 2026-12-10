@@ -16,9 +16,15 @@ fn lock_db<'a>(db: &'a State<'_, Db>) -> Result<MutexGuard<'a, Connection>, Comm
 }
 
 #[tauri::command]
-pub fn list_projects(db: State<'_, Db>) -> Result<Vec<Project>, CommandError> {
+pub fn list_projects(
+    db: State<'_, Db>,
+    include_archived: Option<bool>,
+) -> Result<Vec<Project>, CommandError> {
     let connection = lock_db(&db)?;
-    Ok(project_service::list_projects(&connection)?)
+    Ok(project_service::list_projects(
+        &connection,
+        include_archived.unwrap_or(false),
+    )?)
 }
 
 #[tauri::command]

@@ -1,17 +1,20 @@
 use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::error::AppError;
-use crate::models::{Chapter, ChapterStatus};
+use crate::models::{Chapter, ChapterStatus, ChapterSummary};
 
-pub fn list_by_project(connection: &Connection, project_id: &str) -> Result<Vec<Chapter>, AppError> {
+pub fn list_summaries_by_project(
+    connection: &Connection,
+    project_id: &str,
+) -> Result<Vec<ChapterSummary>, AppError> {
     let mut statement = connection.prepare(
-        "SELECT id, project_id, volume_id, parent_id, title, content, sort_order, status,
+        "SELECT id, project_id, volume_id, parent_id, title, sort_order, status,
                 word_count, created_at, updated_at
          FROM chapters
          WHERE project_id = ?1
          ORDER BY volume_id ASC, parent_id IS NOT NULL, parent_id ASC, sort_order ASC, title ASC",
     )?;
-    let rows = statement.query_map([project_id], map_chapter)?;
+    let rows = statement.query_map([project_id], map_chapter_summary)?;
     let mut chapters = Vec::new();
     for row in rows {
         chapters.push(row?);
@@ -131,6 +134,24 @@ pub fn update_title_and_parent(connection: &Connection, chapter: &Chapter) -> Re
     Ok(())
 }
 
+pub fn update_content(
+    connection: &Connection,
+    id: &str,
+    content: &str,
+    updated_at: &str,
+) -> Result<(), AppError> {
+    let changed = connection.execute(
+        "UPDATE chapters
+         SET content = ?2, updated_at = ?3
+         WHERE id = ?1",
+        params![id, content, updated_at],
+    )?;
+    if changed == 0 {
+        return Err(AppError::NotFound(format!("chapter not found: {id}")));
+    }
+    Ok(())
+}
+
 pub fn set_sort_order(
     connection: &Connection,
     id: &str,
@@ -191,16 +212,7 @@ pub fn is_descendant(
 
 fn map_chapter(row: &rusqlite::Row<'_>) -> rusqlite::Result<Chapter> {
     let status_raw: String = row.get(7)?;
-    let status = ChapterStatus::parse(&status_raw).ok_or_else(|| {
-        rusqlite::Error::FromSqlConversionFailure(
-            7,
-            rusqlite::types::Type::Text,
-            Box::new(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                format!("invalid chapter status: {status_raw}"),
-            )),
-        )
-    })?;
+    let status = parse_status(status_raw, 7)?;
 
     Ok(Chapter {
         id: row.get(0)?,
@@ -214,5 +226,36 @@ fn map_chapter(row: &rusqlite::Row<'_>) -> rusqlite::Result<Chapter> {
         word_count: row.get(8)?,
         created_at: row.get(9)?,
         updated_at: row.get(10)?,
+    })
+}
+
+fn map_chapter_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChapterSummary> {
+    let status_raw: String = row.get(6)?;
+    let status = parse_status(status_raw, 6)?;
+
+    Ok(ChapterSummary {
+        id: row.get(0)?,
+        project_id: row.get(1)?,
+        volume_id: row.get(2)?,
+        parent_id: row.get(3)?,
+        title: row.get(4)?,
+        sort_order: row.get(5)?,
+        status,
+        word_count: row.get(7)?,
+        created_at: row.get(8)?,
+        updated_at: row.get(9)?,
+    })
+}
+
+fn parse_status(status_raw: String, column: usize) -> rusqlite::Result<ChapterStatus> {
+    ChapterStatus::parse(&status_raw).ok_or_else(|| {
+        rusqlite::Error::FromSqlConversionFailure(
+            column,
+            rusqlite::types::Type::Text,
+            Box::new(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("invalid chapter status: {status_raw}"),
+            )),
+        )
     })
 }

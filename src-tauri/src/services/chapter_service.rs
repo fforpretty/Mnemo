@@ -3,21 +3,32 @@ use uuid::Uuid;
 
 use crate::error::AppError;
 use crate::models::{
-    Chapter, ChapterStatus, CreateChapterInput, DeletePreview, MoveDirection, UpdateChapterInput,
+    Chapter, ChapterStatus, ChapterSummary, CreateChapterInput, DeletePreview, MoveDirection,
+    SaveChapterContentInput, UpdateChapterInput,
 };
 use crate::repositories::{chapter_repository, volume_repository};
 use crate::services::project_guard;
 use crate::time_util::utc_now_iso;
 
-pub fn list_chapters(connection: &Connection, project_id: &str) -> Result<Vec<Chapter>, AppError> {
+pub fn list_chapters(
+    connection: &Connection,
+    project_id: &str,
+) -> Result<Vec<ChapterSummary>, AppError> {
     project_guard::require_existing_project(connection, project_id)?;
-    chapter_repository::list_by_project(connection, project_id)
+    chapter_repository::list_summaries_by_project(connection, project_id)
+}
+
+pub fn get_chapter(connection: &Connection, id: &str) -> Result<Chapter, AppError> {
+    let chapter = chapter_repository::get_by_id(connection, id)?
+        .ok_or_else(|| AppError::NotFound(format!("chapter not found: {id}")))?;
+    project_guard::require_existing_project(connection, &chapter.project_id)?;
+    Ok(chapter)
 }
 
 pub fn create_chapter(
     connection: &Connection,
     input: CreateChapterInput,
-) -> Result<Chapter, AppError> {
+) -> Result<ChapterSummary, AppError> {
     project_guard::require_writable_project(connection, &input.project_id)?;
     let title = normalize_title(&input.title)?;
     let parent_id = normalize_parent_id(input.parent_id);
@@ -53,13 +64,13 @@ pub fn create_chapter(
     };
     chapter_repository::insert(&tx, &chapter)?;
     tx.commit()?;
-    Ok(chapter)
+    Ok(ChapterSummary::from(chapter))
 }
 
 pub fn update_chapter(
     connection: &Connection,
     input: UpdateChapterInput,
-) -> Result<Chapter, AppError> {
+) -> Result<ChapterSummary, AppError> {
     let existing = chapter_repository::get_by_id(connection, &input.id)?
         .ok_or_else(|| AppError::NotFound(format!("chapter not found: {}", input.id)))?;
     project_guard::require_writable_project(connection, &existing.project_id)?;
@@ -86,7 +97,24 @@ pub fn update_chapter(
     };
     chapter_repository::update_title_and_parent(&tx, &chapter)?;
     tx.commit()?;
-    Ok(chapter)
+    Ok(ChapterSummary::from(chapter))
+}
+
+pub fn save_chapter_content(
+    connection: &Connection,
+    input: SaveChapterContentInput,
+) -> Result<Chapter, AppError> {
+    let existing = chapter_repository::get_by_id(connection, &input.id)?
+        .ok_or_else(|| AppError::NotFound(format!("chapter not found: {}", input.id)))?;
+    project_guard::require_writable_project(connection, &existing.project_id)?;
+
+    let updated_at = utc_now_iso();
+    let tx = connection.unchecked_transaction()?;
+    chapter_repository::update_content(&tx, &input.id, &input.content, &updated_at)?;
+    tx.commit()?;
+
+    chapter_repository::get_by_id(connection, &input.id)?
+        .ok_or_else(|| AppError::NotFound(format!("chapter not found: {}", input.id)))
 }
 
 pub fn preview_delete_chapter(
@@ -119,7 +147,7 @@ pub fn move_chapter(
     connection: &Connection,
     id: &str,
     direction: MoveDirection,
-) -> Result<Chapter, AppError> {
+) -> Result<ChapterSummary, AppError> {
     let chapter = chapter_repository::get_by_id(connection, id)?
         .ok_or_else(|| AppError::NotFound(format!("chapter not found: {id}")))?;
     project_guard::require_writable_project(connection, &chapter.project_id)?;
@@ -149,8 +177,9 @@ pub fn move_chapter(
     }
 
     tx.commit()?;
-    chapter_repository::get_by_id(connection, id)?
-        .ok_or_else(|| AppError::NotFound(format!("chapter not found: {id}")))
+    let chapter = chapter_repository::get_by_id(connection, id)?
+        .ok_or_else(|| AppError::NotFound(format!("chapter not found: {id}")))?;
+    Ok(ChapterSummary::from(chapter))
 }
 
 fn validate_parent(

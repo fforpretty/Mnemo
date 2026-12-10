@@ -5,7 +5,7 @@ use crate::error::AppError;
 use crate::models::{
     CreateVolumeInput, DeletePreview, MoveDirection, UpdateVolumeInput, Volume,
 };
-use crate::repositories::volume_repository;
+use crate::repositories::{relationship_repository, volume_repository};
 use crate::services::project_guard;
 use crate::time_util::utc_now_iso;
 
@@ -73,6 +73,11 @@ pub fn preview_delete_volume(
     project_guard::require_existing_project(connection, &volume.project_id)?;
     Ok(DeletePreview {
         chapter_count: volume_repository::count_chapters(connection, id)?,
+        relationship_count: relationship_repository::count_for_volume_chapters(
+            connection,
+            &volume.project_id,
+            id,
+        )?,
     })
 }
 
@@ -86,6 +91,12 @@ pub fn delete_volume(connection: &Connection, id: &str) -> Result<(), AppError> 
     let still_there = volume_repository::get_by_id(&tx, id)?
         .ok_or_else(|| AppError::NotFound(format!("volume not found: {id}")))?;
     project_guard::require_writable_project(&tx, &still_there.project_id)?;
+    // Polymorphic relationship endpoints have no FK CASCADE; clean volume chapter links in-tx.
+    relationship_repository::delete_for_volume_chapters(
+        &tx,
+        &still_there.project_id,
+        id,
+    )?;
     volume_repository::delete(&tx, id)?;
     tx.commit()?;
     Ok(())

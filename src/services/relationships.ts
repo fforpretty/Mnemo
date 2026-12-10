@@ -1,4 +1,7 @@
-import type { EntryRelationshipView } from "../types/relationship";
+import type {
+  ChapterEntryRelationshipView,
+  EntryRelationshipView,
+} from "../types/relationship";
 import { invokeCommand } from "./tauri";
 
 export function listEntryRelationships(
@@ -33,6 +36,49 @@ export function updateRelationship(input: {
     relationshipType: input.relationshipType,
     description: input.description,
   });
+}
+
+export function listChapterRelationships(
+  chapterId: string,
+): Promise<ChapterEntryRelationshipView[]> {
+  return invokeCommand<ChapterEntryRelationshipView[]>(
+    "list_chapter_relationships",
+    { chapterId },
+  );
+}
+
+export function createChapterEntryRelationship(input: {
+  chapterId: string;
+  entryId: string;
+  chapterIsSource: boolean;
+  relationshipType: string;
+  description?: string | null;
+}): Promise<ChapterEntryRelationshipView> {
+  return invokeCommand<ChapterEntryRelationshipView>(
+    "create_chapter_entry_relationship",
+    {
+      chapterId: input.chapterId,
+      entryId: input.entryId,
+      chapterIsSource: input.chapterIsSource,
+      relationshipType: input.relationshipType,
+      description: input.description ?? null,
+    },
+  );
+}
+
+export function updateChapterEntryRelationship(input: {
+  id: string;
+  relationshipType: string;
+  description: string;
+}): Promise<ChapterEntryRelationshipView> {
+  return invokeCommand<ChapterEntryRelationshipView>(
+    "update_chapter_entry_relationship",
+    {
+      id: input.id,
+      relationshipType: input.relationshipType,
+      description: input.description,
+    },
+  );
 }
 
 export function deleteRelationship(id: string): Promise<void> {

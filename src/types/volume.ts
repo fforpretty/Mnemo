@@ -10,6 +10,7 @@ export type Volume = {
 
 export type DeletePreview = {
   chapter_count: number;
+  relationship_count: number;
 };
 
 export type MoveDirection = "up" | "down";

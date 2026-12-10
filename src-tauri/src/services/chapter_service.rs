@@ -6,7 +6,7 @@ use crate::models::{
     Chapter, ChapterStatus, ChapterSummary, CreateChapterInput, DeletePreview, MoveDirection,
     SaveChapterContentInput, UpdateChapterInput,
 };
-use crate::repositories::{chapter_repository, volume_repository};
+use crate::repositories::{chapter_repository, relationship_repository, volume_repository};
 use crate::services::project_guard;
 use crate::time_util::utc_now_iso;
 
@@ -126,6 +126,11 @@ pub fn preview_delete_chapter(
     project_guard::require_existing_project(connection, &chapter.project_id)?;
     Ok(DeletePreview {
         chapter_count: chapter_repository::count_subtree(connection, id)?,
+        relationship_count: relationship_repository::count_for_chapter_subtree(
+            connection,
+            &chapter.project_id,
+            id,
+        )?,
     })
 }
 
@@ -138,6 +143,12 @@ pub fn delete_chapter(connection: &Connection, id: &str) -> Result<(), AppError>
     let still_there = chapter_repository::get_by_id(&tx, id)?
         .ok_or_else(|| AppError::NotFound(format!("chapter not found: {id}")))?;
     project_guard::require_writable_project(&tx, &still_there.project_id)?;
+    // Polymorphic relationship endpoints have no FK CASCADE; clean subtree links in-tx.
+    relationship_repository::delete_for_chapter_subtree(
+        &tx,
+        &still_there.project_id,
+        id,
+    )?;
     chapter_repository::delete(&tx, id)?;
     tx.commit()?;
     Ok(())

@@ -6,6 +6,7 @@ use tauri::State;
 use crate::db::Db;
 use crate::error::CommandError;
 use crate::models::{
+    ChapterEntryRelationshipView, CreateChapterEntryRelationshipInput,
     CreateEntryRelationshipInput, EntryRelationshipView, UpdateRelationshipInput,
 };
 use crate::services::relationship_service;
@@ -58,6 +59,58 @@ pub fn update_relationship(
 ) -> Result<EntryRelationshipView, CommandError> {
     let connection = lock_db(&db)?;
     Ok(relationship_service::update_relationship(
+        &connection,
+        UpdateRelationshipInput {
+            id,
+            relationship_type,
+            description,
+        },
+    )?)
+}
+
+#[tauri::command]
+pub fn list_chapter_relationships(
+    db: State<'_, Db>,
+    chapter_id: String,
+) -> Result<Vec<ChapterEntryRelationshipView>, CommandError> {
+    let connection = lock_db(&db)?;
+    Ok(relationship_service::list_chapter_relationships(
+        &connection,
+        &chapter_id,
+    )?)
+}
+
+#[tauri::command]
+pub fn create_chapter_entry_relationship(
+    db: State<'_, Db>,
+    chapter_id: String,
+    entry_id: String,
+    chapter_is_source: bool,
+    relationship_type: String,
+    description: Option<String>,
+) -> Result<ChapterEntryRelationshipView, CommandError> {
+    let connection = lock_db(&db)?;
+    Ok(relationship_service::create_chapter_entry_relationship(
+        &connection,
+        CreateChapterEntryRelationshipInput {
+            chapter_id,
+            entry_id,
+            chapter_is_source,
+            relationship_type,
+            description,
+        },
+    )?)
+}
+
+#[tauri::command]
+pub fn update_chapter_entry_relationship(
+    db: State<'_, Db>,
+    id: String,
+    relationship_type: String,
+    description: String,
+) -> Result<ChapterEntryRelationshipView, CommandError> {
+    let connection = lock_db(&db)?;
+    Ok(relationship_service::update_chapter_entry_relationship(
         &connection,
         UpdateRelationshipInput {
             id,

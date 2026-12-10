@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::models::KnowledgeEntrySummary;
+use crate::models::{ChapterSummary, KnowledgeEntrySummary};
 
 pub const ENTITY_TYPE_CHAPTER: &str = "chapter";
 pub const ENTITY_TYPE_KNOWLEDGE_ENTRY: &str = "knowledge_entry";
@@ -43,6 +43,36 @@ pub struct EntryRelationshipView {
 pub struct CreateEntryRelationshipInput {
     pub source_entry_id: String,
     pub target_entry_id: String,
+    pub relationship_type: String,
+    #[serde(default)]
+    pub description: Option<String>,
+}
+
+/// Chapter↔KnowledgeEntry relationship with endpoint display data and direction
+/// relative to a focus chapter.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ChapterEntryRelationshipView {
+    pub id: String,
+    pub project_id: String,
+    pub source_type: String,
+    pub source_id: String,
+    pub target_type: String,
+    pub target_id: String,
+    pub relationship_type: String,
+    pub description: String,
+    pub created_at: String,
+    /// `outgoing` if focus chapter is source; `incoming` if focus chapter is target.
+    pub direction: String,
+    pub chapter: ChapterSummary,
+    pub entry: KnowledgeEntrySummary,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateChapterEntryRelationshipInput {
+    pub chapter_id: String,
+    pub entry_id: String,
+    /// When true, chapter is source (Chapter→Entry); when false, entry is source.
+    pub chapter_is_source: bool,
     pub relationship_type: String,
     #[serde(default)]
     pub description: Option<String>,

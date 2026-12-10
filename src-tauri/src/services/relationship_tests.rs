@@ -3,13 +3,15 @@ use rusqlite::Connection;
 use crate::db;
 use crate::error::AppError;
 use crate::models::{
-    BUILTIN_CHARACTER_ID, CreateEntryRelationshipInput, CreateKnowledgeEntryInput,
-    CreateProjectInput, CreateTagInput, ProjectStatus, RELATIONSHIP_DIRECTION_INCOMING,
+    BUILTIN_CHARACTER_ID, CreateChapterEntryRelationshipInput, CreateChapterInput,
+    CreateEntryRelationshipInput, CreateKnowledgeEntryInput, CreateProjectInput, CreateTagInput,
+    CreateVolumeInput, ProjectStatus, RELATIONSHIP_DIRECTION_INCOMING,
     RELATIONSHIP_DIRECTION_OUTGOING, UpdateRelationshipInput,
 };
 use crate::repositories::{knowledge_entry_tag_repository, relationship_repository};
 use crate::services::{
-    knowledge_entry_service, project_service, relationship_service, tag_service,
+    chapter_service, knowledge_entry_service, project_service, relationship_service, tag_service,
+    volume_service,
 };
 
 fn setup() -> Connection {
@@ -42,6 +44,29 @@ fn seed_entry(connection: &Connection, project_id: &str, name: &str) -> String {
         },
     )
     .expect("entry")
+    .id
+}
+
+fn seed_volume_and_chapter(connection: &Connection, project_id: &str, title: &str) -> String {
+    let volume = volume_service::create_volume(
+        connection,
+        CreateVolumeInput {
+            project_id: project_id.to_string(),
+            title: "I".to_string(),
+            description: None,
+        },
+    )
+    .expect("volume");
+    chapter_service::create_chapter(
+        connection,
+        CreateChapterInput {
+            project_id: project_id.to_string(),
+            volume_id: volume.id,
+            parent_id: None,
+            title: title.to_string(),
+        },
+    )
+    .expect("chapter")
     .id
 }
 
@@ -454,6 +479,555 @@ fn archived_project_rejects_entry_delete_and_keeps_relationships() {
     assert!(matches!(err, AppError::Validation(_)));
     assert_eq!(
         relationship_repository::count_for_knowledge_entry(&connection, &alice).expect("kept"),
+        1
+    );
+}
+
+#[test]
+fn chapter_entry_relationship_crud_and_directions() {
+    let connection = setup();
+    let project_id = seed_project(&connection, "Novel");
+    let chapter_id = seed_volume_and_chapter(&connection, &project_id, "Ch1");
+    let entry_id = seed_entry(&connection, &project_id, "Alice");
+
+    let outgoing = relationship_service::create_chapter_entry_relationship(
+        &connection,
+        CreateChapterEntryRelationshipInput {
+            chapter_id: chapter_id.clone(),
+            entry_id: entry_id.clone(),
+            chapter_is_source: true,
+            relationship_type: "  mentions  ".to_string(),
+            description: Some(" briefly ".to_string()),
+        },
+    )
+    .expect("chapter→entry");
+    assert_eq!(outgoing.relationship_type, "mentions");
+    assert_eq!(outgoing.description, "briefly");
+    assert_eq!(outgoing.source_type, "chapter");
+    assert_eq!(outgoing.source_id, chapter_id);
+    assert_eq!(outgoing.target_type, "knowledge_entry");
+    assert_eq!(outgoing.target_id, entry_id);
+    assert_eq!(outgoing.direction, RELATIONSHIP_DIRECTION_OUTGOING);
+    assert_eq!(outgoing.chapter.title, "Ch1");
+    assert_eq!(outgoing.entry.name, "Alice");
+
+    let incoming = relationship_service::create_chapter_entry_relationship(
+        &connection,
+        CreateChapterEntryRelationshipInput {
+            chapter_id: chapter_id.clone(),
+            entry_id: entry_id.clone(),
+            chapter_is_source: false,
+            relationship_type: "appears_in".to_string(),
+            description: None,
+        },
+    )
+    .expect("entry→chapter");
+    assert_eq!(incoming.source_type, "knowledge_entry");
+    assert_eq!(incoming.target_type, "chapter");
+    assert_eq!(incoming.direction, RELATIONSHIP_DIRECTION_INCOMING);
+
+    let listed =
+        relationship_service::list_chapter_relationships(&connection, &chapter_id).expect("list");
+    assert_eq!(listed.len(), 2);
+    assert!(listed
+        .iter()
+        .any(|row| row.direction == RELATIONSHIP_DIRECTION_OUTGOING));
+    assert!(listed
+        .iter()
+        .any(|row| row.direction == RELATIONSHIP_DIRECTION_INCOMING));
+
+    // Entry↔Entry list must not include chapter links (A2 behavior).
+    assert!(
+        relationship_service::list_entry_relationships(&connection, &entry_id)
+            .expect("entry list")
+            .is_empty()
+    );
+
+    let updated = relationship_service::update_chapter_entry_relationship(
+        &connection,
+        UpdateRelationshipInput {
+            id: outgoing.id.clone(),
+            relationship_type: " features ".to_string(),
+            description: "updated".to_string(),
+        },
+    )
+    .expect("update");
+    assert_eq!(updated.relationship_type, "features");
+    assert_eq!(updated.description, "updated");
+    assert_eq!(updated.source_id, chapter_id);
+    assert_eq!(updated.target_id, entry_id);
+
+    // A2 update path rejects chapter-entry links.
+    let a2_update_err = relationship_service::update_relationship(
+        &connection,
+        UpdateRelationshipInput {
+            id: incoming.id.clone(),
+            relationship_type: "x".to_string(),
+            description: "".to_string(),
+        },
+    )
+    .expect_err("a2 update");
+    assert!(matches!(a2_update_err, AppError::Validation(_)));
+
+    relationship_service::delete_relationship(&connection, &outgoing.id).expect("delete out");
+    relationship_service::delete_relationship(&connection, &incoming.id).expect("delete in");
+    assert!(
+        relationship_service::list_chapter_relationships(&connection, &chapter_id)
+            .expect("empty")
+            .is_empty()
+    );
+}
+
+#[test]
+fn chapter_entry_business_constraints() {
+    let connection = setup();
+    let project_a = seed_project(&connection, "A");
+    let project_b = seed_project(&connection, "B");
+    let chapter_a = seed_volume_and_chapter(&connection, &project_a, "ChA");
+    let entry_a = seed_entry(&connection, &project_a, "Alice");
+    let entry_b = seed_entry(&connection, &project_b, "Other");
+
+    let cross = relationship_service::create_chapter_entry_relationship(
+        &connection,
+        CreateChapterEntryRelationshipInput {
+            chapter_id: chapter_a.clone(),
+            entry_id: entry_b,
+            chapter_is_source: true,
+            relationship_type: "mentions".to_string(),
+            description: None,
+        },
+    )
+    .expect_err("cross project");
+    assert!(matches!(cross, AppError::Validation(_)));
+
+    let empty_type = relationship_service::create_chapter_entry_relationship(
+        &connection,
+        CreateChapterEntryRelationshipInput {
+            chapter_id: chapter_a.clone(),
+            entry_id: entry_a.clone(),
+            chapter_is_source: true,
+            relationship_type: "   ".to_string(),
+            description: None,
+        },
+    )
+    .expect_err("empty type");
+    assert!(matches!(empty_type, AppError::Validation(_)));
+
+    relationship_service::create_chapter_entry_relationship(
+        &connection,
+        CreateChapterEntryRelationshipInput {
+            chapter_id: chapter_a.clone(),
+            entry_id: entry_a.clone(),
+            chapter_is_source: true,
+            relationship_type: "mentions".to_string(),
+            description: None,
+        },
+    )
+    .expect("first");
+
+    let duplicate = relationship_service::create_chapter_entry_relationship(
+        &connection,
+        CreateChapterEntryRelationshipInput {
+            chapter_id: chapter_a.clone(),
+            entry_id: entry_a.clone(),
+            chapter_is_source: true,
+            relationship_type: "mentions".to_string(),
+            description: Some("again".to_string()),
+        },
+    )
+    .expect_err("duplicate");
+    assert!(matches!(duplicate, AppError::Validation(_)));
+
+    // Reverse direction is a separate relationship.
+    relationship_service::create_chapter_entry_relationship(
+        &connection,
+        CreateChapterEntryRelationshipInput {
+            chapter_id: chapter_a.clone(),
+            entry_id: entry_a.clone(),
+            chapter_is_source: false,
+            relationship_type: "mentions".to_string(),
+            description: None,
+        },
+    )
+    .expect("reverse");
+
+    // Same endpoints, different type allowed.
+    relationship_service::create_chapter_entry_relationship(
+        &connection,
+        CreateChapterEntryRelationshipInput {
+            chapter_id: chapter_a,
+            entry_id: entry_a,
+            chapter_is_source: true,
+            relationship_type: "features".to_string(),
+            description: None,
+        },
+    )
+    .expect("different type");
+}
+
+#[test]
+fn chapter_entry_archived_allows_read_rejects_writes() {
+    let connection = setup();
+    let project_id = seed_project(&connection, "Novel");
+    let chapter_id = seed_volume_and_chapter(&connection, &project_id, "Ch1");
+    let entry_id = seed_entry(&connection, &project_id, "Alice");
+    let created = relationship_service::create_chapter_entry_relationship(
+        &connection,
+        CreateChapterEntryRelationshipInput {
+            chapter_id: chapter_id.clone(),
+            entry_id: entry_id.clone(),
+            chapter_is_source: true,
+            relationship_type: "mentions".to_string(),
+            description: None,
+        },
+    )
+    .expect("create");
+
+    project_service::archive_project(&connection, &project_id).expect("archive");
+
+    let listed =
+        relationship_service::list_chapter_relationships(&connection, &chapter_id).expect("list");
+    assert_eq!(listed.len(), 1);
+
+    let create_err = relationship_service::create_chapter_entry_relationship(
+        &connection,
+        CreateChapterEntryRelationshipInput {
+            chapter_id: chapter_id.clone(),
+            entry_id,
+            chapter_is_source: false,
+            relationship_type: "appears_in".to_string(),
+            description: None,
+        },
+    )
+    .expect_err("create archived");
+    assert!(matches!(create_err, AppError::Validation(_)));
+
+    let update_err = relationship_service::update_chapter_entry_relationship(
+        &connection,
+        UpdateRelationshipInput {
+            id: created.id.clone(),
+            relationship_type: "features".to_string(),
+            description: "".to_string(),
+        },
+    )
+    .expect_err("update archived");
+    assert!(matches!(update_err, AppError::Validation(_)));
+
+    let delete_err =
+        relationship_service::delete_relationship(&connection, &created.id).expect_err("delete");
+    assert!(matches!(delete_err, AppError::Validation(_)));
+}
+
+#[test]
+fn delete_chapter_subtree_cleans_relationships_and_preview_matches() {
+    let connection = setup();
+    let project_id = seed_project(&connection, "Novel");
+    let volume = volume_service::create_volume(
+        &connection,
+        CreateVolumeInput {
+            project_id: project_id.clone(),
+            title: "I".to_string(),
+            description: None,
+        },
+    )
+    .expect("volume");
+    let root = chapter_service::create_chapter(
+        &connection,
+        CreateChapterInput {
+            project_id: project_id.clone(),
+            volume_id: volume.id.clone(),
+            parent_id: None,
+            title: "Root".to_string(),
+        },
+    )
+    .expect("root");
+    let child = chapter_service::create_chapter(
+        &connection,
+        CreateChapterInput {
+            project_id: project_id.clone(),
+            volume_id: volume.id.clone(),
+            parent_id: Some(root.id.clone()),
+            title: "Child".to_string(),
+        },
+    )
+    .expect("child");
+    let grand = chapter_service::create_chapter(
+        &connection,
+        CreateChapterInput {
+            project_id: project_id.clone(),
+            volume_id: volume.id.clone(),
+            parent_id: Some(child.id.clone()),
+            title: "Grand".to_string(),
+        },
+    )
+    .expect("grand");
+    let sibling = chapter_service::create_chapter(
+        &connection,
+        CreateChapterInput {
+            project_id: project_id.clone(),
+            volume_id: volume.id.clone(),
+            parent_id: None,
+            title: "Sibling".to_string(),
+        },
+    )
+    .expect("sibling");
+
+    let alice = seed_entry(&connection, &project_id, "Alice");
+    let bob = seed_entry(&connection, &project_id, "Bob");
+
+    relationship_service::create_chapter_entry_relationship(
+        &connection,
+        CreateChapterEntryRelationshipInput {
+            chapter_id: child.id.clone(),
+            entry_id: alice.clone(),
+            chapter_is_source: true,
+            relationship_type: "mentions".to_string(),
+            description: None,
+        },
+    )
+    .expect("child→alice");
+    relationship_service::create_chapter_entry_relationship(
+        &connection,
+        CreateChapterEntryRelationshipInput {
+            chapter_id: grand.id.clone(),
+            entry_id: bob.clone(),
+            chapter_is_source: false,
+            relationship_type: "appears_in".to_string(),
+            description: None,
+        },
+    )
+    .expect("bob→grand");
+    let outside = relationship_service::create_chapter_entry_relationship(
+        &connection,
+        CreateChapterEntryRelationshipInput {
+            chapter_id: sibling.id.clone(),
+            entry_id: alice.clone(),
+            chapter_is_source: true,
+            relationship_type: "mentions".to_string(),
+            description: None,
+        },
+    )
+    .expect("sibling outside");
+
+    let preview =
+        chapter_service::preview_delete_chapter(&connection, &child.id).expect("preview");
+    assert_eq!(preview.chapter_count, 2);
+    assert_eq!(preview.relationship_count, 2);
+    assert_eq!(
+        relationship_repository::count_for_chapter_subtree(
+            &connection,
+            &project_id,
+            &child.id
+        )
+        .expect("count"),
+        preview.relationship_count
+    );
+
+    chapter_service::delete_chapter(&connection, &child.id).expect("delete");
+
+    assert!(
+        relationship_service::list_chapter_relationships(&connection, &child.id).is_err()
+    );
+    assert_eq!(
+        relationship_repository::count_for_chapter_subtree(&connection, &project_id, &root.id)
+            .expect("root leftover"),
+        0
+    );
+    let sibling_rels =
+        relationship_service::list_chapter_relationships(&connection, &sibling.id).expect("sib");
+    assert_eq!(sibling_rels.len(), 1);
+    assert_eq!(sibling_rels[0].id, outside.id);
+}
+
+#[test]
+fn delete_volume_cleans_chapter_relationships_and_preview_matches() {
+    let connection = setup();
+    let project_id = seed_project(&connection, "Novel");
+    let volume_a = volume_service::create_volume(
+        &connection,
+        CreateVolumeInput {
+            project_id: project_id.clone(),
+            title: "A".to_string(),
+            description: None,
+        },
+    )
+    .expect("vol a");
+    let volume_b = volume_service::create_volume(
+        &connection,
+        CreateVolumeInput {
+            project_id: project_id.clone(),
+            title: "B".to_string(),
+            description: None,
+        },
+    )
+    .expect("vol b");
+
+    let ch_a1 = chapter_service::create_chapter(
+        &connection,
+        CreateChapterInput {
+            project_id: project_id.clone(),
+            volume_id: volume_a.id.clone(),
+            parent_id: None,
+            title: "A1".to_string(),
+        },
+    )
+    .expect("a1");
+    let ch_a2 = chapter_service::create_chapter(
+        &connection,
+        CreateChapterInput {
+            project_id: project_id.clone(),
+            volume_id: volume_a.id.clone(),
+            parent_id: Some(ch_a1.id.clone()),
+            title: "A2".to_string(),
+        },
+    )
+    .expect("a2");
+    let ch_b = chapter_service::create_chapter(
+        &connection,
+        CreateChapterInput {
+            project_id: project_id.clone(),
+            volume_id: volume_b.id.clone(),
+            parent_id: None,
+            title: "B1".to_string(),
+        },
+    )
+    .expect("b1");
+
+    let alice = seed_entry(&connection, &project_id, "Alice");
+    relationship_service::create_chapter_entry_relationship(
+        &connection,
+        CreateChapterEntryRelationshipInput {
+            chapter_id: ch_a1.id.clone(),
+            entry_id: alice.clone(),
+            chapter_is_source: true,
+            relationship_type: "mentions".to_string(),
+            description: None,
+        },
+    )
+    .expect("a1");
+    relationship_service::create_chapter_entry_relationship(
+        &connection,
+        CreateChapterEntryRelationshipInput {
+            chapter_id: ch_a2.id.clone(),
+            entry_id: alice.clone(),
+            chapter_is_source: false,
+            relationship_type: "appears_in".to_string(),
+            description: None,
+        },
+    )
+    .expect("a2");
+    let keep = relationship_service::create_chapter_entry_relationship(
+        &connection,
+        CreateChapterEntryRelationshipInput {
+            chapter_id: ch_b.id.clone(),
+            entry_id: alice.clone(),
+            chapter_is_source: true,
+            relationship_type: "mentions".to_string(),
+            description: None,
+        },
+    )
+    .expect("b keep");
+
+    let preview =
+        volume_service::preview_delete_volume(&connection, &volume_a.id).expect("preview");
+    assert_eq!(preview.chapter_count, 2);
+    assert_eq!(preview.relationship_count, 2);
+    assert_eq!(
+        relationship_repository::count_for_volume_chapters(
+            &connection,
+            &project_id,
+            &volume_a.id
+        )
+        .expect("count"),
+        preview.relationship_count
+    );
+
+    volume_service::delete_volume(&connection, &volume_a.id).expect("delete");
+
+    assert_eq!(
+        relationship_repository::count_for_volume_chapters(
+            &connection,
+            &project_id,
+            &volume_a.id
+        )
+        .expect("gone"),
+        0
+    );
+    let kept =
+        relationship_service::list_chapter_relationships(&connection, &ch_b.id).expect("kept");
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].id, keep.id);
+}
+
+#[test]
+fn chapter_delete_rejected_when_archived_keeps_relationships() {
+    let connection = setup();
+    let project_id = seed_project(&connection, "Novel");
+    let chapter_id = seed_volume_and_chapter(&connection, &project_id, "Ch1");
+    let entry_id = seed_entry(&connection, &project_id, "Alice");
+    relationship_service::create_chapter_entry_relationship(
+        &connection,
+        CreateChapterEntryRelationshipInput {
+            chapter_id: chapter_id.clone(),
+            entry_id,
+            chapter_is_source: true,
+            relationship_type: "mentions".to_string(),
+            description: None,
+        },
+    )
+    .expect("create");
+
+    project_service::archive_project(&connection, &project_id).expect("archive");
+    let err = chapter_service::delete_chapter(&connection, &chapter_id).expect_err("archived");
+    assert!(matches!(err, AppError::Validation(_)));
+    assert_eq!(
+        relationship_repository::count_for_chapter_subtree(
+            &connection,
+            &project_id,
+            &chapter_id
+        )
+        .expect("kept"),
+        1
+    );
+}
+
+#[test]
+fn relationship_cleanup_rolls_back_when_transaction_not_committed() {
+    let connection = setup();
+    let project_id = seed_project(&connection, "Novel");
+    let chapter_id = seed_volume_and_chapter(&connection, &project_id, "Ch1");
+    let entry_id = seed_entry(&connection, &project_id, "Alice");
+    relationship_service::create_chapter_entry_relationship(
+        &connection,
+        CreateChapterEntryRelationshipInput {
+            chapter_id: chapter_id.clone(),
+            entry_id,
+            chapter_is_source: true,
+            relationship_type: "mentions".to_string(),
+            description: None,
+        },
+    )
+    .expect("create");
+
+    {
+        let tx = connection.unchecked_transaction().expect("tx");
+        relationship_repository::delete_for_chapter_subtree(&tx, &project_id, &chapter_id)
+            .expect("cleanup");
+        assert_eq!(
+            relationship_repository::count_for_chapter_subtree(&tx, &project_id, &chapter_id)
+                .expect("in tx"),
+            0
+        );
+        // Drop without commit — cleanup must roll back with the entity delete.
+    }
+
+    assert_eq!(
+        relationship_repository::count_for_chapter_subtree(
+            &connection,
+            &project_id,
+            &chapter_id
+        )
+        .expect("restored"),
         1
     );
 }

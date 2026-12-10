@@ -36,4 +36,5 @@ pub enum MoveDirection {
 #[derive(Debug, Serialize)]
 pub struct DeletePreview {
     pub chapter_count: i64,
+    pub relationship_count: i64,
 }

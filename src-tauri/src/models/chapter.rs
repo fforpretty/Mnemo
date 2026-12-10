@@ -43,7 +43,7 @@ pub struct Chapter {
 }
 
 /// Chapter metadata without Markdown body (for tree listing).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ChapterSummary {
     pub id: String,
     pub project_id: String,

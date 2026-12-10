@@ -22,6 +22,7 @@ pub use knowledge_type::{
 };
 pub use project::{CreateProjectInput, Project, ProjectStatus, UpdateProjectInput};
 pub use relationship::{
+    ChapterEntryRelationshipView, CreateChapterEntryRelationshipInput,
     CreateEntryRelationshipInput, EntryRelationshipView, Relationship, UpdateRelationshipInput,
     ENTITY_TYPE_CHAPTER, ENTITY_TYPE_KNOWLEDGE_ENTRY, RELATIONSHIP_DIRECTION_INCOMING,
     RELATIONSHIP_DIRECTION_OUTGOING,

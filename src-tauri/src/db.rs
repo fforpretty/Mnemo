@@ -34,22 +34,116 @@ const MIGRATIONS: &[(&str, &str)] = &[
     ),
 ];
 
+/// SQLite `PRAGMA synchronous=FULL` read-back value.
+const SYNCHRONOUS_FULL: i64 = 2;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DbBackend {
+    /// On-disk database: WAL is required (ADR-021).
+    File,
+    /// In-memory database: WAL is not required or guaranteed.
+    /// Constructed from `open_memory_migrated` (test-only).
+    #[cfg_attr(not(test), allow(dead_code))]
+    Memory,
+}
+
+/// Shared connection hardening (ADR-021). Same call path for production and tests.
+fn configure_connection(connection: &Connection, backend: DbBackend) -> Result<(), AppError> {
+    connection.pragma_update(None, "foreign_keys", "ON")?;
+    connection.pragma_update(None, "synchronous", "FULL")?;
+
+    if matches!(backend, DbBackend::File) {
+        // journal_mode returns a row; use query_row so set failures and mode are visible.
+        let mode: String =
+            connection.query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0))?;
+        if !mode.eq_ignore_ascii_case("wal") {
+            return Err(AppError::Database(format!(
+                "failed to enable WAL: journal_mode is '{mode}', expected 'wal'"
+            )));
+        }
+    }
+
+    verify_connection_config(connection, backend)
+}
+
+fn verify_connection_config(
+    connection: &Connection,
+    backend: DbBackend,
+) -> Result<(), AppError> {
+    let foreign_keys: i64 = connection.query_row("PRAGMA foreign_keys", [], |row| row.get(0))?;
+    if foreign_keys != 1 {
+        return Err(AppError::Database(format!(
+            "foreign_keys must be ON (1), got {foreign_keys}"
+        )));
+    }
+
+    let synchronous: i64 = connection.query_row("PRAGMA synchronous", [], |row| row.get(0))?;
+    if synchronous != SYNCHRONOUS_FULL {
+        return Err(AppError::Database(format!(
+            "synchronous must be FULL ({SYNCHRONOUS_FULL}), got {synchronous}"
+        )));
+    }
+
+    if matches!(backend, DbBackend::File) {
+        let mode: String = connection.query_row("PRAGMA journal_mode", [], |row| row.get(0))?;
+        if !mode.eq_ignore_ascii_case("wal") {
+            return Err(AppError::Database(format!(
+                "journal_mode must be wal for file databases, got '{mode}'"
+            )));
+        }
+    }
+
+    Ok(())
+}
+
+/// Startup physical/structure check. Passes only when PRAGMA returns exactly one row: `ok`.
+fn integrity_check(connection: &Connection) -> Result<(), AppError> {
+    let mut statement = connection.prepare("PRAGMA integrity_check")?;
+    let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+
+    let mut messages = Vec::new();
+    for row in rows {
+        messages.push(row.map_err(AppError::from)?);
+    }
+
+    evaluate_integrity_check_messages(&messages)
+}
+
+fn evaluate_integrity_check_messages(messages: &[String]) -> Result<(), AppError> {
+    match messages {
+        [single] if single.eq_ignore_ascii_case("ok") => Ok(()),
+        [] => Err(AppError::Database(
+            "integrity_check returned no rows".to_string(),
+        )),
+        [single] => Err(AppError::Database(format!(
+            "integrity_check failed: {single}"
+        ))),
+        many => Err(AppError::Database(format!(
+            "integrity_check failed with {} messages: {}",
+            many.len(),
+            many.join("; ")
+        ))),
+    }
+}
+
 pub fn open_and_migrate(path: &Path) -> Result<Connection, AppError> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
 
     let connection = Connection::open(path)?;
-    connection.pragma_update(None, "foreign_keys", "ON")?;
+    configure_connection(&connection, DbBackend::File)?;
     apply_migrations(&connection)?;
+    integrity_check(&connection)?;
     Ok(connection)
 }
 
 #[cfg(test)]
 pub fn open_memory_migrated() -> Result<Connection, AppError> {
     let connection = Connection::open_in_memory()?;
-    connection.pragma_update(None, "foreign_keys", "ON")?;
+    configure_connection(&connection, DbBackend::Memory)?;
     apply_migrations(&connection)?;
+    integrity_check(&connection)?;
     Ok(connection)
 }
 
@@ -112,6 +206,356 @@ fn unix_now() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn temp_sqlite_path(label: &str) -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "mnemo-{label}-{}-{}.sqlite",
+            std::process::id(),
+            unix_now()
+        ))
+    }
+
+    fn remove_sqlite_files(path: &Path) {
+        let _ = fs::remove_file(path);
+        let wal = path.with_extension("sqlite-wal");
+        let shm = path.with_extension("sqlite-shm");
+        // Also try common -wal / -shm suffix next to the db file.
+        let wal_alt = PathBuf::from(format!("{}-wal", path.display()));
+        let shm_alt = PathBuf::from(format!("{}-shm", path.display()));
+        let _ = fs::remove_file(wal);
+        let _ = fs::remove_file(shm);
+        let _ = fs::remove_file(wal_alt);
+        let _ = fs::remove_file(shm_alt);
+    }
+
+    #[test]
+    fn file_db_configure_sets_wal_full_and_foreign_keys() {
+        let path = temp_sqlite_path("cfg-file");
+        remove_sqlite_files(&path);
+
+        let connection = open_and_migrate(&path).expect("open file db");
+
+        let journal_mode: String = connection
+            .query_row("PRAGMA journal_mode", [], |row| row.get(0))
+            .expect("journal_mode");
+        let synchronous: i64 = connection
+            .query_row("PRAGMA synchronous", [], |row| row.get(0))
+            .expect("synchronous");
+        let foreign_keys: i64 = connection
+            .query_row("PRAGMA foreign_keys", [], |row| row.get(0))
+            .expect("foreign_keys");
+
+        assert!(
+            journal_mode.eq_ignore_ascii_case("wal"),
+            "expected wal, got {journal_mode}"
+        );
+        assert_eq!(
+            synchronous, SYNCHRONOUS_FULL,
+            "expected synchronous FULL ({SYNCHRONOUS_FULL})"
+        );
+        assert_eq!(foreign_keys, 1, "expected foreign_keys ON");
+
+        drop(connection);
+        remove_sqlite_files(&path);
+    }
+
+    #[test]
+    fn memory_db_configure_sets_full_and_foreign_keys_without_requiring_wal() {
+        let connection = open_memory_migrated().expect("open memory db");
+
+        let foreign_keys: i64 = connection
+            .query_row("PRAGMA foreign_keys", [], |row| row.get(0))
+            .expect("foreign_keys");
+        let synchronous: i64 = connection
+            .query_row("PRAGMA synchronous", [], |row| row.get(0))
+            .expect("synchronous");
+        let journal_mode: String = connection
+            .query_row("PRAGMA journal_mode", [], |row| row.get(0))
+            .expect("journal_mode");
+
+        assert_eq!(foreign_keys, 1, "expected foreign_keys ON");
+        assert_eq!(
+            synchronous, SYNCHRONOUS_FULL,
+            "expected synchronous FULL ({SYNCHRONOUS_FULL})"
+        );
+        // Observed on bundled SQLite: "memory". Do not require "wal".
+        assert!(
+            !journal_mode.is_empty(),
+            "journal_mode should be readable, got {journal_mode:?}"
+        );
+    }
+
+    #[test]
+    fn verify_file_config_returns_err_when_journal_mode_is_not_wal() {
+        let path = temp_sqlite_path("cfg-nowal");
+        remove_sqlite_files(&path);
+
+        let connection = Connection::open(&path).expect("open");
+        connection
+            .pragma_update(None, "foreign_keys", "ON")
+            .expect("fk");
+        connection
+            .pragma_update(None, "synchronous", "FULL")
+            .expect("sync");
+        let mode: String = connection
+            .query_row("PRAGMA journal_mode = DELETE", [], |row| row.get(0))
+            .expect("force delete");
+        assert!(
+            mode.eq_ignore_ascii_case("delete"),
+            "precondition: delete mode, got {mode}"
+        );
+
+        let error = verify_connection_config(&connection, DbBackend::File)
+            .expect_err("non-WAL file config must err");
+        let message = error.to_string();
+        assert!(
+            message.contains("journal_mode"),
+            "expected journal_mode error, got {message}"
+        );
+
+        drop(connection);
+        remove_sqlite_files(&path);
+    }
+
+    #[test]
+    fn verify_config_returns_err_when_synchronous_is_not_full() {
+        let connection = Connection::open_in_memory().expect("memory");
+        connection
+            .pragma_update(None, "foreign_keys", "ON")
+            .expect("fk");
+        connection
+            .pragma_update(None, "synchronous", "OFF")
+            .expect("sync off");
+
+        let error = verify_connection_config(&connection, DbBackend::Memory)
+            .expect_err("synchronous OFF must err");
+        let message = error.to_string();
+        assert!(
+            message.contains("synchronous"),
+            "expected synchronous error, got {message}"
+        );
+    }
+
+    #[test]
+    fn file_db_open_passes_integrity_check() {
+        let path = temp_sqlite_path("integrity-file");
+        remove_sqlite_files(&path);
+
+        let connection = open_and_migrate(&path).expect("open file db");
+        // Re-run the real PRAGMA; must be exactly one "ok" row.
+        let messages = {
+            let mut statement = connection
+                .prepare("PRAGMA integrity_check")
+                .expect("prepare integrity_check");
+            statement
+                .query_map([], |row| row.get(0))
+                .expect("query")
+                .collect::<Result<Vec<String>, _>>()
+                .expect("rows")
+        };
+        assert_eq!(messages, vec!["ok".to_string()]);
+
+        drop(connection);
+        remove_sqlite_files(&path);
+    }
+
+    #[test]
+    fn file_db_survives_close_and_reopen_under_wal() {
+        let dir = std::env::temp_dir().join(format!(
+            "mnemo-wal-reopen-{}-{}",
+            std::process::id(),
+            unix_now()
+        ));
+        fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("mnemo.sqlite");
+        remove_sqlite_files(&path);
+
+        {
+            let connection = open_and_migrate(&path).expect("first open");
+            assert_file_connection_pragmas(&connection);
+
+            connection
+                .execute_batch(
+                    "CREATE TABLE phase41_reopen_probe (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        note TEXT NOT NULL
+                     );
+                     INSERT INTO phase41_reopen_probe (id, note)
+                     VALUES ('probe-1', 'wal-reopen-ok');",
+                )
+                .expect("write probe row");
+
+            // Normal close: drop the Connection (no custom checkpoint).
+            drop(connection);
+        }
+
+        // Reopen must not depend on -wal/-shm still being present.
+        let connection = open_and_migrate(&path).expect("reopen after close");
+        assert_file_connection_pragmas(&connection);
+
+        let note: String = connection
+            .query_row(
+                "SELECT note FROM phase41_reopen_probe WHERE id = 'probe-1'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("probe row must survive reopen");
+        assert_eq!(note, "wal-reopen-ok");
+
+        // open_and_migrate already ran integrity_check; assert the live PRAGMA too.
+        let messages = {
+            let mut statement = connection
+                .prepare("PRAGMA integrity_check")
+                .expect("prepare integrity_check");
+            statement
+                .query_map([], |row| row.get(0))
+                .expect("query")
+                .collect::<Result<Vec<String>, _>>()
+                .expect("rows")
+        };
+        assert_eq!(messages, vec!["ok".to_string()]);
+
+        drop(connection);
+        remove_sqlite_files(&path);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn assert_file_connection_pragmas(connection: &Connection) {
+        let journal_mode: String = connection
+            .query_row("PRAGMA journal_mode", [], |row| row.get(0))
+            .expect("journal_mode");
+        let synchronous: i64 = connection
+            .query_row("PRAGMA synchronous", [], |row| row.get(0))
+            .expect("synchronous");
+        let foreign_keys: i64 = connection
+            .query_row("PRAGMA foreign_keys", [], |row| row.get(0))
+            .expect("foreign_keys");
+
+        assert!(
+            journal_mode.eq_ignore_ascii_case("wal"),
+            "expected wal, got {journal_mode}"
+        );
+        assert_eq!(
+            synchronous, SYNCHRONOUS_FULL,
+            "expected synchronous FULL ({SYNCHRONOUS_FULL}), got {synchronous}"
+        );
+        assert_eq!(foreign_keys, 1, "expected foreign_keys ON");
+    }
+
+    #[test]
+    fn memory_db_open_passes_integrity_check() {
+        let connection = open_memory_migrated().expect("open memory db");
+        let messages = {
+            let mut statement = connection
+                .prepare("PRAGMA integrity_check")
+                .expect("prepare integrity_check");
+            statement
+                .query_map([], |row| row.get(0))
+                .expect("query")
+                .collect::<Result<Vec<String>, _>>()
+                .expect("rows")
+        };
+        assert_eq!(messages, vec!["ok".to_string()]);
+    }
+
+    #[test]
+    fn evaluate_integrity_check_rejects_non_ok_and_multiple_rows() {
+        let non_ok = evaluate_integrity_check_messages(&[
+            "*** in database main ***".to_string(),
+        ]);
+        let non_ok_message = non_ok.expect_err("non-ok must err").to_string();
+        assert!(
+            non_ok_message.contains("integrity_check failed"),
+            "got {non_ok_message}"
+        );
+
+        let multi = evaluate_integrity_check_messages(&[
+            "row 1 bad".to_string(),
+            "row 2 bad".to_string(),
+        ]);
+        let multi_message = multi.expect_err("multi must err").to_string();
+        assert!(
+            multi_message.contains("integrity_check failed"),
+            "got {multi_message}"
+        );
+        assert!(
+            multi_message.contains("2 messages"),
+            "got {multi_message}"
+        );
+
+        let empty = evaluate_integrity_check_messages(&[]);
+        let empty_message = empty.expect_err("empty must err").to_string();
+        assert!(
+            empty_message.contains("no rows"),
+            "got {empty_message}"
+        );
+
+        evaluate_integrity_check_messages(&["ok".to_string()]).expect("ok passes");
+        evaluate_integrity_check_messages(&["OK".to_string()]).expect("OK passes");
+    }
+
+    #[test]
+    fn open_and_migrate_returns_err_when_database_fails_integrity_check() {
+        let path = temp_sqlite_path("integrity-corrupt");
+        remove_sqlite_files(&path);
+
+        {
+            let connection = open_and_migrate(&path).expect("create healthy db");
+            drop(connection);
+        }
+        // Ensure sidecars are not masking a corrupted main file on reopen.
+        remove_sqlite_files_sidecars_only(&path);
+
+        let mut bytes = fs::read(&path).expect("read db bytes");
+        assert!(
+            bytes.len() > 400,
+            "expected migrated db to have page payload to corrupt"
+        );
+        // Zero page payload after the 100-byte SQLite header so structure is invalid.
+        for byte in bytes.iter_mut().skip(100) {
+            *byte = 0;
+        }
+        fs::write(&path, &bytes).expect("write corrupt db");
+
+        let error = open_and_migrate(&path).expect_err("corrupt db must not open successfully");
+        let message = error.to_string().to_lowercase();
+        assert!(
+            message.contains("integrity_check")
+                || message.contains("database")
+                || message.contains("disk")
+                || message.contains("file is not a database")
+                || message.contains("malformed")
+                || message.contains("corrupt")
+                || message.contains("page"),
+            "expected open/integrity failure, got {message}"
+        );
+
+        remove_sqlite_files(&path);
+    }
+
+    fn remove_sqlite_files_sidecars_only(path: &Path) {
+        let wal_alt = PathBuf::from(format!("{}-wal", path.display()));
+        let shm_alt = PathBuf::from(format!("{}-shm", path.display()));
+        let _ = fs::remove_file(path.with_extension("sqlite-wal"));
+        let _ = fs::remove_file(path.with_extension("sqlite-shm"));
+        let _ = fs::remove_file(wal_alt);
+        let _ = fs::remove_file(shm_alt);
+    }
+
+    #[test]
+    fn integrity_check_function_passes_and_maps_failures_to_database_error() {
+        let connection = open_memory_migrated().expect("open memory db");
+        integrity_check(&connection).expect("second integrity_check after open");
+
+        // Logical failure paths (non-ok / empty / multi) surface as AppError::Database.
+        // Real PRAGMA execution errors also use `?` → AppError::from(rusqlite::Error).
+        let err = evaluate_integrity_check_messages(&["corruption detected".into()])
+            .expect_err("non-ok");
+        assert!(
+            matches!(err, AppError::Database(_)),
+            "integrity failures must be AppError::Database, got {err:?}"
+        );
+    }
 
     #[test]
     fn applies_init_projects_and_structure_migrations() {
@@ -377,6 +821,92 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM relationships", [], |row| row.get(0))
             .expect("rel count");
         assert_eq!(rel_count, 3);
+    }
+
+    #[test]
+    fn upgrades_from_0004_applies_wal_full_and_integrity_check() {
+        let path = temp_sqlite_path("upgrade-0004-hardening");
+        remove_sqlite_files(&path);
+
+        {
+            let connection = Connection::open(&path).expect("create 0004 db file");
+            connection
+                .pragma_update(None, "foreign_keys", "ON")
+                .expect("fk on");
+            connection
+                .execute_batch(
+                    "CREATE TABLE IF NOT EXISTS schema_migrations (
+                        version TEXT PRIMARY KEY NOT NULL,
+                        applied_at TEXT NOT NULL
+                    );",
+                )
+                .expect("schema_migrations");
+
+            for (version, sql) in MIGRATIONS.iter().take_while(|(v, _)| *v != "0005_tags") {
+                connection.execute_batch(sql).expect("apply through 0004");
+                connection
+                    .execute(
+                        "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+                        [*version, "2024-01-01T00:00:00Z"],
+                    )
+                    .expect("record migration");
+            }
+
+            // Minimal seed: one project row (from the existing 0004 upgrade fixture).
+            connection
+                .execute_batch(
+                    "INSERT INTO projects (id, name, description, status, created_at, updated_at)
+                     VALUES
+                       ('p1', 'Project One', '', 'active', '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z');",
+                )
+                .expect("seed project");
+        }
+
+        let connection =
+            open_and_migrate(&path).expect("upgrade from 0004 through current head");
+
+        let project_name: String = connection
+            .query_row(
+                "SELECT name FROM projects WHERE id = 'p1'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("project must survive upgrade");
+        assert_eq!(project_name, "Project One");
+
+        let has_0005: i64 = connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = '0005_tags')",
+                [],
+                |row| row.get(0),
+            )
+            .expect("0005 lookup");
+        let has_0006: i64 = connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = '0006_relationships')",
+                [],
+                |row| row.get(0),
+            )
+            .expect("0006 lookup");
+        assert_eq!(has_0005, 1, "0005_tags must be applied");
+        assert_eq!(has_0006, 1, "0006_relationships must be applied");
+
+        assert_file_connection_pragmas(&connection);
+
+        let messages = {
+            let mut statement = connection
+                .prepare("PRAGMA integrity_check")
+                .expect("prepare integrity_check");
+            statement
+                .query_map([], |row| row.get(0))
+                .expect("query")
+                .collect::<Result<Vec<String>, _>>()
+                .expect("rows")
+        };
+        assert_eq!(messages, vec!["ok".to_string()]);
+
+        drop(connection);
+        remove_sqlite_files(&path);
     }
 
     #[test]

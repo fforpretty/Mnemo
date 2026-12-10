@@ -24,8 +24,9 @@ The goal is to keep the codebase maintainable, testable, and small enough for an
 | Backend | Rust |
 | Database | SQLite |
 | Text format | Markdown |
-| Initial search | SQLite `LIKE` |
-| Later search | SQLite FTS5 (Phase 4) |
+| Phase 2–3 search | SQLite `LIKE` domain search (planned / still to complete per ROADMAP) |
+| Phase 4.2 search | Unified Search API on SQLite `LIKE` |
+| Optional later search | SQLite FTS5 (Phase 4.4, only if performance requires it) |
 | Version control | Git |
 
 Do not add extra infrastructure for hypothetical future needs.
@@ -123,19 +124,21 @@ Basic mechanism:
 
 Do not keep a second unofficial store (memory cache, temp files) as the only copy of chapter text.
 
-Phase 4 hardens this path (backup, restore, crash/error handling, integrity checks). It does not introduce SQLite.
+Phase 4 hardens this path (WAL/synchronous, backup, restore, crash/error handling, integrity checks) per ADR-020–021 and ROADMAP 4.1 / 4.3 / 4.5. It does not introduce SQLite.
 
 ## 6. Search Architecture
 
-Phase 2–3: search with SQL `LIKE` (and ordinary filters) on:
+Phase 2–3: domain search with SQL `LIKE` where those phases implement it (writing content; knowledge search/filter).
 
-- Project names
-- Chapter titles
-- Chapter content
-- Knowledge entry names
-- Knowledge entry content
+Phase 4.2: unify into a project-scoped Search API on `LIKE` (ADR-017, ADR-018):
 
-Phase 4: replace or supplement content search with SQLite FTS5.
+- Chapter titles and content
+- Knowledge entry names, summaries, and content
+- Every query requires `project_id`; Entry search may optionally filter by `type_id` and `tag_id`
+
+MVP Chinese search stays on `LIKE` without a third-party segmenter. Do not treat `unicode61` or trigram as a drop-in Chinese replacement for `LIKE`.
+
+Phase 4.4 (optional): FTS5 only after measured performance need. If introduced, index updates share the business write transaction; migrations backfill; rebuild is required; source tables remain the source of truth (ADR-019).
 
 Vector and semantic search are not MVP.
 

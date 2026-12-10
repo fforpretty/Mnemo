@@ -128,21 +128,50 @@ Users can manage worldbuilding for a project and connect it with chapters. Entri
 
 ## Phase 4 — Data Reliability
 
-**Goal:** Harden local data. This phase does **not** introduce SQLite for the first time.
+**Goal:** Harden local data and ship project-scoped search. This phase does **not** introduce SQLite for the first time. Order is fixed by ADR-017–021.
 
-Tasks:
+### 4.1 Database Hardening
 
-- [ ] Upgrade content search to SQLite FTS5.
-- [ ] Review and strengthen transaction usage on write paths.
-- [ ] Improve autosave failure handling and recovery after crashes.
-- [ ] Implement manual backup.
-- [ ] Implement data restoration.
-- [ ] Add explicit error handling around backup, restore, and integrity failures.
-- [ ] Test application restart and data integrity (including relationship cleanup).
+- [ ] Apply locked connection settings from ADR-021: `journal_mode = WAL`, `synchronous = FULL` (same on production and test connections).
+- [ ] Keep SQLite default automatic checkpoint; do not add a custom checkpoint scheduler.
+- [ ] Add startup / open-path `integrity_check` (hardening and crash-recovery detection). This is separate from Phase 4.3 restore-gate validation—do not duplicate restore switch logic here.
+- [ ] Test database restart and migration behavior under WAL + FULL.
+- [ ] Align test and production database-related configuration with ADR-021.
+
+### 4.2 Unified Search
+
+- [ ] Implement a unified Search API (ADR-017).
+- [ ] Use SQLite `LIKE` for stage-one search (ADR-018).
+- [ ] Search Chapter `title` / `content` and Knowledge Entry `name` / `summary` / `content`.
+- [ ] Require `project_id` on every search; support optional Entry `type_id` / `tag_id` filters.
+- [ ] Ship a unified search UI for writing and knowledge.
+
+### 4.3 Backup & Restore
+
+- [ ] Implement backup/restore under ADR-020 runtime constraints (consistent snapshot via `VACUUM INTO`; coordinate writes during backup; stop writes and close connections before restore; handle WAL/SHM sidecars; validate integrity + migration status before switch; keep a safety copy and fail back on switch failure; reopen and re-check integrity after success).
+- [ ] Do not back up by copying a live main database file.
+- [ ] Explicit error handling around backup, restore, and integrity failures.
+- [ ] Restore-gate `integrity_check` and migration checks belong here (candidate DB before switch + post-reopen check), distinct from Phase 4.1 startup hardening checks.
+
+### 4.4 FTS5 Optimization
+
+- [ ] Decide whether to implement FTS5 based on measured search performance (ADR-017).
+- [ ] If proceeding: validate Chinese two-character, three-character, and mixed CJK/Latin queries (ADR-018).
+- [ ] Keep business data and FTS index updates in the same SQLite transaction (ADR-019).
+- [ ] Migration must backfill existing rows; provide index rebuild.
+- [ ] Source tables remain the only source of truth; FTS is not authoritative.
+
+### 4.5 Reliability Testing
+
+- [ ] Autosave regression (failure and recovery paths). Treat as verification only; do not expand into a new autosave feature unless defects are found.
+- [ ] Write-path transaction regression and relationship-cleanup regression.
+- [ ] Database recovery / restore tests (including ADR-020 fail-back behavior).
+- [ ] Large-project search tests.
+- [ ] Sync docs only if implementation locks a detail already marked “not decided” elsewhere—do not re-open ADR-021 `synchronous`.
 
 Deliverable:
 
-A stable local-first writing and knowledge application with backup, restore, and stronger integrity guarantees.
+A stable local-first writing and knowledge application with unified project search, backup/restore, and stronger integrity guarantees. FTS5 only if performance evidence justifies it.
 
 ## Phase 5 — AI Assistant
 

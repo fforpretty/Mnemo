@@ -56,9 +56,11 @@ This file records choices that other documents depend on. Update it when a decis
 
 ## ADR-006 — Search: LIKE then FTS5
 
-**Decision:** Phase 2–3 search uses SQL `LIKE`. Phase 4 upgrades content search to SQLite FTS5.
+**Decision:** Phase 2–3 search uses SQL `LIKE`. Phase 4 first ships a unified Search API on `LIKE`. FTS5 is only an optional performance optimization; whether to implement it depends on measured search performance.
 
-**Why:** LIKE is enough to ship writing and knowledge search without extra schema. FTS5 is a reliability/quality upgrade, not a blocker for the editor.
+**Why:** LIKE is enough to ship writing and knowledge search without extra schema. FTS5 can improve large-project retrieval later, but it is not a prerequisite for baseline search or for Phase 4 reliability work.
+
+**Clarified by ADR-017 / ADR-018 / ADR-019:** Unified API coverage, Chinese MVP `LIKE` strategy, and FTS index-consistency rules (if FTS5 is introduced) are locked there. Chinese MVP search stays on `LIKE` without a third-party segmenter.
 
 ---
 
@@ -72,9 +74,11 @@ This file records choices that other documents depend on. Update it when a decis
 
 ## ADR-008 — Phase 4 is reliability, not first database
 
-**Decision:** Phase 4 covers FTS5, backup, restore, autosave recovery, error handling around data, and integrity tests. It does not introduce the database or migrations.
+**Decision:** Phase 4 covers database hardening, unified `LIKE` search, backup, restore, autosave recovery verification, error handling around data, and integrity tests. Optional FTS5 may be added only if measured performance requires it. It does not introduce the database or migrations.
 
 **Why:** Avoids the Phase 2–3 throwaway storage trap described in ADR-001.
+
+**Clarified by ADR-017–021 and ROADMAP Phase 4.1–4.5:** Order is database hardening → unified `LIKE` search → backup/restore → optional FTS5 → reliability testing. Autosave recovery is regression verification; expand only if new defects appear. AppSettings persistence is already Phase 1 (ADR-007); do not re-scope it into Phase 4.
 
 ---
 
@@ -168,3 +172,86 @@ Scope:
 **Why:** PRD/ROADMAP call for custom fields without requiring a full form engine. Passthrough-only leaves no user-visible value; a four-type schema on custom types matches worldbuilding needs while preserving ADR-005 and existing columns.
 
 **Not decided here:** Required fields, default values, field dependencies, grouping, select/date/rich-text types, orphan-key purge UI, or seeding non-empty schemas on built-in types.
+
+---
+
+## ADR-017 — Search in phases (LIKE first)
+
+**Decision:** Phase 4 search is staged.
+
+- First stage: a unified Search API using SQLite `LIKE`.
+- Coverage: Chapter `title` / `content`, and Knowledge Entry `name` / `summary` / `content`.
+- Every search is scoped by `project_id`.
+- Entry search may optionally filter by `type_id` and `tag_id`.
+- FTS5 is a later performance optimization, not a prerequisite for baseline search.
+- Whether to introduce FTS5 depends on measured search performance.
+
+**Why:** A single project-scoped API unifies writing and knowledge search without blocking on FTS schema, tokenizer choice, or Chinese indexing work. `LIKE` is enough to ship correct MVP retrieval.
+
+**Not decided here:** Exact result ranking, UI layout details, or the performance thresholds that trigger FTS5.
+
+---
+
+## ADR-018 — MVP Chinese search strategy
+
+**Decision:**
+
+- MVP does not introduce a third-party Chinese word-segmentation library.
+- Stage-one search uses `LIKE` so Chinese substring match works.
+- Do not treat `unicode61` or trigram tokenizers as a drop-in replacement for `LIKE` for Chinese search in MVP.
+- If FTS5 is introduced later, Chinese two-character terms, three-character terms, and mixed CJK/Latin queries must be validated separately.
+- Application-side CJK n-gram may be evaluated, but must not be locked as the final approach before testing.
+
+**Why:** Chinese writers need substring find in MVP. Tokenizer and FTS choices for CJK are easy to get wrong; keep the first path simple and defer irreversible index strategy until evidence exists.
+
+**Not decided here:** Exact FTS5 tokenizer, n-gram width, or any production Chinese FTS configuration.
+
+---
+
+## ADR-019 — FTS index consistency (if FTS5 is introduced)
+
+**Decision:** If FTS5 is added later:
+
+- Business row updates and FTS index updates must commit in the same SQLite transaction.
+- Do not commit body text and then update the index asynchronously.
+- Migrations that add FTS must backfill existing rows.
+- The product must provide index rebuild capability.
+- The FTS index is not the system of record; source tables remain the only source of truth.
+
+**Why:** Stale or partial indexes silently miss content. Same-transaction updates and rebuild/backfill keep search aligned with user data without inventing a second persistence path.
+
+**Not decided here:** Whether FTS5 ships in Phase 4.4, which content columns are indexed, or rebuild UX details.
+
+---
+
+## ADR-020 — Local database backup and restore
+
+**Decision:** Runtime constraints for Phase 4.3 (not a full backup-product design):
+
+1. Backup must use a consistent snapshot. Prefer `VACUUM INTO`. Do not copy a live main database file as the backup method.
+2. Coordinate database writes during backup so uncontrolled writes cannot proceed while the snapshot is taken.
+3. Before restore: stop business writes and close the old database connection.
+4. Restore must not simply replace the main database file while ignoring WAL/SHM sidecar files.
+5. Validate the candidate database (integrity check and migration version/status) before switching it into place as the live database.
+6. Before switch, keep a safety copy of the current database; if the switch fails, restore that original database.
+7. After a successful restore, reopen the database connection and run integrity check again.
+
+**Why:** Live file copies and WAL/SHM mishandling can capture or leave a torn database. Connection lifecycle, pre-switch validation, and fail-back to a safety copy protect the only copy of user writing data.
+
+**Not decided here:** Backup file naming/location UX, scheduled backups, or export formats beyond the SQLite snapshot.
+
+---
+
+## ADR-021 — SQLite WAL strategy
+
+**Decision:**
+
+- On database connection initialization, set `journal_mode = WAL` and `synchronous = FULL`.
+- These are connection-level settings. Production database connections and test database connections must use the same strategy.
+- Keep SQLite’s default automatic checkpoint behavior for now; do not add a custom checkpoint scheduler.
+- Test transaction, shutdown, restart, and backup behavior under WAL + FULL.
+- Do not assume copying only the main database file includes data still in the WAL.
+
+**Why:** Mnemo is a local writing and knowledge app; durability of user data outranks peak write throughput. With WAL, `synchronous = FULL` gives stronger durability on commit across power loss. Matching test and production connection settings prevents config-only drift. Default automatic checkpoint avoids extra operational complexity in MVP.
+
+**Not decided here:** Custom checkpoint intervals, additional PRAGMA tuning, or other database performance projects beyond this WAL + FULL lock.

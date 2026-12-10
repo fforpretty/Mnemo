@@ -1,0 +1,326 @@
+import { useEffect, useId, useState, type FormEvent } from "react";
+import type { ChapterSummary } from "../../types/chapter";
+import type { KnowledgeEntrySummary } from "../../types/knowledgeEntry";
+
+const EMPTY_ENTRIES: KnowledgeEntrySummary[] = [];
+const EMPTY_CHAPTERS: ChapterSummary[] = [];
+
+export type CreateEntryRelationshipFormValues = {
+  counterpartEntryId: string;
+  /** When true, current entry is source (outgoing). */
+  currentIsSource: boolean;
+  relationshipType: string;
+  description: string;
+};
+
+export type CreateChapterRelationshipFormValues = {
+  chapterId: string;
+  /** When true, current entry is source (Entry→Chapter). */
+  currentIsSource: boolean;
+  relationshipType: string;
+  description: string;
+};
+
+export type EditRelationshipFormValues = {
+  relationshipType: string;
+  description: string;
+};
+
+type CreateEntryProps = {
+  mode: "create-entry";
+  counterpartEntries: KnowledgeEntrySummary[];
+  entriesLoading?: boolean;
+  entriesError?: string | null;
+  busy?: boolean;
+  error?: string | null;
+  onClose: () => void;
+  onSubmit: (values: CreateEntryRelationshipFormValues) => void | Promise<void>;
+};
+
+type CreateChapterProps = {
+  mode: "create-chapter";
+  chapters: ChapterSummary[];
+  chaptersLoading: boolean;
+  chaptersError: string | null;
+  busy?: boolean;
+  error?: string | null;
+  onClose: () => void;
+  onSubmit: (values: CreateChapterRelationshipFormValues) => void | Promise<void>;
+};
+
+type EditProps = {
+  mode: "edit";
+  initialType: string;
+  initialDescription: string;
+  busy?: boolean;
+  error?: string | null;
+  onClose: () => void;
+  onSubmit: (values: EditRelationshipFormValues) => void | Promise<void>;
+};
+
+type KnowledgeRelationshipFormDialogProps =
+  | CreateEntryProps
+  | CreateChapterProps
+  | EditProps;
+
+export function KnowledgeRelationshipFormDialog(
+  props: KnowledgeRelationshipFormDialogProps,
+) {
+  const titleId = useId();
+  const busy = props.busy ?? false;
+  const error = props.error ?? null;
+
+  const [counterpartEntryId, setCounterpartEntryId] = useState("");
+  const [chapterId, setChapterId] = useState("");
+  const [currentIsSource, setCurrentIsSource] = useState(true);
+  const [relationshipType, setRelationshipType] = useState("");
+  const [description, setDescription] = useState("");
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  const editInitialType = props.mode === "edit" ? props.initialType : "";
+  const editInitialDescription =
+    props.mode === "edit" ? props.initialDescription : "";
+  const counterpartEntries =
+    props.mode === "create-entry" ? props.counterpartEntries : EMPTY_ENTRIES;
+  const chapters =
+    props.mode === "create-chapter" ? props.chapters : EMPTY_CHAPTERS;
+
+  useEffect(() => {
+    setLocalError(null);
+    if (props.mode === "edit") {
+      setRelationshipType(editInitialType);
+      setDescription(editInitialDescription);
+      return;
+    }
+    setRelationshipType("");
+    setDescription("");
+    setCurrentIsSource(true);
+    setCounterpartEntryId("");
+    setChapterId("");
+  }, [props.mode, editInitialType, editInitialDescription]);
+
+  useEffect(() => {
+    if (props.mode !== "create-entry") {
+      return;
+    }
+    if (
+      counterpartEntryId &&
+      counterpartEntries.some((entry) => entry.id === counterpartEntryId)
+    ) {
+      return;
+    }
+    setCounterpartEntryId(counterpartEntries[0]?.id ?? "");
+  }, [props.mode, counterpartEntries, counterpartEntryId]);
+
+  useEffect(() => {
+    if (props.mode !== "create-chapter") {
+      return;
+    }
+    if (chapterId && chapters.some((chapter) => chapter.id === chapterId)) {
+      return;
+    }
+    setChapterId(chapters[0]?.id ?? "");
+  }, [props.mode, chapters, chapterId]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmedType = relationshipType.trim();
+    if (!trimmedType) {
+      setLocalError("Relationship type is required.");
+      return;
+    }
+    setLocalError(null);
+
+    if (props.mode === "edit") {
+      await props.onSubmit({
+        relationshipType: trimmedType,
+        description: description.trim(),
+      });
+      return;
+    }
+
+    if (props.mode === "create-entry") {
+      if (!counterpartEntryId) {
+        setLocalError("Select a knowledge entry.");
+        return;
+      }
+      await props.onSubmit({
+        counterpartEntryId,
+        currentIsSource,
+        relationshipType: trimmedType,
+        description: description.trim(),
+      });
+      return;
+    }
+
+    if (!chapterId) {
+      setLocalError("Select a chapter.");
+      return;
+    }
+    await props.onSubmit({
+      chapterId,
+      currentIsSource,
+      relationshipType: trimmedType,
+      description: description.trim(),
+    });
+  }
+
+  const title =
+    props.mode === "create-entry"
+      ? "Add entry relationship"
+      : props.mode === "create-chapter"
+        ? "Add chapter relationship"
+        : "Edit relationship";
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onClick={props.onClose}>
+      <div
+        className="dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <h2 id={titleId} className="dialog__title">
+          {title}
+        </h2>
+        <form
+          className="form-stack"
+          onSubmit={(event) => void handleSubmit(event)}
+        >
+          {props.mode === "create-entry" ? (
+            <>
+              <label className="field">
+                <span>Related entry</span>
+                <select
+                  value={counterpartEntryId}
+                  onChange={(event) => setCounterpartEntryId(event.target.value)}
+                  disabled={
+                    busy ||
+                    !!props.entriesLoading ||
+                    props.counterpartEntries.length === 0
+                  }
+                  autoFocus
+                >
+                  {props.entriesLoading ? (
+                    <option value="">Loading entries…</option>
+                  ) : props.counterpartEntries.length === 0 ? (
+                    <option value="">No other entries</option>
+                  ) : (
+                    props.counterpartEntries.map((entry) => (
+                      <option key={entry.id} value={entry.id}>
+                        {entry.name}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </label>
+              {props.entriesError ? (
+                <p className="status status--error">{props.entriesError}</p>
+              ) : null}
+              <label className="field">
+                <span>Direction</span>
+                <select
+                  value={currentIsSource ? "outgoing" : "incoming"}
+                  onChange={(event) =>
+                    setCurrentIsSource(event.target.value === "outgoing")
+                  }
+                  disabled={busy}
+                >
+                  <option value="outgoing">This entry → related entry</option>
+                  <option value="incoming">Related entry → this entry</option>
+                </select>
+              </label>
+            </>
+          ) : null}
+
+          {props.mode === "create-chapter" ? (
+            <>
+              <label className="field">
+                <span>Chapter</span>
+                <select
+                  value={chapterId}
+                  onChange={(event) => setChapterId(event.target.value)}
+                  disabled={
+                    busy || props.chaptersLoading || props.chapters.length === 0
+                  }
+                  autoFocus
+                >
+                  {props.chaptersLoading ? (
+                    <option value="">Loading chapters…</option>
+                  ) : props.chapters.length === 0 ? (
+                    <option value="">No chapters in this project</option>
+                  ) : (
+                    props.chapters.map((chapter) => (
+                      <option key={chapter.id} value={chapter.id}>
+                        {chapter.title}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </label>
+              {props.chaptersError ? (
+                <p className="status status--error">{props.chaptersError}</p>
+              ) : null}
+              <label className="field">
+                <span>Direction</span>
+                <select
+                  value={currentIsSource ? "outgoing" : "incoming"}
+                  onChange={(event) =>
+                    setCurrentIsSource(event.target.value === "outgoing")
+                  }
+                  disabled={busy}
+                >
+                  <option value="outgoing">This entry → chapter</option>
+                  <option value="incoming">Chapter → this entry</option>
+                </select>
+              </label>
+            </>
+          ) : null}
+
+          <label className="field">
+            <span>Relationship type</span>
+            <input
+              value={relationshipType}
+              onChange={(event) => setRelationshipType(event.target.value)}
+              disabled={busy}
+              autoFocus={props.mode === "edit"}
+              placeholder="e.g. related_to, mentions"
+            />
+          </label>
+          <label className="field">
+            <span>Description</span>
+            <input
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              disabled={busy}
+            />
+          </label>
+
+          {localError || error ? (
+            <p className="status status--error">{localError ?? error}</p>
+          ) : null}
+
+          <div className="dialog__actions">
+            <button
+              type="submit"
+              disabled={
+                busy ||
+                (props.mode === "create-entry" &&
+                  (!!props.entriesLoading ||
+                    props.counterpartEntries.length === 0)) ||
+                (props.mode === "create-chapter" &&
+                  (props.chaptersLoading || props.chapters.length === 0))
+              }
+            >
+              {props.mode === "edit" ? "Save" : "Create"}
+            </button>
+            <button type="button" onClick={props.onClose} disabled={busy}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

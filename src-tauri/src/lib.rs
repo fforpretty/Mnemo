@@ -55,6 +55,7 @@ pub fn run() {
             commands::relationships::create_entry_relationship,
             commands::relationships::update_relationship,
             commands::relationships::list_chapter_relationships,
+            commands::relationships::list_entry_chapter_relationships,
             commands::relationships::create_chapter_entry_relationship,
             commands::relationships::update_chapter_entry_relationship,
             commands::relationships::delete_relationship,

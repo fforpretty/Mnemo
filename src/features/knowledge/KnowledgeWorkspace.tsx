@@ -16,6 +16,16 @@ import {
   previewDeleteCustomKnowledgeType,
   updateCustomKnowledgeType,
 } from "../../services/knowledgeTypes";
+import { listChapters } from "../../services/chapters";
+import {
+  createChapterEntryRelationship,
+  createEntryRelationship,
+  deleteRelationship,
+  listEntryChapterRelationships,
+  listEntryRelationships,
+  updateChapterEntryRelationship,
+  updateRelationship,
+} from "../../services/relationships";
 import {
   attachTagToEntry,
   createTag,
@@ -26,12 +36,17 @@ import {
   previewDeleteTag,
   renameTag,
 } from "../../services/tags";
+import type { ChapterSummary } from "../../types/chapter";
 import type {
   KnowledgeEntry,
   KnowledgeEntrySummary,
 } from "../../types/knowledgeEntry";
 import type { KnowledgeType } from "../../types/knowledgeType";
 import { formatProjectStatus, type Project } from "../../types/project";
+import type {
+  ChapterEntryRelationshipView,
+  EntryRelationshipView,
+} from "../../types/relationship";
 import type { Tag } from "../../types/tag";
 import {
   isEditorFrozen,
@@ -43,12 +58,19 @@ import {
 import {
   KnowledgeEntryDetail,
   type KnowledgeEntryDraft,
+  type RelationshipRow,
 } from "./KnowledgeEntryDetail";
 import {
   KnowledgeEntryFormDialog,
   type KnowledgeEntryFormValues,
 } from "./KnowledgeEntryFormDialog";
 import { KnowledgeEntryList } from "./KnowledgeEntryList";
+import {
+  KnowledgeRelationshipFormDialog,
+  type CreateChapterRelationshipFormValues,
+  type CreateEntryRelationshipFormValues,
+  type EditRelationshipFormValues,
+} from "./KnowledgeRelationshipFormDialog";
 import {
   KnowledgeTagFormDialog,
   type KnowledgeTagFormValues,
@@ -76,6 +98,13 @@ type TagDialogState =
   | { kind: "rename"; tag: Tag };
 
 type EntryDialogState = { kind: "closed" } | { kind: "create" };
+
+type RelationshipDialogState =
+  | { kind: "closed" }
+  | { kind: "create-entry" }
+  | { kind: "create-chapter" }
+  | { kind: "edit-entry"; relationship: EntryRelationshipView }
+  | { kind: "edit-chapter"; relationship: ChapterEntryRelationshipView };
 
 export function KnowledgeWorkspace({ project, onBack }: KnowledgeWorkspaceProps) {
   const projectWritable = project.status !== "archived";
@@ -108,6 +137,18 @@ export function KnowledgeWorkspace({ project, onBack }: KnowledgeWorkspaceProps)
   const [entryTagsError, setEntryTagsError] = useState<string | null>(null);
   const [entryTagBusy, setEntryTagBusy] = useState(false);
 
+  const [entryRelationships, setEntryRelationships] = useState<
+    EntryRelationshipView[]
+  >([]);
+  const [entryChapterRelationships, setEntryChapterRelationships] = useState<
+    ChapterEntryRelationshipView[]
+  >([]);
+  const [relationshipsLoading, setRelationshipsLoading] = useState(false);
+  const [relationshipsError, setRelationshipsError] = useState<string | null>(
+    null,
+  );
+  const [relationshipBusy, setRelationshipBusy] = useState(false);
+
   const [typeDialog, setTypeDialog] = useState<TypeDialogState>({ kind: "closed" });
   const [typeDialogBusy, setTypeDialogBusy] = useState(false);
   const [typeDialogError, setTypeDialogError] = useState<string | null>(null);
@@ -120,6 +161,24 @@ export function KnowledgeWorkspace({ project, onBack }: KnowledgeWorkspaceProps)
   const [entryDialogBusy, setEntryDialogBusy] = useState(false);
   const [entryDialogError, setEntryDialogError] = useState<string | null>(null);
 
+  const [relDialog, setRelDialog] = useState<RelationshipDialogState>({
+    kind: "closed",
+  });
+  const [relDialogBusy, setRelDialogBusy] = useState(false);
+  const [relDialogError, setRelDialogError] = useState<string | null>(null);
+  const [dialogChapters, setDialogChapters] = useState<ChapterSummary[]>([]);
+  const [dialogChaptersLoading, setDialogChaptersLoading] = useState(false);
+  const [dialogChaptersError, setDialogChaptersError] = useState<string | null>(
+    null,
+  );
+  const [dialogEntries, setDialogEntries] = useState<KnowledgeEntrySummary[]>(
+    [],
+  );
+  const [dialogEntriesLoading, setDialogEntriesLoading] = useState(false);
+  const [dialogEntriesError, setDialogEntriesError] = useState<string | null>(
+    null,
+  );
+
   const [leaving, setLeaving] = useState(false);
   const [editorFrozen, setEditorFrozen] = useState(isEditorFrozen());
 
@@ -128,6 +187,9 @@ export function KnowledgeWorkspace({ project, onBack }: KnowledgeWorkspaceProps)
   const entriesTokenRef = useRef(0);
   const entryTokenRef = useRef(0);
   const entryTagsTokenRef = useRef(0);
+  const entryRelsTokenRef = useRef(0);
+  const dialogChaptersTokenRef = useRef(0);
+  const dialogEntriesTokenRef = useRef(0);
 
   const loadedEntryRef = useRef<KnowledgeEntry | null>(null);
   const draftRef = useRef<KnowledgeEntryDraft | null>(null);
@@ -155,6 +217,7 @@ export function KnowledgeWorkspace({ project, onBack }: KnowledgeWorkspaceProps)
   const clearSelection = useCallback(() => {
     entryTokenRef.current += 1;
     entryTagsTokenRef.current += 1;
+    entryRelsTokenRef.current += 1;
     setSelectedEntryId(null);
     setLoadedEntry(null);
     setDraft(null);
@@ -164,6 +227,13 @@ export function KnowledgeWorkspace({ project, onBack }: KnowledgeWorkspaceProps)
     setEntryTagsError(null);
     setEntryTagsLoading(false);
     setEntryTagBusy(false);
+    setEntryRelationships([]);
+    setEntryChapterRelationships([]);
+    setRelationshipsError(null);
+    setRelationshipsLoading(false);
+    setRelationshipBusy(false);
+    setRelDialog({ kind: "closed" });
+    setRelDialogError(null);
   }, []);
 
   const applyLoadedEntry = useCallback((entry: KnowledgeEntry) => {
@@ -360,6 +430,86 @@ export function KnowledgeWorkspace({ project, onBack }: KnowledgeWorkspaceProps)
     }
   }, []);
 
+  const refreshEntryRelationships = useCallback(async (entryId: string) => {
+    const token = ++entryRelsTokenRef.current;
+    setRelationshipsLoading(true);
+    setRelationshipsError(null);
+    try {
+      const [entryRows, chapterRows] = await Promise.all([
+        listEntryRelationships(entryId),
+        listEntryChapterRelationships(entryId),
+      ]);
+      if (token !== entryRelsTokenRef.current) {
+        return;
+      }
+      if (selectedEntryIdRef.current !== entryId) {
+        return;
+      }
+      setEntryRelationships(entryRows);
+      setEntryChapterRelationships(chapterRows);
+    } catch (error) {
+      if (token !== entryRelsTokenRef.current) {
+        return;
+      }
+      if (selectedEntryIdRef.current !== entryId) {
+        return;
+      }
+      setRelationshipsError(formatError(error));
+      setEntryRelationships([]);
+      setEntryChapterRelationships([]);
+    } finally {
+      if (token === entryRelsTokenRef.current) {
+        setRelationshipsLoading(false);
+      }
+    }
+  }, []);
+
+  const loadDialogChapters = useCallback(async () => {
+    const token = ++dialogChaptersTokenRef.current;
+    setDialogChaptersLoading(true);
+    setDialogChaptersError(null);
+    try {
+      const rows = await listChapters(project.id);
+      if (token !== dialogChaptersTokenRef.current) {
+        return;
+      }
+      setDialogChapters(rows);
+    } catch (error) {
+      if (token !== dialogChaptersTokenRef.current) {
+        return;
+      }
+      setDialogChaptersError(formatError(error));
+      setDialogChapters([]);
+    } finally {
+      if (token === dialogChaptersTokenRef.current) {
+        setDialogChaptersLoading(false);
+      }
+    }
+  }, [project.id]);
+
+  const loadDialogEntries = useCallback(async () => {
+    const token = ++dialogEntriesTokenRef.current;
+    setDialogEntriesLoading(true);
+    setDialogEntriesError(null);
+    try {
+      const rows = await listKnowledgeEntries({ projectId: project.id });
+      if (token !== dialogEntriesTokenRef.current) {
+        return;
+      }
+      setDialogEntries(rows);
+    } catch (error) {
+      if (token !== dialogEntriesTokenRef.current) {
+        return;
+      }
+      setDialogEntriesError(formatError(error));
+      setDialogEntries([]);
+    } finally {
+      if (token === dialogEntriesTokenRef.current) {
+        setDialogEntriesLoading(false);
+      }
+    }
+  }, [project.id]);
+
   useEffect(() => {
     // Project changed: reset panes and reload types/tags/entries.
     typesTokenRef.current += 1;
@@ -367,14 +517,21 @@ export function KnowledgeWorkspace({ project, onBack }: KnowledgeWorkspaceProps)
     entriesTokenRef.current += 1;
     entryTokenRef.current += 1;
     entryTagsTokenRef.current += 1;
+    entryRelsTokenRef.current += 1;
+    dialogChaptersTokenRef.current += 1;
+    dialogEntriesTokenRef.current += 1;
     setSelectedTypeId("all");
     setSelectedTagId("all");
     setTags([]);
     setEntries([]);
+    setDialogChapters([]);
+    setDialogEntries([]);
     clearSelection();
     setActionError(null);
     setTagDialog({ kind: "closed" });
     setTagDialogError(null);
+    setRelDialog({ kind: "closed" });
+    setRelDialogError(null);
     void refreshTypes();
     void refreshTags();
     void refreshEntries("all", "all");
@@ -426,6 +583,18 @@ export function KnowledgeWorkspace({ project, onBack }: KnowledgeWorkspaceProps)
     }
     void refreshEntryTags(selectedEntryId);
   }, [selectedEntryId, project.id, refreshEntryTags]);
+
+  useEffect(() => {
+    if (!selectedEntryId) {
+      entryRelsTokenRef.current += 1;
+      setEntryRelationships([]);
+      setEntryChapterRelationships([]);
+      setRelationshipsError(null);
+      setRelationshipsLoading(false);
+      return;
+    }
+    void refreshEntryRelationships(selectedEntryId);
+  }, [selectedEntryId, project.id, refreshEntryRelationships]);
 
   async function guardEntryLeave(): Promise<boolean> {
     if (isEditorFrozen()) {
@@ -736,6 +905,177 @@ export function KnowledgeWorkspace({ project, onBack }: KnowledgeWorkspaceProps)
     setDraft((prev) => (prev ? { ...prev, ...patch } : prev));
   }
 
+  function openCreateEntryRelationship() {
+    setRelDialogError(null);
+    setDialogEntries([]);
+    setDialogEntriesError(null);
+    setRelDialog({ kind: "create-entry" });
+    void loadDialogEntries();
+  }
+
+  function openCreateChapterRelationship() {
+    setRelDialogError(null);
+    setDialogChapters([]);
+    setDialogChaptersError(null);
+    setRelDialog({ kind: "create-chapter" });
+    void loadDialogChapters();
+  }
+
+  function openEditRelationship(row: RelationshipRow) {
+    setRelDialogError(null);
+    if (row.kind === "entry") {
+      setRelDialog({ kind: "edit-entry", relationship: row.relationship });
+    } else {
+      setRelDialog({ kind: "edit-chapter", relationship: row.relationship });
+    }
+  }
+
+  async function handleCreateEntryRelationship(
+    values: CreateEntryRelationshipFormValues,
+  ) {
+    const entryId = selectedEntryIdRef.current;
+    if (!projectWritable || !entryId) {
+      return;
+    }
+    setRelDialogBusy(true);
+    setRelDialogError(null);
+    try {
+      const sourceEntryId = values.currentIsSource
+        ? entryId
+        : values.counterpartEntryId;
+      const targetEntryId = values.currentIsSource
+        ? values.counterpartEntryId
+        : entryId;
+      await createEntryRelationship({
+        sourceEntryId,
+        targetEntryId,
+        relationshipType: values.relationshipType,
+        description: values.description,
+      });
+      if (selectedEntryIdRef.current !== entryId) {
+        return;
+      }
+      setRelDialog({ kind: "closed" });
+      await refreshEntryRelationships(entryId);
+    } catch (error) {
+      if (selectedEntryIdRef.current !== entryId) {
+        return;
+      }
+      setRelDialogError(formatError(error));
+    } finally {
+      setRelDialogBusy(false);
+    }
+  }
+
+  async function handleCreateChapterRelationship(
+    values: CreateChapterRelationshipFormValues,
+  ) {
+    const entryId = selectedEntryIdRef.current;
+    if (!projectWritable || !entryId) {
+      return;
+    }
+    setRelDialogBusy(true);
+    setRelDialogError(null);
+    try {
+      await createChapterEntryRelationship({
+        chapterId: values.chapterId,
+        entryId,
+        chapterIsSource: !values.currentIsSource,
+        relationshipType: values.relationshipType,
+        description: values.description,
+      });
+      if (selectedEntryIdRef.current !== entryId) {
+        return;
+      }
+      setRelDialog({ kind: "closed" });
+      await refreshEntryRelationships(entryId);
+    } catch (error) {
+      if (selectedEntryIdRef.current !== entryId) {
+        return;
+      }
+      setRelDialogError(formatError(error));
+    } finally {
+      setRelDialogBusy(false);
+    }
+  }
+
+  async function handleEditRelationship(values: EditRelationshipFormValues) {
+    const entryId = selectedEntryIdRef.current;
+    if (!projectWritable || !entryId || relDialog.kind === "closed") {
+      return;
+    }
+    if (relDialog.kind === "create-entry" || relDialog.kind === "create-chapter") {
+      return;
+    }
+    setRelDialogBusy(true);
+    setRelDialogError(null);
+    try {
+      if (relDialog.kind === "edit-entry") {
+        await updateRelationship({
+          id: relDialog.relationship.id,
+          relationshipType: values.relationshipType,
+          description: values.description,
+        });
+      } else {
+        await updateChapterEntryRelationship({
+          id: relDialog.relationship.id,
+          relationshipType: values.relationshipType,
+          description: values.description,
+        });
+      }
+      if (selectedEntryIdRef.current !== entryId) {
+        return;
+      }
+      setRelDialog({ kind: "closed" });
+      await refreshEntryRelationships(entryId);
+    } catch (error) {
+      if (selectedEntryIdRef.current !== entryId) {
+        return;
+      }
+      setRelDialogError(formatError(error));
+    } finally {
+      setRelDialogBusy(false);
+    }
+  }
+
+  async function handleDeleteRelationship(row: RelationshipRow) {
+    const entryId = selectedEntryIdRef.current;
+    if (!projectWritable || !entryId) {
+      return;
+    }
+    const counterpart =
+      row.kind === "entry"
+        ? row.relationship.direction === "outgoing"
+          ? row.relationship.target_entry.name
+          : row.relationship.source_entry.name
+        : row.relationship.chapter.title;
+    const kindLabel = row.kind === "entry" ? "entry" : "chapter";
+    const confirmed = window.confirm(
+      `Delete ${row.relationship.direction} relationship “${row.relationship.relationship_type}” with ${kindLabel} “${counterpart}”?`,
+    );
+    if (!confirmed) {
+      return;
+    }
+    setRelationshipBusy(true);
+    setRelationshipsError(null);
+    try {
+      await deleteRelationship(row.relationship.id);
+      if (selectedEntryIdRef.current !== entryId) {
+        return;
+      }
+      await refreshEntryRelationships(entryId);
+    } catch (error) {
+      if (selectedEntryIdRef.current !== entryId) {
+        return;
+      }
+      setRelationshipsError(formatError(error));
+    } finally {
+      if (selectedEntryIdRef.current === entryId) {
+        setRelationshipBusy(false);
+      }
+    }
+  }
+
   const typeFilterLabel =
     selectedTypeId === "all"
       ? "All types"
@@ -748,6 +1088,25 @@ export function KnowledgeWorkspace({ project, onBack }: KnowledgeWorkspaceProps)
   const availableTags = tags.filter(
     (tag) => !entryTags.some((entryTag) => entryTag.id === tag.id),
   );
+  const counterpartEntries = dialogEntries.filter(
+    (entry) => entry.id !== selectedEntryId,
+  );
+  const relationshipRows: RelationshipRow[] = [
+    ...entryRelationships.map(
+      (relationship): RelationshipRow => ({ kind: "entry", relationship }),
+    ),
+    ...entryChapterRelationships.map(
+      (relationship): RelationshipRow => ({ kind: "chapter", relationship }),
+    ),
+  ].sort((left, right) => {
+    const byCreated = left.relationship.created_at.localeCompare(
+      right.relationship.created_at,
+    );
+    if (byCreated !== 0) {
+      return byCreated;
+    }
+    return left.relationship.id.localeCompare(right.relationship.id);
+  });
 
   return (
     <div className="knowledge-workspace">
@@ -844,11 +1203,19 @@ export function KnowledgeWorkspace({ project, onBack }: KnowledgeWorkspaceProps)
           entryTagsLoading={entryTagsLoading}
           entryTagsError={entryTagsError}
           entryTagBusy={entryTagBusy}
+          relationshipRows={relationshipRows}
+          relationshipsLoading={relationshipsLoading}
+          relationshipsError={relationshipsError}
+          relationshipBusy={relationshipBusy}
           onChange={handleDraftChange}
           onSave={() => void flushSave()}
           onDelete={() => void handleDeleteEntry()}
           onAttachTag={(tagId) => void handleAttachTag(tagId)}
           onDetachTag={(tagId) => void handleDetachTag(tagId)}
+          onAddEntryRelationship={openCreateEntryRelationship}
+          onAddChapterRelationship={openCreateChapterRelationship}
+          onEditRelationship={openEditRelationship}
+          onDeleteRelationship={(row) => void handleDeleteRelationship(row)}
         />
       </div>
 
@@ -894,6 +1261,56 @@ export function KnowledgeWorkspace({ project, onBack }: KnowledgeWorkspaceProps)
             }
           }}
           onSubmit={handleEntryCreate}
+        />
+      ) : null}
+
+      {relDialog.kind === "create-entry" ? (
+        <KnowledgeRelationshipFormDialog
+          mode="create-entry"
+          counterpartEntries={counterpartEntries}
+          entriesLoading={dialogEntriesLoading}
+          entriesError={dialogEntriesError}
+          busy={relDialogBusy}
+          error={relDialogError}
+          onClose={() => {
+            if (!relDialogBusy) {
+              setRelDialog({ kind: "closed" });
+            }
+          }}
+          onSubmit={handleCreateEntryRelationship}
+        />
+      ) : null}
+
+      {relDialog.kind === "create-chapter" ? (
+        <KnowledgeRelationshipFormDialog
+          mode="create-chapter"
+          chapters={dialogChapters}
+          chaptersLoading={dialogChaptersLoading}
+          chaptersError={dialogChaptersError}
+          busy={relDialogBusy}
+          error={relDialogError}
+          onClose={() => {
+            if (!relDialogBusy) {
+              setRelDialog({ kind: "closed" });
+            }
+          }}
+          onSubmit={handleCreateChapterRelationship}
+        />
+      ) : null}
+
+      {relDialog.kind === "edit-entry" || relDialog.kind === "edit-chapter" ? (
+        <KnowledgeRelationshipFormDialog
+          mode="edit"
+          initialType={relDialog.relationship.relationship_type}
+          initialDescription={relDialog.relationship.description}
+          busy={relDialogBusy}
+          error={relDialogError}
+          onClose={() => {
+            if (!relDialogBusy) {
+              setRelDialog({ kind: "closed" });
+            }
+          }}
+          onSubmit={handleEditRelationship}
         />
       ) : null}
     </div>

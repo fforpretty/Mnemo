@@ -122,6 +122,17 @@ pub fn list_chapter_relationships(
     relationship_repository::list_for_chapter(connection, &chapter.project_id, chapter_id)
 }
 
+/// Chapter↔Entry links for an entry. Direction is relative to the entry
+/// (outgoing = Entry→Chapter, incoming = Chapter→Entry). Archived projects may read.
+pub fn list_entry_chapter_relationships(
+    connection: &Connection,
+    entry_id: &str,
+) -> Result<Vec<ChapterEntryRelationshipView>, AppError> {
+    let entry = require_entry(connection, entry_id)?;
+    project_guard::require_existing_project(connection, &entry.project_id)?;
+    relationship_repository::list_for_entry_chapters(connection, &entry.project_id, entry_id)
+}
+
 pub fn create_chapter_entry_relationship(
     connection: &Connection,
     input: CreateChapterEntryRelationshipInput,

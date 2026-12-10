@@ -18,6 +18,7 @@ export type EntryRelationshipView = {
   target_entry: KnowledgeEntrySummary;
 };
 
+/** Direction is relative to the list focus (chapter or entry API). */
 export type ChapterEntryRelationshipView = {
   id: string;
   project_id: string;

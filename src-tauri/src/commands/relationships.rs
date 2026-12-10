@@ -81,6 +81,18 @@ pub fn list_chapter_relationships(
 }
 
 #[tauri::command]
+pub fn list_entry_chapter_relationships(
+    db: State<'_, Db>,
+    entry_id: String,
+) -> Result<Vec<ChapterEntryRelationshipView>, CommandError> {
+    let connection = lock_db(&db)?;
+    Ok(relationship_service::list_entry_chapter_relationships(
+        &connection,
+        &entry_id,
+    )?)
+}
+
+#[tauri::command]
 pub fn create_chapter_entry_relationship(
     db: State<'_, Db>,
     chapter_id: String,

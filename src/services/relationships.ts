@@ -47,6 +47,16 @@ export function listChapterRelationships(
   );
 }
 
+/** Chapter↔Entry links for an entry. Direction is relative to the entry. */
+export function listEntryChapterRelationships(
+  entryId: string,
+): Promise<ChapterEntryRelationshipView[]> {
+  return invokeCommand<ChapterEntryRelationshipView[]>(
+    "list_entry_chapter_relationships",
+    { entryId },
+  );
+}
+
 export function createChapterEntryRelationship(input: {
   chapterId: string;
   entryId: string;

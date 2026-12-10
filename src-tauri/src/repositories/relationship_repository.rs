@@ -163,7 +163,56 @@ pub fn list_for_chapter(
             ENTITY_TYPE_CHAPTER,
             ENTITY_TYPE_KNOWLEDGE_ENTRY
         ],
-        |row| map_chapter_entry_relationship_view(row, chapter_id),
+        |row| map_chapter_entry_relationship_view(row, FocusEndpoint::Chapter(chapter_id)),
+    )?;
+    let mut views = Vec::new();
+    for row in rows {
+        views.push(row?);
+    }
+    Ok(views)
+}
+
+/// Chapter↔Entry relationships where the knowledge entry is either endpoint.
+/// Direction is relative to `entry_id` (outgoing = Entry→Chapter).
+pub fn list_for_entry_chapters(
+    connection: &Connection,
+    project_id: &str,
+    entry_id: &str,
+) -> Result<Vec<ChapterEntryRelationshipView>, AppError> {
+    let mut statement = connection.prepare(
+        "SELECT
+            r.id, r.project_id, r.source_type, r.source_id, r.target_type, r.target_id,
+            r.relationship_type, r.description, r.created_at,
+            c.id, c.project_id, c.volume_id, c.parent_id, c.title, c.sort_order, c.status,
+            c.word_count, c.created_at, c.updated_at,
+            e.id, e.project_id, e.type_id, e.name, e.summary, e.custom_fields,
+            e.created_at, e.updated_at
+         FROM relationships r
+         INNER JOIN chapters c
+            ON (
+                (r.source_type = ?3 AND r.source_id = c.id AND r.target_type = ?4)
+                OR (r.target_type = ?3 AND r.target_id = c.id AND r.source_type = ?4)
+            )
+         INNER JOIN knowledge_entries e
+            ON (
+                (r.source_type = ?4 AND r.source_id = e.id)
+                OR (r.target_type = ?4 AND r.target_id = e.id)
+            )
+         WHERE r.project_id = ?1
+           AND (
+                (r.source_type = ?4 AND r.source_id = ?2)
+                OR (r.target_type = ?4 AND r.target_id = ?2)
+           )
+         ORDER BY r.created_at ASC, r.id ASC",
+    )?;
+    let rows = statement.query_map(
+        params![
+            project_id,
+            entry_id,
+            ENTITY_TYPE_CHAPTER,
+            ENTITY_TYPE_KNOWLEDGE_ENTRY
+        ],
+        |row| map_chapter_entry_relationship_view(row, FocusEndpoint::Entry(entry_id)),
     )?;
     let mut views = Vec::new();
     for row in rows {
@@ -357,16 +406,32 @@ fn map_entry_relationship_view(
     })
 }
 
+enum FocusEndpoint<'a> {
+    Chapter(&'a str),
+    Entry(&'a str),
+}
+
 fn map_chapter_entry_relationship_view(
     row: &rusqlite::Row<'_>,
-    focus_chapter_id: &str,
+    focus: FocusEndpoint<'_>,
 ) -> Result<ChapterEntryRelationshipView, rusqlite::Error> {
     let source_type: String = row.get(2)?;
     let source_id: String = row.get(3)?;
-    let direction = if source_type == ENTITY_TYPE_CHAPTER && source_id == focus_chapter_id {
-        RELATIONSHIP_DIRECTION_OUTGOING
-    } else {
-        RELATIONSHIP_DIRECTION_INCOMING
+    let direction = match focus {
+        FocusEndpoint::Chapter(chapter_id) => {
+            if source_type == ENTITY_TYPE_CHAPTER && source_id == chapter_id {
+                RELATIONSHIP_DIRECTION_OUTGOING
+            } else {
+                RELATIONSHIP_DIRECTION_INCOMING
+            }
+        }
+        FocusEndpoint::Entry(entry_id) => {
+            if source_type == ENTITY_TYPE_KNOWLEDGE_ENTRY && source_id == entry_id {
+                RELATIONSHIP_DIRECTION_OUTGOING
+            } else {
+                RELATIONSHIP_DIRECTION_INCOMING
+            }
+        }
     };
     Ok(ChapterEntryRelationshipView {
         id: row.get(0)?,

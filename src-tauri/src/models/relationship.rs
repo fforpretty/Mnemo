@@ -48,8 +48,8 @@ pub struct CreateEntryRelationshipInput {
     pub description: Option<String>,
 }
 
-/// Chapter↔KnowledgeEntry relationship with endpoint display data and direction
-/// relative to a focus chapter.
+/// Chapter↔KnowledgeEntry relationship with endpoint display data.
+/// `direction` is relative to the list focus entity (chapter or entry).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ChapterEntryRelationshipView {
     pub id: String,
@@ -61,7 +61,8 @@ pub struct ChapterEntryRelationshipView {
     pub relationship_type: String,
     pub description: String,
     pub created_at: String,
-    /// `outgoing` if focus chapter is source; `incoming` if focus chapter is target.
+    /// Relative to list focus: chapter list → chapter as source = outgoing;
+    /// entry list → entry as source = outgoing.
     pub direction: String,
     pub chapter: ChapterSummary,
     pub entry: KnowledgeEntrySummary,

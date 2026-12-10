@@ -1,5 +1,10 @@
 import { EmptyState } from "../../components/EmptyState";
 import { PageHeader } from "../../components/PageHeader";
+import type {
+  ChapterEntryRelationshipView,
+  EntryRelationshipView,
+  RelationshipDirection,
+} from "../../types/relationship";
 import type { Tag } from "../../types/tag";
 
 export type KnowledgeEntryDraft = {
@@ -7,6 +12,18 @@ export type KnowledgeEntryDraft = {
   summary: string;
   content: string;
 };
+
+export type EntryRelationshipRow = {
+  kind: "entry";
+  relationship: EntryRelationshipView;
+};
+
+export type ChapterRelationshipRow = {
+  kind: "chapter";
+  relationship: ChapterEntryRelationshipView;
+};
+
+export type RelationshipRow = EntryRelationshipRow | ChapterRelationshipRow;
 
 type KnowledgeEntryDetailProps = {
   hasSelection: boolean;
@@ -22,12 +39,40 @@ type KnowledgeEntryDetailProps = {
   entryTagsLoading: boolean;
   entryTagsError: string | null;
   entryTagBusy: boolean;
+  relationshipRows: RelationshipRow[];
+  relationshipsLoading: boolean;
+  relationshipsError: string | null;
+  relationshipBusy: boolean;
   onChange: (patch: Partial<KnowledgeEntryDraft>) => void;
   onSave: () => void;
   onDelete: () => void;
   onAttachTag: (tagId: string) => void;
   onDetachTag: (tagId: string) => void;
+  onAddEntryRelationship: () => void;
+  onAddChapterRelationship: () => void;
+  onEditRelationship: (row: RelationshipRow) => void;
+  onDeleteRelationship: (row: RelationshipRow) => void;
 };
+
+function directionLabel(direction: RelationshipDirection): string {
+  return direction === "outgoing" ? "Outgoing" : "Incoming";
+}
+
+function counterpartForRow(row: RelationshipRow): {
+  label: string;
+  kindLabel: string;
+} {
+  if (row.kind === "entry") {
+    const rel = row.relationship;
+    const other =
+      rel.direction === "outgoing" ? rel.target_entry : rel.source_entry;
+    return { label: other.name, kindLabel: "Entry" };
+  }
+  return {
+    label: row.relationship.chapter.title,
+    kindLabel: "Chapter",
+  };
+}
 
 export function KnowledgeEntryDetail({
   hasSelection,
@@ -43,14 +88,24 @@ export function KnowledgeEntryDetail({
   entryTagsLoading,
   entryTagsError,
   entryTagBusy,
+  relationshipRows,
+  relationshipsLoading,
+  relationshipsError,
+  relationshipBusy,
   onChange,
   onSave,
   onDelete,
   onAttachTag,
   onDetachTag,
+  onAddEntryRelationship,
+  onAddChapterRelationship,
+  onEditRelationship,
+  onDeleteRelationship,
 }: KnowledgeEntryDetailProps) {
   const locked = !projectWritable || editorFrozen || saving;
   const tagsLocked = !projectWritable || editorFrozen || entryTagBusy;
+  const relationshipsLocked =
+    !projectWritable || editorFrozen || relationshipBusy;
 
   return (
     <section className="panel panel--detail" aria-label="Entry detail">
@@ -74,11 +129,7 @@ export function KnowledgeEntryDetail({
             >
               {saving ? "Saving…" : "Save"}
             </button>
-            <button
-              type="button"
-              disabled={locked}
-              onClick={onDelete}
-            >
+            <button type="button" disabled={locked} onClick={onDelete}>
               Delete
             </button>
           </div>
@@ -182,6 +233,95 @@ export function KnowledgeEntryDetail({
                     ))}
                   </select>
                 </label>
+              </div>
+            ) : null}
+          </div>
+
+          <div
+            className="knowledge-entry-relationships"
+            aria-label="Entry relationships"
+          >
+            <div className="knowledge-entry-relationships__header">
+              <span className="field__label">Relationships</span>
+            </div>
+
+            {relationshipsLoading ? (
+              <p className="status">Loading relationships…</p>
+            ) : null}
+            {relationshipsError ? (
+              <p className="status status--error">{relationshipsError}</p>
+            ) : null}
+
+            {!relationshipsLoading && relationshipRows.length === 0 ? (
+              <p className="tree-empty">No relationships on this entry.</p>
+            ) : null}
+
+            {!relationshipsLoading && relationshipRows.length > 0 ? (
+              <ul className="knowledge-entry-relationships__list">
+                {relationshipRows.map((row) => {
+                  const counterpart = counterpartForRow(row);
+                  const rel = row.relationship;
+                  return (
+                    <li
+                      key={`${row.kind}-${rel.id}`}
+                      className="knowledge-entry-relationships__row"
+                    >
+                      <div className="knowledge-entry-relationships__meta">
+                        <span className="knowledge-entry-relationships__direction">
+                          {directionLabel(rel.direction)}
+                        </span>
+                        <span className="knowledge-entry-relationships__counterpart">
+                          {counterpart.kindLabel}: {counterpart.label}
+                        </span>
+                        <span className="knowledge-entry-relationships__type">
+                          {rel.relationship_type}
+                        </span>
+                        {rel.description ? (
+                          <span className="knowledge-entry-relationships__description">
+                            {rel.description}
+                          </span>
+                        ) : null}
+                      </div>
+                      {projectWritable ? (
+                        <div className="knowledge-entry-relationships__actions">
+                          <button
+                            type="button"
+                            disabled={relationshipsLocked}
+                            onClick={() => onEditRelationship(row)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            disabled={relationshipsLocked}
+                            onClick={() => onDeleteRelationship(row)}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+
+            {projectWritable ? (
+              <div className="knowledge-entry-relationships__add">
+                <button
+                  type="button"
+                  disabled={relationshipsLocked}
+                  onClick={onAddEntryRelationship}
+                >
+                  Add entry relationship…
+                </button>
+                <button
+                  type="button"
+                  disabled={relationshipsLocked}
+                  onClick={onAddChapterRelationship}
+                >
+                  Add chapter relationship…
+                </button>
               </div>
             ) : null}
           </div>

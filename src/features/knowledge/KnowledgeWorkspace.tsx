@@ -85,6 +85,9 @@ import { KnowledgeTypeList, type TypeFilterId } from "./KnowledgeTypeList";
 type KnowledgeWorkspaceProps = {
   project: Project;
   onBack: () => void;
+  /** When set, select this entry after filters reset to all. */
+  initialEntryId?: string | null;
+  onInitialEntryApplied?: () => void;
 };
 
 type TypeDialogState =
@@ -106,8 +109,17 @@ type RelationshipDialogState =
   | { kind: "edit-entry"; relationship: EntryRelationshipView }
   | { kind: "edit-chapter"; relationship: ChapterEntryRelationshipView };
 
-export function KnowledgeWorkspace({ project, onBack }: KnowledgeWorkspaceProps) {
+export function KnowledgeWorkspace({
+  project,
+  onBack,
+  initialEntryId = null,
+  onInitialEntryApplied,
+}: KnowledgeWorkspaceProps) {
   const projectWritable = project.status !== "archived";
+  const initialEntryIdRef = useRef<string | null>(initialEntryId);
+  const onInitialEntryAppliedRef = useRef(onInitialEntryApplied);
+  initialEntryIdRef.current = initialEntryId;
+  onInitialEntryAppliedRef.current = onInitialEntryApplied;
 
   const [types, setTypes] = useState<KnowledgeType[]>([]);
   const [typesLoading, setTypesLoading] = useState(true);
@@ -532,10 +544,36 @@ export function KnowledgeWorkspace({ project, onBack }: KnowledgeWorkspaceProps)
     setTagDialogError(null);
     setRelDialog({ kind: "closed" });
     setRelDialogError(null);
-    void refreshTypes();
-    void refreshTags();
-    void refreshEntries("all", "all");
+    const targetEntryId = initialEntryIdRef.current;
+    void (async () => {
+      await refreshTypes();
+      await refreshTags();
+      await refreshEntries("all", "all");
+      if (!targetEntryId || initialEntryIdRef.current !== targetEntryId) {
+        return;
+      }
+      setSelectedEntryId(targetEntryId);
+      onInitialEntryAppliedRef.current?.();
+    })();
   }, [project.id, clearSelection, refreshTypes, refreshTags, refreshEntries]);
+
+  useEffect(() => {
+    // Deep-link while already in this project workspace.
+    if (!initialEntryId) {
+      return;
+    }
+    setSelectedTypeId("all");
+    setSelectedTagId("all");
+    const targetEntryId = initialEntryId;
+    void (async () => {
+      await refreshEntries("all", "all");
+      if (initialEntryIdRef.current !== targetEntryId) {
+        return;
+      }
+      setSelectedEntryId(targetEntryId);
+      onInitialEntryAppliedRef.current?.();
+    })();
+  }, [initialEntryId, refreshEntries]);
 
   useEffect(() => {
     if (!selectedEntryId) {

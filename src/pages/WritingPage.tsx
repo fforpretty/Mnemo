@@ -24,7 +24,11 @@ type DialogState =
   | { kind: "create" }
   | { kind: "edit"; project: Project };
 
-export function WritingPage() {
+type WritingPageProps = {
+  onOpenKnowledgeEntry: (projectId: string, entryId: string) => void;
+};
+
+export function WritingPage({ onOpenKnowledgeEntry }: WritingPageProps) {
   const [view, setView] = useState<View>({ kind: "list" });
   const [projects, setProjects] = useState<Project[]>([]);
   const [workspaceProject, setWorkspaceProject] = useState<Project | null>(null);
@@ -154,6 +158,9 @@ export function WritingPage() {
             setView({ kind: "list" });
             void refreshProjects();
           }}
+          onOpenKnowledgeEntry={(entryId) =>
+            onOpenKnowledgeEntry(workspaceProject.id, entryId)
+          }
         />
       ) : (
         <p className="status">Opening project…</p>

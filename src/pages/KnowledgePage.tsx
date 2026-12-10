@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { KnowledgeWorkspace } from "../features/knowledge/KnowledgeWorkspace";
 import {
   ProjectFormDialog,
@@ -24,7 +24,15 @@ type DialogState =
   | { kind: "create" }
   | { kind: "edit"; project: Project };
 
-export function KnowledgePage() {
+type KnowledgePageProps = {
+  deepLink?: { projectId: string; entryId: string } | null;
+  onDeepLinkConsumed?: () => void;
+};
+
+export function KnowledgePage({
+  deepLink = null,
+  onDeepLinkConsumed,
+}: KnowledgePageProps) {
   const [view, setView] = useState<View>({ kind: "list" });
   const [projects, setProjects] = useState<Project[]>([]);
   const [workspaceProject, setWorkspaceProject] = useState<Project | null>(null);
@@ -35,6 +43,18 @@ export function KnowledgePage() {
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [pendingEntryId, setPendingEntryId] = useState<string | null>(null);
+  const onDeepLinkConsumedRef = useRef(onDeepLinkConsumed);
+  onDeepLinkConsumedRef.current = onDeepLinkConsumed;
+
+  useEffect(() => {
+    if (!deepLink) {
+      return;
+    }
+    setView({ kind: "workspace", projectId: deepLink.projectId });
+    setPendingEntryId(deepLink.entryId);
+    onDeepLinkConsumedRef.current?.();
+  }, [deepLink]);
 
   const refreshProjects = useCallback(async () => {
     setLoading(true);
@@ -157,8 +177,11 @@ export function KnowledgePage() {
       ) : workspaceProject ? (
         <KnowledgeWorkspace
           project={workspaceProject}
+          initialEntryId={pendingEntryId}
+          onInitialEntryApplied={() => setPendingEntryId(null)}
           onBack={() => {
             setView({ kind: "list" });
+            setPendingEntryId(null);
             void refreshProjects();
           }}
         />

@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { DialogBackdrop } from "../../components/DialogBackdrop";
 import type { ChapterSummary } from "../../types/chapter";
 import type { KnowledgeEntrySummary } from "../../types/knowledgeEntry";
 
@@ -26,6 +27,15 @@ export type EditRelationshipFormValues = {
   description: string;
 };
 
+/** Create Chapter↔Entry from the chapter properties panel. */
+export type CreateFromChapterRelationshipFormValues = {
+  entryId: string;
+  /** When true, chapter is source (Chapter→Entry). */
+  chapterIsSource: boolean;
+  relationshipType: string;
+  description: string;
+};
+
 type CreateEntryProps = {
   mode: "create-entry";
   counterpartEntries: KnowledgeEntrySummary[];
@@ -48,6 +58,19 @@ type CreateChapterProps = {
   onSubmit: (values: CreateChapterRelationshipFormValues) => void | Promise<void>;
 };
 
+type CreateFromChapterProps = {
+  mode: "create-from-chapter";
+  entries: KnowledgeEntrySummary[];
+  entriesLoading?: boolean;
+  entriesError?: string | null;
+  busy?: boolean;
+  error?: string | null;
+  onClose: () => void;
+  onSubmit: (
+    values: CreateFromChapterRelationshipFormValues,
+  ) => void | Promise<void>;
+};
+
 type EditProps = {
   mode: "edit";
   initialType: string;
@@ -61,6 +84,7 @@ type EditProps = {
 type KnowledgeRelationshipFormDialogProps =
   | CreateEntryProps
   | CreateChapterProps
+  | CreateFromChapterProps
   | EditProps;
 
 export function KnowledgeRelationshipFormDialog(
@@ -72,7 +96,9 @@ export function KnowledgeRelationshipFormDialog(
 
   const [counterpartEntryId, setCounterpartEntryId] = useState("");
   const [chapterId, setChapterId] = useState("");
+  const [fromChapterEntryId, setFromChapterEntryId] = useState("");
   const [currentIsSource, setCurrentIsSource] = useState(true);
+  const [chapterIsSource, setChapterIsSource] = useState(true);
   const [relationshipType, setRelationshipType] = useState("");
   const [description, setDescription] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
@@ -84,6 +110,8 @@ export function KnowledgeRelationshipFormDialog(
     props.mode === "create-entry" ? props.counterpartEntries : EMPTY_ENTRIES;
   const chapters =
     props.mode === "create-chapter" ? props.chapters : EMPTY_CHAPTERS;
+  const fromChapterEntries =
+    props.mode === "create-from-chapter" ? props.entries : EMPTY_ENTRIES;
 
   useEffect(() => {
     setLocalError(null);
@@ -95,8 +123,10 @@ export function KnowledgeRelationshipFormDialog(
     setRelationshipType("");
     setDescription("");
     setCurrentIsSource(true);
+    setChapterIsSource(true);
     setCounterpartEntryId("");
     setChapterId("");
+    setFromChapterEntryId("");
   }, [props.mode, editInitialType, editInitialDescription]);
 
   useEffect(() => {
@@ -121,6 +151,19 @@ export function KnowledgeRelationshipFormDialog(
     }
     setChapterId(chapters[0]?.id ?? "");
   }, [props.mode, chapters, chapterId]);
+
+  useEffect(() => {
+    if (props.mode !== "create-from-chapter") {
+      return;
+    }
+    if (
+      fromChapterEntryId &&
+      fromChapterEntries.some((entry) => entry.id === fromChapterEntryId)
+    ) {
+      return;
+    }
+    setFromChapterEntryId(fromChapterEntries[0]?.id ?? "");
+  }, [props.mode, fromChapterEntries, fromChapterEntryId]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -153,6 +196,20 @@ export function KnowledgeRelationshipFormDialog(
       return;
     }
 
+    if (props.mode === "create-from-chapter") {
+      if (!fromChapterEntryId) {
+        setLocalError("Select a knowledge entry.");
+        return;
+      }
+      await props.onSubmit({
+        entryId: fromChapterEntryId,
+        chapterIsSource,
+        relationshipType: trimmedType,
+        description: description.trim(),
+      });
+      return;
+    }
+
     if (!chapterId) {
       setLocalError("Select a chapter.");
       return;
@@ -170,16 +227,17 @@ export function KnowledgeRelationshipFormDialog(
       ? "Add entry relationship"
       : props.mode === "create-chapter"
         ? "Add chapter relationship"
-        : "Edit relationship";
+        : props.mode === "create-from-chapter"
+          ? "Add related knowledge"
+          : "Edit relationship";
 
   return (
-    <div className="dialog-backdrop" role="presentation" onClick={props.onClose}>
+    <DialogBackdrop onClose={props.onClose}>
       <div
         className="dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        onClick={(event) => event.stopPropagation()}
       >
         <h2 id={titleId} className="dialog__title">
           {title}
@@ -278,6 +336,54 @@ export function KnowledgeRelationshipFormDialog(
             </>
           ) : null}
 
+          {props.mode === "create-from-chapter" ? (
+            <>
+              <label className="field">
+                <span>Knowledge entry</span>
+                <select
+                  value={fromChapterEntryId}
+                  onChange={(event) =>
+                    setFromChapterEntryId(event.target.value)
+                  }
+                  disabled={
+                    busy ||
+                    !!props.entriesLoading ||
+                    props.entries.length === 0
+                  }
+                  autoFocus
+                >
+                  {props.entriesLoading ? (
+                    <option value="">Loading entries…</option>
+                  ) : props.entries.length === 0 ? (
+                    <option value="">No entries in this project</option>
+                  ) : (
+                    props.entries.map((entry) => (
+                      <option key={entry.id} value={entry.id}>
+                        {entry.name}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </label>
+              {props.entriesError ? (
+                <p className="status status--error">{props.entriesError}</p>
+              ) : null}
+              <label className="field">
+                <span>Direction</span>
+                <select
+                  value={chapterIsSource ? "outgoing" : "incoming"}
+                  onChange={(event) =>
+                    setChapterIsSource(event.target.value === "outgoing")
+                  }
+                  disabled={busy}
+                >
+                  <option value="outgoing">Chapter → entry</option>
+                  <option value="incoming">Entry → chapter</option>
+                </select>
+              </label>
+            </>
+          ) : null}
+
           <label className="field">
             <span>Relationship type</span>
             <input
@@ -310,7 +416,9 @@ export function KnowledgeRelationshipFormDialog(
                   (!!props.entriesLoading ||
                     props.counterpartEntries.length === 0)) ||
                 (props.mode === "create-chapter" &&
-                  (props.chaptersLoading || props.chapters.length === 0))
+                  (props.chaptersLoading || props.chapters.length === 0)) ||
+                (props.mode === "create-from-chapter" &&
+                  (!!props.entriesLoading || props.entries.length === 0))
               }
             >
               {props.mode === "edit" ? "Save" : "Create"}
@@ -321,6 +429,6 @@ export function KnowledgeRelationshipFormDialog(
           </div>
         </form>
       </div>
-    </div>
+    </DialogBackdrop>
   );
 }

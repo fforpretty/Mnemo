@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { DialogBackdrop } from "../../components/DialogBackdrop";
 import type { KnowledgeType } from "../../types/knowledgeType";
 
 export type KnowledgeTypeFormValues = {
@@ -46,13 +47,12 @@ export function KnowledgeTypeFormDialog({
   }
 
   return (
-    <div className="dialog-backdrop" role="presentation" onClick={onClose}>
+    <DialogBackdrop onClose={onClose}>
       <div
         className="dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        onClick={(event) => event.stopPropagation()}
       >
         <h2 id={titleId} className="dialog__title">
           {mode === "create" ? "Create custom type" : "Edit custom type"}
@@ -89,6 +89,6 @@ export function KnowledgeTypeFormDialog({
           </div>
         </form>
       </div>
-    </div>
+    </DialogBackdrop>
   );
 }

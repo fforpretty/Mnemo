@@ -1,0 +1,468 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppError } from "../../services/errors";
+import { listKnowledgeEntries } from "../../services/knowledgeEntries";
+import { listKnowledgeTypes } from "../../services/knowledgeTypes";
+import {
+  createChapterEntryRelationship,
+  deleteRelationship,
+  listChapterRelationships,
+  updateChapterEntryRelationship,
+} from "../../services/relationships";
+import type { KnowledgeEntrySummary } from "../../types/knowledgeEntry";
+import type { KnowledgeType } from "../../types/knowledgeType";
+import type {
+  ChapterEntryRelationshipView,
+  RelationshipDirection,
+} from "../../types/relationship";
+import {
+  KnowledgeRelationshipFormDialog,
+  type CreateFromChapterRelationshipFormValues,
+  type EditRelationshipFormValues,
+} from "../knowledge/KnowledgeRelationshipFormDialog";
+import { createChapterRelatedKnowledgeGate } from "./chapterRelatedKnowledgeGate";
+
+type ChapterRelatedKnowledgePanelProps = {
+  projectId: string;
+  chapterId: string | null;
+  chapterTitle: string | null;
+  projectWritable: boolean;
+  editorFrozen: boolean;
+  onOpenEntry: (entryId: string) => void;
+};
+
+type RelDialogState =
+  | { kind: "closed" }
+  | { kind: "create" }
+  | { kind: "edit"; relationship: ChapterEntryRelationshipView };
+
+function directionLabel(direction: RelationshipDirection): string {
+  return direction === "outgoing" ? "Outgoing" : "Incoming";
+}
+
+function formatError(error: unknown): string {
+  if (error instanceof AppError) {
+    return `${error.code}: ${error.message}`;
+  }
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return "Unknown error";
+}
+
+function clearDialogTempState(setters: {
+  setRelDialog: (value: RelDialogState) => void;
+  setRelDialogBusy: (value: boolean) => void;
+  setRelDialogError: (value: string | null) => void;
+  setDialogEntries: (value: KnowledgeEntrySummary[]) => void;
+  setDialogEntriesLoading: (value: boolean) => void;
+  setDialogEntriesError: (value: string | null) => void;
+  setBusy: (value: boolean) => void;
+}) {
+  setters.setRelDialog({ kind: "closed" });
+  setters.setRelDialogBusy(false);
+  setters.setRelDialogError(null);
+  setters.setDialogEntries([]);
+  setters.setDialogEntriesLoading(false);
+  setters.setDialogEntriesError(null);
+  setters.setBusy(false);
+}
+
+export function ChapterRelatedKnowledgePanel({
+  projectId,
+  chapterId,
+  chapterTitle,
+  projectWritable,
+  editorFrozen,
+  onOpenEntry,
+}: ChapterRelatedKnowledgePanelProps) {
+  const [relationships, setRelationships] = useState<
+    ChapterEntryRelationshipView[]
+  >([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const [types, setTypes] = useState<KnowledgeType[]>([]);
+  const [typesError, setTypesError] = useState<string | null>(null);
+
+  const [relDialog, setRelDialog] = useState<RelDialogState>({ kind: "closed" });
+  const [relDialogBusy, setRelDialogBusy] = useState(false);
+  const [relDialogError, setRelDialogError] = useState<string | null>(null);
+
+  const [dialogEntries, setDialogEntries] = useState<KnowledgeEntrySummary[]>(
+    [],
+  );
+  const [dialogEntriesLoading, setDialogEntriesLoading] = useState(false);
+  const [dialogEntriesError, setDialogEntriesError] = useState<string | null>(
+    null,
+  );
+
+  const typesTokenRef = useRef(0);
+  const gateRef = useRef(createChapterRelatedKnowledgeGate(chapterId));
+
+  const readOnly = !projectWritable || editorFrozen;
+
+  const typeNameById = useCallback(
+    (typeId: string) =>
+      types.find((type) => type.id === typeId)?.name ?? "Unknown type",
+    [types],
+  );
+
+  const refreshRelationships = useCallback(async (id: string) => {
+    const gate = gateRef.current;
+    const token = gate.beginRelationshipsLoad();
+    setLoading(true);
+    setError(null);
+    try {
+      const rows = await listChapterRelationships(id);
+      if (
+        !gate.isRelationshipsTokenCurrent(token) ||
+        !gate.matchesChapter(id)
+      ) {
+        return;
+      }
+      setRelationships(rows);
+    } catch (err) {
+      if (
+        !gate.isRelationshipsTokenCurrent(token) ||
+        !gate.matchesChapter(id)
+      ) {
+        return;
+      }
+      setError(formatError(err));
+      setRelationships([]);
+    } finally {
+      if (
+        gate.isRelationshipsTokenCurrent(token) &&
+        gate.matchesChapter(id)
+      ) {
+        setLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const token = ++typesTokenRef.current;
+    setTypesError(null);
+    void (async () => {
+      try {
+        const rows = await listKnowledgeTypes(projectId);
+        if (token !== typesTokenRef.current) {
+          return;
+        }
+        setTypes(rows);
+      } catch (err) {
+        if (token !== typesTokenRef.current) {
+          return;
+        }
+        setTypesError(formatError(err));
+        setTypes([]);
+      }
+    })();
+  }, [projectId]);
+
+  useEffect(() => {
+    const change = gateRef.current.setChapterId(chapterId);
+    if (change.changed) {
+      if (change.shouldCloseDialog || change.shouldClearDialogTemp) {
+        clearDialogTempState({
+          setRelDialog,
+          setRelDialogBusy,
+          setRelDialogError,
+          setDialogEntries,
+          setDialogEntriesLoading,
+          setDialogEntriesError,
+          setBusy,
+        });
+      }
+      setError(null);
+      if (!change.shouldLoadRelationships) {
+        setRelationships([]);
+        setLoading(false);
+        return;
+      }
+    } else if (!chapterId) {
+      setRelationships([]);
+      setLoading(false);
+      return;
+    }
+
+    if (chapterId) {
+      void refreshRelationships(chapterId);
+    }
+  }, [chapterId, projectId, refreshRelationships]);
+
+  function openCreate() {
+    setRelDialogError(null);
+    setDialogEntries([]);
+    setDialogEntriesError(null);
+    setRelDialog({ kind: "create" });
+    const gate = gateRef.current;
+    const token = gate.beginDialogEntriesLoad();
+    const snapshotChapterId = gate.currentChapterId();
+    setDialogEntriesLoading(true);
+    void (async () => {
+      try {
+        const rows = await listKnowledgeEntries({ projectId });
+        if (
+          !gate.isDialogEntriesTokenCurrent(token) ||
+          snapshotChapterId === null ||
+          !gate.matchesChapter(snapshotChapterId)
+        ) {
+          return;
+        }
+        setDialogEntries(rows);
+      } catch (err) {
+        if (
+          !gate.isDialogEntriesTokenCurrent(token) ||
+          snapshotChapterId === null ||
+          !gate.matchesChapter(snapshotChapterId)
+        ) {
+          return;
+        }
+        setDialogEntriesError(formatError(err));
+        setDialogEntries([]);
+      } finally {
+        if (
+          gate.isDialogEntriesTokenCurrent(token) &&
+          snapshotChapterId !== null &&
+          gate.matchesChapter(snapshotChapterId)
+        ) {
+          setDialogEntriesLoading(false);
+        }
+      }
+    })();
+  }
+
+  function openEdit(relationship: ChapterEntryRelationshipView) {
+    setRelDialogError(null);
+    setRelDialog({ kind: "edit", relationship });
+  }
+
+  async function handleCreate(values: CreateFromChapterRelationshipFormValues) {
+    const gate = gateRef.current;
+    const id = gate.currentChapterId();
+    if (readOnly || !id) {
+      return;
+    }
+    setRelDialogBusy(true);
+    setRelDialogError(null);
+    try {
+      await createChapterEntryRelationship({
+        chapterId: id,
+        entryId: values.entryId,
+        chapterIsSource: values.chapterIsSource,
+        relationshipType: values.relationshipType,
+        description: values.description,
+      });
+      if (!gate.matchesChapter(id)) {
+        return;
+      }
+      setRelDialog({ kind: "closed" });
+      await refreshRelationships(id);
+    } catch (err) {
+      if (!gate.matchesChapter(id)) {
+        return;
+      }
+      setRelDialogError(formatError(err));
+    } finally {
+      if (gate.matchesChapter(id)) {
+        setRelDialogBusy(false);
+      }
+    }
+  }
+
+  async function handleEdit(values: EditRelationshipFormValues) {
+    const gate = gateRef.current;
+    const id = gate.currentChapterId();
+    if (readOnly || !id || relDialog.kind !== "edit") {
+      return;
+    }
+    const relationshipId = relDialog.relationship.id;
+    setRelDialogBusy(true);
+    setRelDialogError(null);
+    try {
+      await updateChapterEntryRelationship({
+        id: relationshipId,
+        relationshipType: values.relationshipType,
+        description: values.description,
+      });
+      if (!gate.matchesChapter(id)) {
+        return;
+      }
+      setRelDialog({ kind: "closed" });
+      await refreshRelationships(id);
+    } catch (err) {
+      if (!gate.matchesChapter(id)) {
+        return;
+      }
+      setRelDialogError(formatError(err));
+    } finally {
+      if (gate.matchesChapter(id)) {
+        setRelDialogBusy(false);
+      }
+    }
+  }
+
+  async function handleDelete(relationship: ChapterEntryRelationshipView) {
+    const gate = gateRef.current;
+    const id = gate.currentChapterId();
+    if (readOnly || !id) {
+      return;
+    }
+    const confirmed = window.confirm(
+      `Delete ${relationship.direction} relationship “${relationship.relationship_type}” with entry “${relationship.entry.name}”?`,
+    );
+    if (!confirmed) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteRelationship(relationship.id);
+      if (!gate.matchesChapter(id)) {
+        return;
+      }
+      await refreshRelationships(id);
+    } catch (err) {
+      if (!gate.matchesChapter(id)) {
+        return;
+      }
+      setError(formatError(err));
+    } finally {
+      if (gate.matchesChapter(id)) {
+        setBusy(false);
+      }
+    }
+  }
+
+  if (!chapterId) {
+    return (
+      <div className="chapter-related-knowledge">
+        <p className="tree-empty">
+          Select a chapter to manage related knowledge.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="chapter-related-knowledge">
+      <div className="chapter-related-knowledge__chapter">
+        <p className="chapter-related-knowledge__title">
+          {chapterTitle ?? "Chapter"}
+        </p>
+      </div>
+
+      <div
+        className="knowledge-entry-relationships"
+        aria-label="Related knowledge"
+      >
+        <div className="knowledge-entry-relationships__header">
+          <span className="field__label">Related Knowledge</span>
+        </div>
+
+        {typesError ? (
+          <p className="status status--error">{typesError}</p>
+        ) : null}
+        {loading ? <p className="status">Loading relationships…</p> : null}
+        {error ? <p className="status status--error">{error}</p> : null}
+
+        {!loading && relationships.length === 0 ? (
+          <p className="tree-empty">No related knowledge entries.</p>
+        ) : null}
+
+        {!loading && relationships.length > 0 ? (
+          <ul className="knowledge-entry-relationships__list">
+            {relationships.map((rel) => (
+              <li
+                key={rel.id}
+                className="knowledge-entry-relationships__row"
+              >
+                <div className="knowledge-entry-relationships__meta">
+                  <span className="knowledge-entry-relationships__direction">
+                    {directionLabel(rel.direction)}
+                  </span>
+                  <button
+                    type="button"
+                    className="linkish knowledge-entry-relationships__counterpart"
+                    onClick={() => onOpenEntry(rel.entry.id)}
+                  >
+                    {typeNameById(rel.entry.type_id)}: {rel.entry.name}
+                  </button>
+                  <span className="knowledge-entry-relationships__type">
+                    {rel.relationship_type}
+                  </span>
+                  {rel.description ? (
+                    <span className="knowledge-entry-relationships__description">
+                      {rel.description}
+                    </span>
+                  ) : null}
+                </div>
+                {!readOnly ? (
+                  <div className="knowledge-entry-relationships__actions">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => openEdit(rel)}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleDelete(rel)}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        {!readOnly ? (
+          <div className="knowledge-entry-relationships__add">
+            <button type="button" disabled={busy} onClick={openCreate}>
+              Add related entry…
+            </button>
+          </div>
+        ) : null}
+      </div>
+
+      {relDialog.kind === "create" ? (
+        <KnowledgeRelationshipFormDialog
+          mode="create-from-chapter"
+          entries={dialogEntries}
+          entriesLoading={dialogEntriesLoading}
+          entriesError={dialogEntriesError}
+          busy={relDialogBusy}
+          error={relDialogError}
+          onClose={() => {
+            if (!relDialogBusy) {
+              setRelDialog({ kind: "closed" });
+            }
+          }}
+          onSubmit={handleCreate}
+        />
+      ) : null}
+
+      {relDialog.kind === "edit" ? (
+        <KnowledgeRelationshipFormDialog
+          mode="edit"
+          initialType={relDialog.relationship.relationship_type}
+          initialDescription={relDialog.relationship.description}
+          busy={relDialogBusy}
+          error={relDialogError}
+          onClose={() => {
+            if (!relDialogBusy) {
+              setRelDialog({ kind: "closed" });
+            }
+          }}
+          onSubmit={handleEdit}
+        />
+      ) : null}
+    </div>
+  );
+}

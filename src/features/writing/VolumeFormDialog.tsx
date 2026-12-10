@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { DialogBackdrop } from "../../components/DialogBackdrop";
 import type { Volume } from "../../types/volume";
 
 export type VolumeFormValues = {
@@ -46,13 +47,12 @@ export function VolumeFormDialog({
   }
 
   return (
-    <div className="dialog-backdrop" role="presentation" onClick={onClose}>
+    <DialogBackdrop onClose={onClose}>
       <div
         className="dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        onClick={(event) => event.stopPropagation()}
       >
         <h2 id={titleId} className="dialog__title">
           {mode === "create" ? "Create volume" : "Edit volume"}
@@ -90,6 +90,6 @@ export function VolumeFormDialog({
           </div>
         </form>
       </div>
-    </div>
+    </DialogBackdrop>
   );
 }

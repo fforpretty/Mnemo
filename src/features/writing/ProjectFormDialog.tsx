@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { DialogBackdrop } from "../../components/DialogBackdrop";
 import {
   EDITABLE_PROJECT_STATUSES,
   formatProjectStatus,
@@ -60,13 +61,12 @@ export function ProjectFormDialog({
   }
 
   return (
-    <div className="dialog-backdrop" role="presentation" onClick={onClose}>
+    <DialogBackdrop onClose={onClose}>
       <div
         className="dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        onClick={(event) => event.stopPropagation()}
       >
         <h2 id={titleId} className="dialog__title">
           {mode === "create" ? "Create project" : "Edit project"}
@@ -118,6 +118,6 @@ export function ProjectFormDialog({
           </div>
         </form>
       </div>
-    </div>
+    </DialogBackdrop>
   );
 }

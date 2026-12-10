@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { DialogBackdrop } from "../../components/DialogBackdrop";
 import type { ChapterSummary } from "../../types/chapter";
 
 export type ChapterFormValues = {
@@ -45,13 +46,12 @@ export function ChapterFormDialog({
   }
 
   return (
-    <div className="dialog-backdrop" role="presentation" onClick={onClose}>
+    <DialogBackdrop onClose={onClose}>
       <div
         className="dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        onClick={(event) => event.stopPropagation()}
       >
         <h2 id={titleId} className="dialog__title">
           {mode === "create" ? "Create chapter" : "Rename chapter"}
@@ -81,6 +81,6 @@ export function ChapterFormDialog({
           </div>
         </form>
       </div>
-    </div>
+    </DialogBackdrop>
   );
 }

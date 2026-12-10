@@ -1,5 +1,4 @@
-import { useCallback, useRef, useState } from "react";
-import { EmptyState } from "../../components/EmptyState";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PageHeader } from "../../components/PageHeader";
 import { formatProjectStatus, type Project } from "../../types/project";
 import type { ChapterSummary } from "../../types/chapter";
@@ -7,21 +6,35 @@ import {
   ChapterEditor,
   type ChapterEditorHandle,
 } from "./ChapterEditor";
-import { requestLeaveWorkspace } from "./editorSession";
+import { ChapterRelatedKnowledgePanel } from "./ChapterRelatedKnowledgePanel";
+import {
+  isEditorFrozen,
+  requestLeaveWorkspace,
+  subscribeEditorFrozen,
+} from "./editorSession";
 import { VolumeChapterTree } from "./VolumeChapterTree";
+import { WritingSplitLayout } from "./WritingSplitLayout";
 
 type ProjectWorkspaceProps = {
   project: Project;
   onBack: () => void;
+  onOpenKnowledgeEntry: (entryId: string) => void;
 };
 
-export function ProjectWorkspace({ project, onBack }: ProjectWorkspaceProps) {
+export function ProjectWorkspace({
+  project,
+  onBack,
+  onOpenKnowledgeEntry,
+}: ProjectWorkspaceProps) {
   const [selectedChapter, setSelectedChapter] = useState<ChapterSummary | null>(
     null,
   );
   const [leaving, setLeaving] = useState(false);
+  const [editorFrozen, setEditorFrozen] = useState(isEditorFrozen());
   const editorRef = useRef<ChapterEditorHandle>(null);
   const projectWritable = project.status !== "archived";
+
+  useEffect(() => subscribeEditorFrozen(setEditorFrozen), []);
 
   const commitSelectChapter = useCallback((chapter: ChapterSummary | null) => {
     setSelectedChapter(chapter);
@@ -75,43 +88,53 @@ export function ProjectWorkspace({ project, onBack }: ProjectWorkspaceProps) {
         </div>
       </div>
 
-      <div className="split-layout split-layout--writing">
-        <VolumeChapterTree
-          projectId={project.id}
-          selectedChapterId={selectedChapter?.id ?? null}
-          onSelectChapter={handleTreeSelect}
-          onClearSelection={() => {
-            editorRef.current?.discardAndClear();
-            setSelectedChapter(null);
-          }}
-        />
-
-        <ChapterEditor
-          ref={editorRef}
-          projectId={project.id}
-          chapter={selectedChapter}
-          projectWritable={projectWritable}
-          onSelectChapter={commitSelectChapter}
-        />
-
-        <aside className="panel panel--detail" aria-label="Chapter properties">
-          <PageHeader
-            title="Properties"
-            description="Chapter metadata and AI tools arrive in later phases."
+      <WritingSplitLayout
+        left={
+          <VolumeChapterTree
+            projectId={project.id}
+            selectedChapterId={selectedChapter?.id ?? null}
+            onSelectChapter={handleTreeSelect}
+            onClearSelection={() => {
+              editorRef.current?.discardAndClear();
+              setSelectedChapter(null);
+            }}
           />
-          {selectedChapter ? (
-            <EmptyState
-              title={selectedChapter.title}
-              description={`Status: ${selectedChapter.status}. Word count and richer properties are deferred.`}
+        }
+        center={
+          <ChapterEditor
+            ref={editorRef}
+            projectId={project.id}
+            chapter={selectedChapter}
+            projectWritable={projectWritable}
+            onSelectChapter={commitSelectChapter}
+          />
+        }
+        right={
+          <aside className="panel panel--detail" aria-label="Chapter properties">
+            <PageHeader
+              title="Properties"
+              description={
+                selectedChapter
+                  ? `Status: ${selectedChapter.status}`
+                  : "Select a chapter to inspect properties."
+              }
             />
-          ) : (
-            <EmptyState
-              title="No chapter selected"
-              description="Select a chapter to inspect properties here."
+            {!projectWritable ? (
+              <p className="status">
+                This project is archived. Editing is disabled.
+              </p>
+            ) : null}
+            <ChapterRelatedKnowledgePanel
+              projectId={project.id}
+              chapterId={selectedChapter?.id ?? null}
+              chapterTitle={selectedChapter?.title ?? null}
+              projectWritable={projectWritable}
+              editorFrozen={editorFrozen}
+              onOpenEntry={onOpenKnowledgeEntry}
             />
-          )}
-        </aside>
-      </div>
+          </aside>
+        }
+      />
     </div>
   );
 }

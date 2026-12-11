@@ -220,7 +220,9 @@ Scope:
 
 **Why:** Stale or partial indexes silently miss content. Same-transaction updates and rebuild/backfill keep search aligned with user data without inventing a second persistence path.
 
-**Not decided here:** Whether FTS5 ships in Phase 4.4, which content columns are indexed, or rebuild UX details.
+**Phase 4.4 status:** Evaluated; FTS5 implementation is **deferred** (not cancelled). Product remains on `LIKE` until real data scale, performance evidence, and Chinese recall validation justify index work.
+
+**Not decided here:** Exact FTS5 ship date, which content columns are indexed, or rebuild UX details.
 
 ---
 

@@ -132,25 +132,29 @@ Users can manage worldbuilding for a project and connect it with chapters. Entri
 
 ### 4.1 Database Hardening
 
-- [ ] Apply locked connection settings from ADR-021: `journal_mode = WAL`, `synchronous = FULL` (same on production and test connections).
-- [ ] Keep SQLite default automatic checkpoint; do not add a custom checkpoint scheduler.
-- [ ] Add startup / open-path `integrity_check` (hardening and crash-recovery detection). This is separate from Phase 4.3 restore-gate validation—do not duplicate restore switch logic here.
-- [ ] Test database restart and migration behavior under WAL + FULL.
-- [ ] Align test and production database-related configuration with ADR-021.
+**Status:** Complete.
+
+- [x] Apply locked connection settings from ADR-021: `journal_mode = WAL`, `synchronous = FULL` (same on production and test connections).
+- [x] Keep SQLite default automatic checkpoint; do not add a custom checkpoint scheduler.
+- [x] Add startup / open-path `integrity_check` (hardening and crash-recovery detection). This is separate from Phase 4.3 restore-gate validation—do not duplicate restore switch logic here.
+- [x] Test database restart and migration behavior under WAL + FULL.
+- [x] Align test and production database-related configuration with ADR-021.
 
 ### 4.2 Unified Search
 
-- [ ] Implement a unified Search API (ADR-017).
-- [ ] Use SQLite `LIKE` for stage-one search (ADR-018).
-- [ ] Search Chapter `title` / `content` and Knowledge Entry `name` / `summary` / `content`.
-- [ ] Require `project_id` on every search; support optional Entry `type_id` / `tag_id` filters.
-- [ ] Ship a unified search UI for writing and knowledge.
+**Status:** Complete.
+
+- [x] Implement a unified Search API (ADR-017).
+- [x] Use SQLite `LIKE` for stage-one search (ADR-018).
+- [x] Search Chapter `title` / `content` and Knowledge Entry `name` / `summary` / `content`.
+- [x] Require `project_id` on every search; support optional Entry `type_id` / `tag_id` filters.
+- [x] Ship a unified search UI for writing and knowledge.
 
 ### 4.3 Backup & Restore
 
 Design is locked by ADR-020 (runtime constraints) and ADR-022 (detailed design). No business-table Migration.
 
-**Status:** Implementation complete; **pending final GUI acceptance** (do not treat Phase 4.3 as closed until the manual checklist below passes).
+**Status:** Complete (implementation, automated tests, and GUI manual acceptance).
 
 Acceptance targets:
 
@@ -160,7 +164,7 @@ Acceptance targets:
 - Distinct user-visible outcomes: validation rejected; rolled back; unavailable.
 - After successful restore: clear deep links and workspace selection, drop in-memory editor state by leaving Writing/Knowledge, and **remain on Settings**.
 
-Implementation slices (code / automated tests — not GUI sign-off):
+Implementation slices:
 
 - [x] **4.3-B (docs):** ADR-022 + ARCHITECTURE / DATA_MODEL / ROADMAP alignment.
 - [x] **4.3-C:** `Mutex<Option<Connection>>` + shared `lock_db` unavailable behavior; backup command (`VACUUM INTO`, temp verify, hard_link no-clobber publish).
@@ -169,26 +173,39 @@ Implementation slices (code / automated tests — not GUI sign-off):
 - [x] Explicit error handling around backup, restore, integrity, close, and fail-back failures (`VALIDATION` / `IO` / `DATABASE` / `RESTORE_*` / `DATABASE_UNAVAILABLE`).
 - [x] Restore-gate `integrity_check` and migration checks remain distinct from Phase 4.1 startup hardening checks.
 
-Verification (keep these separate):
+Verification:
 
 - [x] **Automated:** `cargo test --lib`, `npm run test`, `npm run typecheck`, `npm run build` covering backup, candidate validation, restore switch/rollback/unavailable, and frontend data-op helpers.
-- [ ] **GUI manual acceptance:** real Save/Open cancel paths; Backup success/failure; Restore confirm cancel; validation / `RESTORE_ABORTED` / `RESTORE_ROLLED_BACK` / success cleanup; restore-busy navigation lock; Ping / Test SQLite still work. Phase 4.3 stays open until this checklist passes.
+- [x] **GUI manual acceptance:** Save/Open cancel paths; Backup success/failure; Restore confirm cancel; validation / `RESTORE_ABORTED` / `RESTORE_ROLLED_BACK` / success cleanup; restore-busy navigation lock; Ping / Test SQLite.
 
 ### 4.4 FTS5 Optimization
 
-- [ ] Decide whether to implement FTS5 based on measured search performance (ADR-017).
-- [ ] If proceeding: validate Chinese two-character, three-character, and mixed CJK/Latin queries (ADR-018).
+**Status:** Evaluated; **implementation deferred** (not cancelled). Current product remains on `LIKE` (ADR-017 / ADR-018). Revisit when real project scale, performance measurements, and Chinese recall evidence justify FTS5.
+
+- [x] Decide whether to implement FTS5 in this phase based on measured need → **defer**; keep `LIKE`.
+- [ ] If proceeding later: validate Chinese two-character, three-character, and mixed CJK/Latin queries (ADR-018).
 - [ ] Keep business data and FTS index updates in the same SQLite transaction (ADR-019).
 - [ ] Migration must backfill existing rows; provide index rebuild.
 - [ ] Source tables remain the only source of truth; FTS is not authoritative.
 
 ### 4.5 Reliability Testing
 
-- [ ] Autosave regression (failure and recovery paths). Treat as verification only; do not expand into a new autosave feature unless defects are found.
-- [ ] Write-path transaction regression and relationship-cleanup regression.
-- [ ] Database recovery / restore tests (including ADR-020 / ADR-022 fail-back and unavailable behavior).
-- [ ] Large-project search tests.
-- [ ] Sync docs only if implementation locks a detail already marked “not decided” elsewhere—do not re-open ADR-021 `synchronous`.
+**Status:** Complete for this phase’s automated reliability matrix.
+
+Final verification (Phase 4.5-E): `cargo test --lib` 226 passed; `npm run test` 101 passed; `npm run typecheck` ok; `npm run build` ok.
+
+Coverage delivered in 4.5 (test-focused; no Restore/Search/Backup production logic rewrite):
+
+- [x] **B1:** Relationship cleanup + entity delete atomicity (TEMP TRIGGER abort / rollback).
+- [x] **B2:** Cross-project search and relationship list isolation.
+- [x] **C:** Restore failure-matrix disk inventory (connection Option + live/safety/displaced/failed/staging/WAL/SHM).
+- [x] **D1:** Backup Command regression (`None` / empty path / success / exists / error codes).
+- [x] **D2:** Frontend invoke contracts for Backup / Restore / Search.
+- [x] **D3:** Early migration upgrades (0001–0003 → head) + `foreign_keys=OFF` config negative.
+- [x] **D4:** Non-empty search + foreign type/tag validation; `list_tags` same-name project isolation.
+- [x] Autosave regression: existing Vitest chapter-save / editor-session coverage retained; no new autosave feature work (verification only).
+- [ ] Large-project / performance search fixtures: **deferred** (benefit limited until real scale data; FTS decision also deferred).
+- [x] Docs synced to Phase 4.1–4.5 outcomes; ADR-021 `synchronous` unchanged.
 
 Deliverable:
 

@@ -737,19 +737,86 @@ mod tests {
             .expect("meta")
     }
 
-    fn leftover_restore_artifacts(dir: &Path) -> Vec<PathBuf> {
-        fs::read_dir(dir)
-            .expect("list")
-            .filter_map(Result::ok)
-            .map(|e| e.path())
-            .filter(|p| {
-                let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                name.contains("restore-safety")
-                    || name.contains("restore-displaced")
-                    || name.contains("restore-failed")
-                    || name.contains("restore-staging")
-            })
-            .collect()
+    /// Precise inventory of restore-related paths under the live DB directory.
+    #[derive(Debug, Clone, Default)]
+    struct DiskInventory {
+        live_exists: bool,
+        live_wal: bool,
+        live_shm: bool,
+        safety: Vec<PathBuf>,
+        displaced: Vec<PathBuf>,
+        failed: Vec<PathBuf>,
+        staging: Vec<PathBuf>,
+    }
+
+    fn classify_restore_artifact(name: &str) -> Option<&'static str> {
+        // Match production prefixes from allocate_unique_path / allocate_staging_path.
+        if name.starts_with(".mnemo-restore-safety-") && name.ends_with(".sqlite") {
+            Some("safety")
+        } else if name.starts_with(".mnemo-restore-displaced-") && name.ends_with(".sqlite") {
+            Some("displaced")
+        } else if name.starts_with(".mnemo-restore-failed-") && name.ends_with(".sqlite") {
+            Some("failed")
+        } else if name.starts_with(".mnemo-restore-staging-") && name.ends_with(".sqlite") {
+            Some("staging")
+        } else {
+            None
+        }
+    }
+
+    fn inventory_disk(dir: &Path, live: &Path) -> DiskInventory {
+        let mut inv = DiskInventory {
+            live_exists: live.exists(),
+            live_wal: wal_sidecar(live).exists(),
+            live_shm: shm_sidecar(live).exists(),
+            ..DiskInventory::default()
+        };
+        for entry in fs::read_dir(dir).expect("list dir") {
+            let path = entry.expect("entry").path();
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            // Skip live main / live sidecars (already recorded).
+            if path == live
+                || name == format!(
+                    "{}-wal",
+                    live.file_name().and_then(|n| n.to_str()).unwrap_or("")
+                )
+                || name
+                    == format!(
+                        "{}-shm",
+                        live.file_name().and_then(|n| n.to_str()).unwrap_or("")
+                    )
+            {
+                continue;
+            }
+            // Safety/displaced/failed/staging may also have -wal/-shm; count the main .sqlite only.
+            if name.ends_with("-wal") || name.ends_with("-shm") {
+                continue;
+            }
+            match classify_restore_artifact(name) {
+                Some("safety") => inv.safety.push(path),
+                Some("displaced") => inv.displaced.push(path),
+                Some("failed") => inv.failed.push(path),
+                Some("staging") => inv.staging.push(path),
+                _ => {}
+            }
+        }
+        inv
+    }
+
+    fn assert_no_temp_artifacts(inv: &DiskInventory) {
+        assert!(
+            inv.safety.is_empty()
+                && inv.displaced.is_empty()
+                && inv.failed.is_empty()
+                && inv.staging.is_empty(),
+            "unexpected restore temps: {inv:?}"
+        );
+    }
+
+    fn connection_is_some(db: &Db) -> bool {
+        db.connection.lock().expect("lock").is_some()
     }
 
     #[test]
@@ -788,8 +855,16 @@ mod tests {
         );
         assert_eq!(read_meta(&db, "restore_probe"), "from-candidate");
         assert_eq!(sha256_hex(&candidate), candidate_hash);
-        assert!(db.connection.lock().expect("lock").is_some());
-        assert!(leftover_restore_artifacts(&dir).is_empty());
+        assert!(connection_is_some(&db));
+
+        let inv = inventory_disk(&dir, &db.path);
+        assert!(inv.live_exists, "live must exist after success");
+        assert_no_temp_artifacts(&inv);
+        // New WAL/SHM from the restored connection are fine; they must not revive
+        // pre-restore live content (live already shows candidate meta above).
+        if inv.live_wal || inv.live_shm {
+            assert_eq!(read_meta(&db, "restore_probe"), "from-candidate");
+        }
 
         remove_tree(&dir);
     }
@@ -808,6 +883,8 @@ mod tests {
 
         restore_database(&db, &candidate).expect("restore");
         assert_eq!(read_meta(&db, "restore_probe"), "from-old");
+        assert!(connection_is_some(&db));
+        assert_no_temp_artifacts(&inventory_disk(&dir, &db.path));
 
         let guard = lock_db(&db).expect("lock");
         let applied = read_applied_migration_versions(&guard).expect("applied");
@@ -860,7 +937,10 @@ mod tests {
         );
         assert_eq!(sha256_hex(&db.path), live_hash);
         assert_eq!(read_meta(&db, "restore_probe"), "live-before");
-        assert!(db.connection.lock().expect("lock").is_some());
+        assert!(connection_is_some(&db));
+        let inv = inventory_disk(&dir, &db.path);
+        assert!(inv.live_exists);
+        assert_no_temp_artifacts(&inv);
 
         remove_tree(&dir);
     }
@@ -869,6 +949,7 @@ mod tests {
     fn safety_copy_failure_does_not_close_live_connection() {
         let dir = temp_dir("safety-fail");
         let db = make_db(&dir, "restore_probe", "live-before");
+        let live_hash = sha256_hex(&db.path);
         let candidate = make_candidate(&dir, "c.sqlite", "restore_probe", "cand");
 
         let faults = RestoreFaults {
@@ -877,8 +958,18 @@ mod tests {
         };
         let err = restore_database_with_faults(&db, &candidate, &faults).expect_err("safety");
         assert!(matches!(err, AppError::RestoreAborted(_)), "{err:?}");
-        assert!(db.connection.lock().expect("lock").is_some());
+        assert_eq!(
+            CommandError::from(AppError::RestoreAborted("x".into())).code,
+            "RESTORE_ABORTED"
+        );
+        assert!(connection_is_some(&db));
+        assert_eq!(sha256_hex(&db.path), live_hash);
         assert_eq!(read_meta(&db, "restore_probe"), "live-before");
+
+        // Injected before VACUUM; no safety bytes written. Staging Drop cleans prep.
+        let inv = inventory_disk(&dir, &db.path);
+        assert!(inv.live_exists);
+        assert_no_temp_artifacts(&inv);
 
         remove_tree(&dir);
     }
@@ -897,8 +988,13 @@ mod tests {
         let err = restore_database_with_faults(&db, &candidate, &faults).expect_err("close");
         assert!(matches!(err, AppError::RestoreAborted(_)), "{err:?}");
         assert_eq!(sha256_hex(&db.path), live_hash);
-        assert!(db.connection.lock().expect("lock").is_some());
+        assert!(connection_is_some(&db));
         assert_eq!(read_meta(&db, "restore_probe"), "live-before");
+
+        // Safety cleaned on abort; live never displaced; staging Drop cleans prep.
+        let inv = inventory_disk(&dir, &db.path);
+        assert!(inv.live_exists);
+        assert_no_temp_artifacts(&inv);
 
         remove_tree(&dir);
     }
@@ -907,6 +1003,7 @@ mod tests {
     fn sidecar_delete_failure_does_not_install_staging() {
         let dir = temp_dir("sidecar-fail");
         let db = make_db(&dir, "restore_probe", "live-before");
+        let live_hash = sha256_hex(&db.path);
         let candidate = make_candidate(&dir, "c.sqlite", "restore_probe", "cand");
 
         let faults = RestoreFaults {
@@ -916,7 +1013,15 @@ mod tests {
         let err = restore_database_with_faults(&db, &candidate, &faults).expect_err("sidecar");
         assert!(matches!(err, AppError::RestoreAborted(_)), "{err:?}");
         assert_eq!(read_meta(&db, "restore_probe"), "live-before");
-        assert!(db.connection.lock().expect("lock").is_some());
+        assert!(connection_is_some(&db));
+        assert_eq!(sha256_hex(&db.path), live_hash);
+
+        // Inject aborts before displace/install; staging Drop cleans prep; safety cleaned.
+        // Sidecar presence after reopen is SQLite-owned and not asserted here — see
+        // real_locked_sidecar_delete_may_abort_without_install for FS-level delete coverage.
+        let inv = inventory_disk(&dir, &db.path);
+        assert!(inv.live_exists);
+        assert_no_temp_artifacts(&inv);
 
         remove_tree(&dir);
     }
@@ -925,6 +1030,7 @@ mod tests {
     fn displace_failure_keeps_live_usable() {
         let dir = temp_dir("displace-fail");
         let db = make_db(&dir, "restore_probe", "live-before");
+        let live_hash = sha256_hex(&db.path);
         let candidate = make_candidate(&dir, "c.sqlite", "restore_probe", "cand");
 
         let faults = RestoreFaults {
@@ -933,7 +1039,14 @@ mod tests {
         };
         let err = restore_database_with_faults(&db, &candidate, &faults).expect_err("displace");
         assert!(matches!(err, AppError::RestoreAborted(_)), "{err:?}");
+        assert!(connection_is_some(&db));
         assert_eq!(read_meta(&db, "restore_probe"), "live-before");
+        assert_eq!(sha256_hex(&db.path), live_hash);
+
+        // Live never renamed; allocated displaced path never written; safety cleaned.
+        let inv = inventory_disk(&dir, &db.path);
+        assert!(inv.live_exists);
+        assert_no_temp_artifacts(&inv);
 
         remove_tree(&dir);
     }
@@ -942,6 +1055,7 @@ mod tests {
     fn install_failure_restores_displaced_live() {
         let dir = temp_dir("install-fail");
         let db = make_db(&dir, "restore_probe", "live-before");
+        let live_hash = sha256_hex(&db.path);
         let candidate = make_candidate(&dir, "c.sqlite", "restore_probe", "cand");
 
         let faults = RestoreFaults {
@@ -951,7 +1065,13 @@ mod tests {
         let err = restore_database_with_faults(&db, &candidate, &faults).expect_err("install");
         assert!(matches!(err, AppError::RestoreAborted(_)), "{err:?}");
         assert_eq!(read_meta(&db, "restore_probe"), "live-before");
-        assert!(db.connection.lock().expect("lock").is_some());
+        assert!(connection_is_some(&db));
+        assert_eq!(sha256_hex(&db.path), live_hash);
+
+        // Displaced restored to live; safety + displaced cleaned; staging Drop.
+        let inv = inventory_disk(&dir, &db.path);
+        assert!(inv.live_exists);
+        assert_no_temp_artifacts(&inv);
 
         remove_tree(&dir);
     }
@@ -972,8 +1092,13 @@ mod tests {
             CommandError::from(AppError::RestoreRolledBack("x".into())).code,
             "RESTORE_ROLLED_BACK"
         );
-        assert!(db.connection.lock().expect("lock").is_some());
+        assert!(connection_is_some(&db));
         assert_eq!(read_meta(&db, "restore_probe"), "live-before");
+
+        // Successful rollback: safety → live; failed + displaced removed.
+        let inv = inventory_disk(&dir, &db.path);
+        assert!(inv.live_exists);
+        assert_no_temp_artifacts(&inv);
 
         remove_tree(&dir);
     }
@@ -983,6 +1108,7 @@ mod tests {
         let dir = temp_dir("rollback-fail");
         let db = make_db(&dir, "restore_probe", "live-before");
         let candidate = make_candidate(&dir, "c.sqlite", "restore_probe", "from-candidate");
+        let candidate_hash = sha256_hex(&candidate);
 
         let faults = RestoreFaults {
             fail_open_after_install: true,
@@ -995,15 +1121,117 @@ mod tests {
             CommandError::from(AppError::Unavailable("x".into())).code,
             "DATABASE_UNAVAILABLE"
         );
-        assert!(db.connection.lock().expect("lock").is_none());
+        assert!(!connection_is_some(&db));
 
         let lock_err = lock_db(&db).expect_err("none");
         assert!(matches!(lock_err, AppError::Unavailable(_)));
-        assert!(!db.path.exists() || db.path.exists()); // path may exist; must not auto-open
         assert!(
-            db.connection.lock().expect("lock").is_none(),
+            !connection_is_some(&db),
             "lock_db must not reopen into Option"
         );
+
+        // Safety → live succeeded; failed install kept. `displaced` is still removed by
+        // TempDbFileGuard Drop on function return (even though safety_rollback's Unavailable
+        // branch does not call remove_path_best_effort). Live holds the safety snapshot.
+        let inv = inventory_disk(&dir, &db.path);
+        assert!(inv.live_exists, "safety copy must occupy live path");
+        assert!(inv.safety.is_empty(), "safety path consumed by rename to live");
+        assert!(inv.staging.is_empty(), "staging installed then moved aside");
+        assert_eq!(
+            inv.failed.len(),
+            1,
+            "failed install must remain for recovery: {inv:?}"
+        );
+        assert!(
+            inv.displaced.is_empty(),
+            "displaced cleaned by TempDbFileGuard Drop on unwind: {inv:?}"
+        );
+
+        let live_ro = Connection::open_with_flags(&db.path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .expect("open live readonly");
+        let live_val: String = live_ro
+            .query_row(
+                "SELECT value FROM app_meta WHERE key = 'restore_probe'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("live meta");
+        assert_eq!(live_val, "live-before");
+        drop(live_ro);
+
+        let failed_ro =
+            Connection::open_with_flags(&inv.failed[0], OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .expect("open failed");
+        let failed_val: String = failed_ro
+            .query_row(
+                "SELECT value FROM app_meta WHERE key = 'restore_probe'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("failed meta");
+        assert_eq!(failed_val, "from-candidate");
+        drop(failed_ro);
+
+        // User-selected candidate file must not be overwritten/deleted.
+        assert_eq!(sha256_hex(&candidate), candidate_hash);
+
+        remove_tree(&dir);
+    }
+
+    /// Windows-only: attempt a real `fs::remove_file` failure by exclusive-locking a WAL.
+    /// Skips when the platform still allows delete-through (share_mode not honored).
+    #[cfg(windows)]
+    #[test]
+    fn real_locked_sidecar_delete_may_abort_without_install() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let dir = temp_dir("sidecar-real");
+        let db = make_db(&dir, "restore_probe", "live-before");
+        let live_hash = sha256_hex(&db.path);
+        let candidate = make_candidate(&dir, "c.sqlite", "restore_probe", "cand");
+
+        let wal = wal_sidecar(&db.path);
+        fs::write(&wal, b"locked-wal-bytes").expect("wal");
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .share_mode(0)
+            .open(&wal);
+        let Ok(_hold) = lock else {
+            // Cannot create exclusive lock in this environment — do not fail the suite.
+            remove_tree(&dir);
+            return;
+        };
+
+        // Probe: if remove succeeds despite exclusive lock, skip (unstable / sharing quirk).
+        if fs::remove_file(&wal).is_ok() {
+            remove_tree(&dir);
+            return;
+        }
+
+        // No fail_sidecar_remove inject — exercise real remove_file error path.
+        let err = restore_database(&db, &candidate).expect_err("sidecar fs");
+        match err {
+            AppError::RestoreAborted(_) => {
+                assert!(connection_is_some(&db));
+                assert_eq!(read_meta(&db, "restore_probe"), "live-before");
+                assert_eq!(sha256_hex(&db.path), live_hash);
+                let inv = inventory_disk(&dir, &db.path);
+                assert!(inv.live_exists);
+                assert!(inv.live_wal, "locked WAL should survive failed delete");
+                assert_no_temp_artifacts(&inv);
+            }
+            AppError::Unavailable(_) => {
+                // Reopen may also fail while WAL is exclusively locked — still fail-closed.
+                assert!(!connection_is_some(&db));
+                let inv = inventory_disk(&dir, &db.path);
+                assert!(inv.live_exists);
+                assert!(inv.staging.is_empty());
+                assert!(inv.displaced.is_empty());
+                assert!(inv.failed.is_empty());
+            }
+            other => panic!("unexpected error for locked sidecar: {other:?}"),
+        }
 
         remove_tree(&dir);
     }

@@ -288,6 +288,88 @@ mod tests {
     }
 
     #[test]
+    fn non_empty_query_rejects_foreign_type_id() {
+        let connection = setup();
+        let project_a = seed_project(&connection, "A");
+        let project_b = seed_project(&connection, "B");
+        let volume_a = seed_volume(&connection, &project_a);
+        chapter_service::create_chapter(
+            &connection,
+            CreateChapterInput {
+                project_id: project_a.clone(),
+                volume_id: volume_a,
+                parent_id: None,
+                title: "命中章节".to_string(),
+            },
+        )
+        .expect("chapter");
+
+        let foreign_type = knowledge_type_service::create_custom_knowledge_type(
+            &connection,
+            CreateCustomKnowledgeTypeInput {
+                project_id: project_b,
+                name: "ForeignType".to_string(),
+                description: None,
+                schema: None,
+            },
+        )
+        .expect("foreign type");
+
+        let err = search_project(
+            &connection,
+            &project_a,
+            "命中",
+            Some(&foreign_type.id),
+            None,
+        )
+        .expect_err("foreign type with non-empty query");
+        assert!(
+            matches!(err, AppError::Validation(_)),
+            "must Validation, not empty hits: {err:?}"
+        );
+    }
+
+    #[test]
+    fn non_empty_query_rejects_foreign_tag_id() {
+        let connection = setup();
+        let project_a = seed_project(&connection, "A");
+        let project_b = seed_project(&connection, "B");
+        let volume_a = seed_volume(&connection, &project_a);
+        chapter_service::create_chapter(
+            &connection,
+            CreateChapterInput {
+                project_id: project_a.clone(),
+                volume_id: volume_a,
+                parent_id: None,
+                title: "命中章节".to_string(),
+            },
+        )
+        .expect("chapter");
+
+        let tag_b = tag_service::create_tag(
+            &connection,
+            CreateTagInput {
+                project_id: project_b,
+                name: "跨项目筛选".to_string(),
+            },
+        )
+        .expect("tag b");
+
+        let err = search_project(
+            &connection,
+            &project_a,
+            "命中",
+            None,
+            Some(&tag_b.id),
+        )
+        .expect_err("foreign tag with non-empty query");
+        assert!(
+            matches!(err, AppError::Validation(_)),
+            "must Validation, not empty hits: {err:?}"
+        );
+    }
+
+    #[test]
     fn type_id_filters_entries_only() {
         let connection = setup();
         let project_id = seed_project(&connection, "P");
@@ -602,5 +684,129 @@ mod tests {
                 "content".to_string()
             ]
         );
+    }
+
+    #[test]
+    fn search_project_isolates_identical_chapter_and_entry_queries_across_projects() {
+        let connection = setup();
+        let project_a = seed_project(&connection, "A");
+        let project_b = seed_project(&connection, "B");
+        let volume_a = seed_volume(&connection, &project_a);
+        let volume_b = seed_volume(&connection, &project_b);
+
+        let chapter_a = chapter_service::create_chapter(
+            &connection,
+            CreateChapterInput {
+                project_id: project_a.clone(),
+                volume_id: volume_a,
+                parent_id: None,
+                title: "共享检索词章节".to_string(),
+            },
+        )
+        .expect("chapter a");
+        chapter_service::save_chapter_content(
+            &connection,
+            SaveChapterContentInput {
+                id: chapter_a.id.clone(),
+                content: "正文含共享检索词".to_string(),
+            },
+        )
+        .expect("content a");
+        let entry_a = knowledge_entry_service::create_knowledge_entry(
+            &connection,
+            CreateKnowledgeEntryInput {
+                project_id: project_a.clone(),
+                type_id: BUILTIN_CHARACTER_ID.to_string(),
+                name: "共享检索词角色".to_string(),
+                summary: Some("共享检索词摘要".to_string()),
+                content: Some("共享检索词正文".to_string()),
+                custom_fields: None,
+            },
+        )
+        .expect("entry a");
+
+        let chapter_b = chapter_service::create_chapter(
+            &connection,
+            CreateChapterInput {
+                project_id: project_b.clone(),
+                volume_id: volume_b,
+                parent_id: None,
+                title: "共享检索词章节".to_string(),
+            },
+        )
+        .expect("chapter b");
+        chapter_service::save_chapter_content(
+            &connection,
+            SaveChapterContentInput {
+                id: chapter_b.id.clone(),
+                content: "正文含共享检索词".to_string(),
+            },
+        )
+        .expect("content b");
+        let entry_b = knowledge_entry_service::create_knowledge_entry(
+            &connection,
+            CreateKnowledgeEntryInput {
+                project_id: project_b.clone(),
+                type_id: BUILTIN_CHARACTER_ID.to_string(),
+                name: "共享检索词角色".to_string(),
+                summary: Some("共享检索词摘要".to_string()),
+                content: Some("共享检索词正文".to_string()),
+                custom_fields: None,
+            },
+        )
+        .expect("entry b");
+
+        let query = "共享检索词";
+        let hits_a = search_project(&connection, &project_a, query, None, None).expect("search a");
+        let hits_b = search_project(&connection, &project_b, query, None, None).expect("search b");
+
+        assert_eq!(hits_a.len(), 2, "A should hit one chapter and one entry");
+        assert_eq!(hits_b.len(), 2, "B should hit one chapter and one entry");
+
+        let mut a_chapter_ids = Vec::new();
+        let mut a_entry_ids = Vec::new();
+        for hit in &hits_a {
+            match hit {
+                SearchHit::Chapter {
+                    id, project_id, ..
+                } => {
+                    assert_eq!(project_id, &project_a);
+                    a_chapter_ids.push(id.clone());
+                }
+                SearchHit::KnowledgeEntry {
+                    id, project_id, ..
+                } => {
+                    assert_eq!(project_id, &project_a);
+                    a_entry_ids.push(id.clone());
+                }
+            }
+        }
+        assert_eq!(a_chapter_ids, vec![chapter_a.id.clone()]);
+        assert_eq!(a_entry_ids, vec![entry_a.id.clone()]);
+        assert!(!a_chapter_ids.contains(&chapter_b.id));
+        assert!(!a_entry_ids.contains(&entry_b.id));
+
+        let mut b_chapter_ids = Vec::new();
+        let mut b_entry_ids = Vec::new();
+        for hit in &hits_b {
+            match hit {
+                SearchHit::Chapter {
+                    id, project_id, ..
+                } => {
+                    assert_eq!(project_id, &project_b);
+                    b_chapter_ids.push(id.clone());
+                }
+                SearchHit::KnowledgeEntry {
+                    id, project_id, ..
+                } => {
+                    assert_eq!(project_id, &project_b);
+                    b_entry_ids.push(id.clone());
+                }
+            }
+        }
+        assert_eq!(b_chapter_ids, vec![chapter_b.id.clone()]);
+        assert_eq!(b_entry_ids, vec![entry_b.id.clone()]);
+        assert!(!b_chapter_ids.contains(&chapter_a.id));
+        assert!(!b_entry_ids.contains(&entry_a.id));
     }
 }

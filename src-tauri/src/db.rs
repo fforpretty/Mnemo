@@ -349,6 +349,38 @@ mod tests {
     }
 
     #[test]
+    fn verify_config_returns_err_when_foreign_keys_are_off() {
+        let connection = Connection::open_in_memory().expect("memory");
+        // Intentionally leave foreign_keys OFF; set other required knobs so
+        // the failure is attributable to foreign_keys alone.
+        connection
+            .pragma_update(None, "foreign_keys", "OFF")
+            .expect("fk off");
+        connection
+            .pragma_update(None, "synchronous", "FULL")
+            .expect("sync full");
+
+        let before: i64 = connection
+            .query_row("PRAGMA foreign_keys", [], |row| row.get(0))
+            .expect("fk before");
+        assert_eq!(before, 0, "precondition: foreign_keys must be OFF");
+
+        let error = verify_connection_config(&connection, DbBackend::Memory)
+            .expect_err("foreign_keys OFF must err");
+        let message = error.to_string();
+        assert!(
+            message.contains("foreign_keys"),
+            "expected foreign_keys error, got {message}"
+        );
+
+        // verify_connection_config must not re-enable foreign_keys to mask the failure.
+        let after: i64 = connection
+            .query_row("PRAGMA foreign_keys", [], |row| row.get(0))
+            .expect("fk after");
+        assert_eq!(after, 0, "verify must not turn foreign_keys back ON");
+    }
+
+    #[test]
     fn file_db_open_passes_integrity_check() {
         let path = temp_sqlite_path("integrity-file");
         remove_sqlite_files(&path);
@@ -610,6 +642,277 @@ mod tests {
         assert_table_exists(&connection, "tags");
         assert_table_exists(&connection, "knowledge_entry_tags");
         assert_table_exists(&connection, "relationships");
+    }
+
+    /// Apply production [`MIGRATIONS`] through `last_inclusive` (inclusive), recording versions.
+    fn seed_partial_migrated_file(path: &Path, last_inclusive: &str) {
+        let connection = Connection::open(path).expect("create partial db");
+        connection
+            .pragma_update(None, "foreign_keys", "ON")
+            .expect("fk on");
+        connection
+            .execute_batch(
+                "CREATE TABLE IF NOT EXISTS schema_migrations (
+                    version TEXT PRIMARY KEY NOT NULL,
+                    applied_at TEXT NOT NULL
+                );",
+            )
+            .expect("schema_migrations");
+
+        let mut applied_any = false;
+        for (version, sql) in MIGRATIONS {
+            connection.execute_batch(sql).expect("apply migration sql");
+            connection
+                .execute(
+                    "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+                    [*version, "2024-01-01T00:00:00Z"],
+                )
+                .expect("record migration");
+            applied_any = true;
+            if *version == last_inclusive {
+                break;
+            }
+        }
+        assert!(
+            applied_any,
+            "last_inclusive {last_inclusive} must match a MIGRATIONS version"
+        );
+        let recorded: String = connection
+            .query_row(
+                "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1",
+                [],
+                |row| row.get(0),
+            )
+            .expect("latest recorded");
+        assert_eq!(
+            recorded, last_inclusive,
+            "fixture head must be {last_inclusive}"
+        );
+        drop(connection);
+    }
+
+    fn assert_schema_migrations_match_known(connection: &Connection) {
+        let applied = crate::services::migration_history::read_applied_migration_versions(
+            connection,
+        )
+        .expect("read applied");
+        let mut applied_sorted = applied;
+        applied_sorted.sort();
+        let mut known: Vec<String> = known_migration_versions()
+            .iter()
+            .map(|v| (*v).to_string())
+            .collect();
+        known.sort();
+        assert_eq!(
+            applied_sorted, known,
+            "schema_migrations must equal MIGRATIONS / known_migration_versions"
+        );
+    }
+
+    fn assert_head_tables_and_indexes(connection: &Connection) {
+        for table in [
+            "app_meta",
+            "projects",
+            "volumes",
+            "chapters",
+            "knowledge_types",
+            "knowledge_entries",
+            "tags",
+            "knowledge_entry_tags",
+            "relationships",
+        ] {
+            assert_table_exists(connection, table);
+        }
+        for index in [
+            "idx_projects_status_updated",
+            "idx_volumes_project_sort",
+            "idx_chapters_volume_parent_sort",
+            "idx_chapters_project",
+        ] {
+            let exists: i64 = connection
+                .query_row(
+                    "SELECT EXISTS(
+                        SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?1
+                     )",
+                    [index],
+                    |row| row.get(0),
+                )
+                .unwrap_or_else(|_| panic!("index lookup failed: {index}"));
+            assert_eq!(exists, 1, "expected index {index}");
+        }
+    }
+
+    fn assert_upgraded_connection_basics(connection: &Connection) {
+        assert_file_connection_pragmas(connection);
+        integrity_check(connection).expect("integrity_check");
+        assert_schema_migrations_match_known(connection);
+        assert_head_tables_and_indexes(connection);
+
+        // Basic write/read after upgrade.
+        let written = write_health_check(connection).expect("write health");
+        let read = read_meta(connection, "phase0_health").expect("read health");
+        assert_eq!(read, Some(written));
+    }
+
+    #[test]
+    fn upgrades_from_0001_to_current_head_preserves_app_meta() {
+        let path = temp_sqlite_path("upgrade-0001");
+        remove_sqlite_files(&path);
+
+        seed_partial_migrated_file(&path, "0001_init");
+        {
+            let connection = Connection::open(&path).expect("seed meta");
+            connection
+                .execute(
+                    "INSERT INTO app_meta (key, value) VALUES ('legacy_probe', 'from-0001')",
+                    [],
+                )
+                .expect("seed app_meta");
+            drop(connection);
+        }
+
+        let connection = open_and_migrate(&path).expect("upgrade from 0001");
+        assert_upgraded_connection_basics(&connection);
+
+        let probe: String = connection
+            .query_row(
+                "SELECT value FROM app_meta WHERE key = 'legacy_probe'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("legacy meta retained");
+        assert_eq!(probe, "from-0001");
+
+        connection
+            .execute(
+                "INSERT INTO projects (id, name, description, status, created_at, updated_at)
+                 VALUES ('p-new', 'After Upgrade', '', 'active', '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z')",
+                [],
+            )
+            .expect("write project after upgrade");
+
+        drop(connection);
+        remove_sqlite_files(&path);
+    }
+
+    #[test]
+    fn upgrades_from_0002_to_current_head_preserves_projects() {
+        let path = temp_sqlite_path("upgrade-0002");
+        remove_sqlite_files(&path);
+
+        seed_partial_migrated_file(&path, "0002_projects");
+        {
+            let connection = Connection::open(&path).expect("seed projects");
+            connection
+                .execute_batch(
+                    "INSERT INTO app_meta (key, value) VALUES ('legacy_probe', 'from-0002');
+                     INSERT INTO projects (id, name, description, status, created_at, updated_at)
+                     VALUES
+                       ('p1', 'Legacy Project', 'desc', 'active', '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z');",
+                )
+                .expect("seed");
+            drop(connection);
+        }
+
+        let connection = open_and_migrate(&path).expect("upgrade from 0002");
+        assert_upgraded_connection_basics(&connection);
+
+        let name: String = connection
+            .query_row(
+                "SELECT name FROM projects WHERE id = 'p1'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("project retained");
+        assert_eq!(name, "Legacy Project");
+        let probe: String = connection
+            .query_row(
+                "SELECT value FROM app_meta WHERE key = 'legacy_probe'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("meta retained");
+        assert_eq!(probe, "from-0002");
+
+        connection
+            .execute(
+                "INSERT INTO volumes (id, project_id, title, description, sort_order, created_at, updated_at)
+                 VALUES ('v-new', 'p1', 'Vol After', '', 0, '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z')",
+                [],
+            )
+            .expect("write volume after upgrade");
+
+        drop(connection);
+        remove_sqlite_files(&path);
+    }
+
+    #[test]
+    fn upgrades_from_0003_to_current_head_preserves_structure() {
+        let path = temp_sqlite_path("upgrade-0003");
+        remove_sqlite_files(&path);
+
+        seed_partial_migrated_file(&path, "0003_volumes_chapters");
+        {
+            let connection = Connection::open(&path).expect("seed structure");
+            connection
+                .pragma_update(None, "foreign_keys", "ON")
+                .expect("fk");
+            connection
+                .execute_batch(
+                    "INSERT INTO app_meta (key, value) VALUES ('legacy_probe', 'from-0003');
+                     INSERT INTO projects (id, name, description, status, created_at, updated_at)
+                     VALUES
+                       ('p1', 'Structure Project', '', 'active', '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z');
+                     INSERT INTO volumes (id, project_id, title, description, sort_order, created_at, updated_at)
+                     VALUES ('v1', 'p1', 'Vol One', '', 0, '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z');
+                     INSERT INTO chapters (
+                        id, project_id, volume_id, parent_id, title, content, sort_order, status,
+                        word_count, created_at, updated_at
+                     ) VALUES (
+                        'c1', 'p1', 'v1', NULL, 'Chapter One', 'legacy-body', 0, 'draft', 11,
+                        '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z'
+                     );",
+                )
+                .expect("seed");
+            drop(connection);
+        }
+
+        let connection = open_and_migrate(&path).expect("upgrade from 0003");
+        assert_upgraded_connection_basics(&connection);
+
+        let body: String = connection
+            .query_row(
+                "SELECT content FROM chapters WHERE id = 'c1'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("chapter retained");
+        assert_eq!(body, "legacy-body");
+        let volume: String = connection
+            .query_row(
+                "SELECT title FROM volumes WHERE id = 'v1'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("volume retained");
+        assert_eq!(volume, "Vol One");
+
+        connection
+            .execute(
+                "INSERT INTO knowledge_entries (
+                    id, project_id, type_id, name, summary, content, custom_fields,
+                    created_at, updated_at
+                 ) VALUES (
+                    'e-new', 'p1', '11111111-1111-4111-8111-111111111101',
+                    'After Upgrade', '', '', '{}',
+                    '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z'
+                 )",
+                [],
+            )
+            .expect("write knowledge entry after upgrade");
+
+        drop(connection);
+        remove_sqlite_files(&path);
     }
 
     #[test]

@@ -24,9 +24,8 @@ The goal is to keep the codebase maintainable, testable, and small enough for an
 | Backend | Rust |
 | Database | SQLite |
 | Text format | Markdown |
-| Phase 2–3 search | SQLite `LIKE` domain search (planned / still to complete per ROADMAP) |
-| Phase 4.2 search | Unified Search API on SQLite `LIKE` |
-| Optional later search | SQLite FTS5 (Phase 4.4, only if performance requires it) |
+| Phase 2–4.2 search | Unified project-scoped Search API on SQLite `LIKE` (shipped) |
+| Optional later search | SQLite FTS5 deferred (Phase 4.4 evaluated; implement only with performance + Chinese recall evidence) |
 | Version control | Git |
 
 Do not add extra infrastructure for hypothetical future needs.
@@ -140,9 +139,7 @@ Phase 4 hardens this path (WAL/synchronous, backup, restore, crash/error handlin
 
 ## 6. Search Architecture
 
-Phase 2–3: domain search with SQL `LIKE` where those phases implement it (writing content; knowledge search/filter).
-
-Phase 4.2: unify into a project-scoped Search API on `LIKE` (ADR-017, ADR-018):
+Phase 4.2 (complete): project-scoped Search API on `LIKE` (ADR-017, ADR-018):
 
 - Chapter titles and content
 - Knowledge entry names, summaries, and content
@@ -150,7 +147,7 @@ Phase 4.2: unify into a project-scoped Search API on `LIKE` (ADR-017, ADR-018):
 
 MVP Chinese search stays on `LIKE` without a third-party segmenter. Do not treat `unicode61` or trigram as a drop-in Chinese replacement for `LIKE`.
 
-Phase 4.4 (optional): FTS5 only after measured performance need. If introduced, index updates share the business write transaction; migrations backfill; rebuild is required; source tables remain the source of truth (ADR-019).
+Phase 4.4: FTS5 evaluated and **deferred** (not cancelled). Revisit only after measured performance need and Chinese recall validation. If introduced, index updates share the business write transaction; migrations backfill; rebuild is required; source tables remain the source of truth (ADR-019).
 
 Vector and semantic search are not MVP.
 

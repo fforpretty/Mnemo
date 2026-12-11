@@ -192,6 +192,53 @@ fn same_name_allowed_across_projects() {
 }
 
 #[test]
+fn list_tags_isolates_same_name_tags_by_project() {
+    let connection = setup();
+    let project_a = seed_project(&connection, "A");
+    let project_b = seed_project(&connection, "B");
+
+    let tag_a = tag_service::create_tag(
+        &connection,
+        CreateTagInput {
+            project_id: project_a.clone(),
+            name: "Shared".to_string(),
+        },
+    )
+    .expect("a");
+    let tag_a_only = tag_service::create_tag(
+        &connection,
+        CreateTagInput {
+            project_id: project_a.clone(),
+            name: "OnlyA".to_string(),
+        },
+    )
+    .expect("only a");
+    let tag_b = tag_service::create_tag(
+        &connection,
+        CreateTagInput {
+            project_id: project_b.clone(),
+            name: "Shared".to_string(),
+        },
+    )
+    .expect("b");
+
+    let listed_a = tag_service::list_tags(&connection, &project_a).expect("list a");
+    let listed_b = tag_service::list_tags(&connection, &project_b).expect("list b");
+
+    assert_eq!(listed_a.len(), 2);
+    assert!(listed_a.iter().all(|t| t.project_id == project_a));
+    assert!(listed_a.iter().any(|t| t.id == tag_a.id && t.name == "Shared"));
+    assert!(listed_a.iter().any(|t| t.id == tag_a_only.id));
+    assert!(listed_a.iter().all(|t| t.id != tag_b.id));
+
+    assert_eq!(listed_b.len(), 1);
+    assert_eq!(listed_b[0].id, tag_b.id);
+    assert_eq!(listed_b[0].project_id, project_b);
+    assert_eq!(listed_b[0].name, "Shared");
+    assert!(listed_b.iter().all(|t| t.id != tag_a.id && t.id != tag_a_only.id));
+}
+
+#[test]
 fn rename_to_same_name_succeeds() {
     let connection = setup();
     let project_id = seed_project(&connection, "Novel");

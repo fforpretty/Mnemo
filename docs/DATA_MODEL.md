@@ -358,7 +358,7 @@ Cross-project knowledge sharing is not supported in the MVP.
 | AppSettings | Phase 1 |
 | Project, Volume, Chapter | Phase 2 |
 | KnowledgeType, KnowledgeEntry, Relationship, Tag | Phase 3 |
-| Backup / restore; unified `LIKE` search; optional FTS5 | Phase 4 (reliability / search; FTS5 only if needed — ADR-017–022) |
+| Backup / restore; unified `LIKE` search | Phase 4 (complete; FTS5 deferred — ADR-017–022) |
 | AIProviderConfig | Phase 5 |
 
 Phase 4.3 backup and restore (ADR-020, ADR-022) operate on the existing SQLite file and `schema_migrations` bookkeeping only. They **do not** add business tables or a new Migration version for backup metadata. Safety copies and staging files are filesystem artifacts outside the schema. Restore candidate acceptance requires applied migrations to be a non-empty **continuous prefix** of the known `MIGRATIONS` list (code order); the user candidate file is never migrated in place.

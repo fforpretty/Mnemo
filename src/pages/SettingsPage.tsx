@@ -6,6 +6,7 @@ import { backupDatabase } from "../services/backup";
 import { AppError } from "../services/errors";
 import { restoreDatabase } from "../services/restore";
 import type { DbHealthResponse, PingResponse } from "../types/commands";
+import { AiProviderSettingsSection } from "./AiProviderSettingsSection";
 import {
   defaultBackupFileName,
   formatDataOpError,
@@ -182,6 +183,13 @@ export function SettingsPage({
             aria-disabled="true"
           />
         </label>
+      </SettingsGroup>
+
+      <SettingsGroup
+        title="AI Provider"
+        description="OpenAI-compatible provider metadata and API keys."
+      >
+        <AiProviderSettingsSection />
       </SettingsGroup>
 
       <SettingsGroup

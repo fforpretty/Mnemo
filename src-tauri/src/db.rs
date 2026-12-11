@@ -34,6 +34,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0006_relationships",
         include_str!("../migrations/0006_relationships.sql"),
     ),
+    (
+        "0007_ai_provider_configs",
+        include_str!("../migrations/0007_ai_provider_configs.sql"),
+    ),
 ];
 
 /// Known migration version ids in apply order (derived from [`MIGRATIONS`], not a second list).
@@ -720,6 +724,7 @@ mod tests {
             "tags",
             "knowledge_entry_tags",
             "relationships",
+            "ai_provider_configs",
         ] {
             assert_table_exists(connection, table);
         }
@@ -728,6 +733,8 @@ mod tests {
             "idx_volumes_project_sort",
             "idx_chapters_volume_parent_sort",
             "idx_chapters_project",
+            "idx_ai_provider_configs_one_enabled",
+            "idx_ai_provider_configs_updated",
         ] {
             let exists: i64 = connection
                 .query_row(
@@ -1136,6 +1143,77 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM relationships", [], |row| row.get(0))
             .expect("rel count");
         assert_eq!(rel_count, 3);
+    }
+
+    #[test]
+    fn upgrades_from_0006_to_0007_preserves_data_and_creates_provider_table() {
+        let path = temp_sqlite_path("upgrade-0006");
+        remove_sqlite_files(&path);
+
+        seed_partial_migrated_file(&path, "0006_relationships");
+        {
+            let connection = Connection::open(&path).expect("seed 0006 data");
+            connection
+                .execute(
+                    "INSERT INTO projects (id, name, description, status, created_at, updated_at)
+                     VALUES (
+                        'p-keep', 'Keep Me', '', 'active',
+                        '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z'
+                     )",
+                    [],
+                )
+                .expect("seed project");
+            drop(connection);
+        }
+
+        let connection = open_and_migrate(&path).expect("upgrade to 0007");
+        assert_upgraded_connection_basics(&connection);
+
+        let has_0007: i64 = connection
+            .query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM schema_migrations WHERE version = '0007_ai_provider_configs'
+                 )",
+                [],
+                |row| row.get(0),
+            )
+            .expect("0007 lookup");
+        assert_eq!(has_0007, 1);
+
+        let project_name: String = connection
+            .query_row(
+                "SELECT name FROM projects WHERE id = 'p-keep'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("project retained");
+        assert_eq!(project_name, "Keep Me");
+
+        connection
+            .execute(
+                "INSERT INTO ai_provider_configs (
+                    id, display_name, base_url, model, enabled, created_at, updated_at
+                 ) VALUES (
+                    'cfg-1', 'Local', 'http://127.0.0.1:8080', 'test-model', 0,
+                    '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z'
+                 )",
+                [],
+            )
+            .expect("insert into new table");
+
+        let blank_name = connection.execute(
+            "INSERT INTO ai_provider_configs (
+                id, display_name, base_url, model, enabled, created_at, updated_at
+             ) VALUES (
+                'cfg-bad', '  ', 'https://example.com', 'm', 0,
+                '2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z'
+             )",
+            [],
+        );
+        assert!(blank_name.is_err(), "CHECK must reject blank display_name");
+
+        drop(connection);
+        remove_sqlite_files(&path);
     }
 
     #[test]

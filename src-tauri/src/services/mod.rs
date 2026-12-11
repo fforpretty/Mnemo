@@ -1,5 +1,7 @@
+pub mod ai_provider_config_service;
 pub mod backup_service;
 pub mod chapter_service;
+pub mod credential_store;
 pub mod migration_history;
 pub mod knowledge_entry_service;
 pub mod knowledge_field_json;

@@ -152,8 +152,8 @@ mod tests {
             "known migrations must not be empty"
         );
         assert_eq!(versions[0], "0001_init");
-        assert_eq!(*versions.last().expect("last"), "0006_relationships");
-        assert_eq!(versions.len(), 6);
+        assert_eq!(*versions.last().expect("last"), "0007_ai_provider_configs");
+        assert_eq!(versions.len(), 7);
         // Stable across calls; same slice contents.
         assert_eq!(known_migration_versions(), versions);
     }

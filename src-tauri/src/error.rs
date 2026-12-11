@@ -25,6 +25,27 @@ pub enum AppError {
     #[error("{0}")]
     #[allow(dead_code)]
     Internal(String),
+    /// OS credential store cannot be accessed (not the same as DB unavailable).
+    #[error("system credential store is unavailable")]
+    CredentialUnavailable,
+    /// API key rejected (empty, too long, or platform invalid).
+    #[error("invalid API key input")]
+    CredentialInvalid,
+    /// Credential operation failed without a more specific classification.
+    #[error("credential operation failed")]
+    CredentialFailed,
+    /// AI HTTP request exceeded the total timeout.
+    #[error("AI request timed out")]
+    AiTimeout,
+    /// AI provider returned a non-success HTTP status (body never surfaced).
+    #[error("AI provider returned an HTTP error")]
+    AiHttp,
+    /// AI provider response was not a valid Chat Completions payload.
+    #[error("AI provider returned an invalid response")]
+    AiProtocol,
+    /// AI provider response body exceeded the configured size limit.
+    #[error("AI provider response exceeded size limit")]
+    AiResponseTooLarge,
 }
 
 impl From<rusqlite::Error> for AppError {
@@ -57,6 +78,13 @@ impl From<AppError> for CommandError {
             AppError::Validation(_) => "VALIDATION",
             AppError::NotFound(_) => "NOT_FOUND",
             AppError::Internal(_) => "INTERNAL",
+            AppError::CredentialUnavailable => "CREDENTIAL_UNAVAILABLE",
+            AppError::CredentialInvalid => "CREDENTIAL_INVALID",
+            AppError::CredentialFailed => "CREDENTIAL_FAILED",
+            AppError::AiTimeout => "AI_TIMEOUT",
+            AppError::AiHttp => "AI_HTTP",
+            AppError::AiProtocol => "AI_PROTOCOL",
+            AppError::AiResponseTooLarge => "AI_RESPONSE_TOO_LARGE",
         };
         Self {
             code: code.to_string(),

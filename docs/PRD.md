@@ -129,6 +129,8 @@ The AI provider should be replaceable. The application should support configurab
 
 AI integration follows after the writing and knowledge workflow is stable. It is not part of the first usable writing MVP, but it is part of the product.
 
+**Phase 5 MVP scope (architecture lock, ADR-023–026):** project-grounded **read-only** Q&A over saved project materials with visible sources. Summarization, extraction, consistency checks, and any apply-to-document flows remain later and still require confirmation before changing user data.
+
 ### 3.5 Data Management
 
 - Store user data locally in SQLite.

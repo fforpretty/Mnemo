@@ -1,3 +1,4 @@
+mod ai;
 mod commands;
 mod db;
 mod error;
@@ -14,6 +15,7 @@ use std::sync::Mutex;
 use tauri::Manager;
 
 use crate::db::Db;
+use crate::services::credential_store::CredentialStore;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -28,6 +30,7 @@ pub fn run() {
                 connection: Mutex::new(Some(connection)),
                 path: db_path,
             });
+            app.manage(CredentialStore::new());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -35,6 +38,15 @@ pub fn run() {
             commands::health::db_health,
             commands::backup::backup_database,
             commands::restore::restore_database,
+            commands::ai_provider_configs::list_ai_provider_configs,
+            commands::ai_provider_configs::get_ai_provider_config,
+            commands::ai_provider_configs::create_ai_provider_config,
+            commands::ai_provider_configs::update_ai_provider_config,
+            commands::ai_provider_configs::enable_ai_provider_config,
+            commands::ai_provider_configs::disable_ai_provider_config,
+            commands::ai_provider_configs::set_ai_provider_api_key,
+            commands::ai_provider_configs::clear_ai_provider_api_key,
+            commands::ai_provider_configs::delete_ai_provider_config,
             commands::projects::list_projects,
             commands::projects::get_project,
             commands::projects::create_project,

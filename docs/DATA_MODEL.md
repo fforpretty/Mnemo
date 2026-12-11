@@ -280,18 +280,27 @@ Examples:
 
 Settings are application-scoped, not project-scoped.
 
-### 3.4 AIProviderConfig
+### 3.4 AIProviderConfig (`ai_provider_configs`)
 
-Stores AI provider configuration metadata (Phase 5).
+**Status:** Specified for Phase 5 (ADR-023/024). **Table not migrated yet.**
 
-Examples:
+Stores **non-secret** AI provider configuration metadata in SQLite. Independent of AppSettings (AppSettings remains unimplemented and is not a prerequisite).
 
-- Provider name
-- API endpoint
-- Model name
-- Enabled status
+Planned columns (exact Migration in 5.2-B):
 
-API keys must be stored securely and must not be stored in public configuration files or committed to Git.
+- `id` (UUID, stable credential account name)
+- `display_name`
+- `base_url`
+- `model`
+- `enabled` (MVP ask-path uses one enabled row)
+- `created_at` / `updated_at`
+- Optional non-secret `credential_ref` if not identical to `id`
+
+**Not stored in this table:** API keys, bearer tokens, temperature, max tokens (code defaults for MVP).
+
+**API keys:** OS credential store (Windows Credential Manager via Rust `keyring` direction)—see ADR-024. Must not appear in public config files, Git, frontend responses, or ordinary business-table plaintext.
+
+**Out of MVP schema:** `AIConversation` / `AIMessage` persistence (in-memory UI session only until a later decision).
 
 ## 4. Entity Relationships
 
@@ -359,7 +368,8 @@ Cross-project knowledge sharing is not supported in the MVP.
 | Project, Volume, Chapter | Phase 2 |
 | KnowledgeType, KnowledgeEntry, Relationship, Tag | Phase 3 |
 | Backup / restore; unified `LIKE` search | Phase 4 (complete; FTS5 deferred — ADR-017–022) |
-| AIProviderConfig | Phase 5 |
+| AIProviderConfig metadata (`ai_provider_configs`) | Phase 5 (planned; ADR-023/024 — not migrated yet) |
+| API keys | Phase 5 OS credential store (not SQLite plaintext — ADR-024) |
 
 Phase 4.3 backup and restore (ADR-020, ADR-022) operate on the existing SQLite file and `schema_migrations` bookkeeping only. They **do not** add business tables or a new Migration version for backup metadata. Safety copies and staging files are filesystem artifacts outside the schema. Restore candidate acceptance requires applied migrations to be a non-empty **continuous prefix** of the known `MIGRATIONS` list (code order); the user candidate file is never migrated in place.
 

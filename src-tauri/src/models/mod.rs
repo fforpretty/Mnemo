@@ -1,3 +1,4 @@
+pub mod ai_provider_config;
 pub mod chapter;
 pub mod knowledge_entry;
 pub mod knowledge_type;
@@ -7,6 +8,10 @@ pub mod search;
 pub mod tag;
 pub mod volume;
 
+pub use ai_provider_config::{
+    AiProviderConfig, AiProviderConfigDto, CreateAiProviderConfigInput,
+    UpdateAiProviderConfigInput,
+};
 pub use chapter::{
     Chapter, ChapterStatus, ChapterSummary, CreateChapterInput, SaveChapterContentInput,
     UpdateChapterInput,

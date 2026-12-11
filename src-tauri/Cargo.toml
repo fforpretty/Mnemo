@@ -20,6 +20,8 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 thiserror = "2"
 uuid = { version = "1", features = ["v4"] }
 tauri-plugin-dialog = "2.9.0"
+keyring = { version = "3.6.3", default-features = false, features = ["windows-native"] }
+ureq = { version = "2.12.1", default-features = false, features = ["tls", "gzip"] }
 
 [dev-dependencies]
 sha2 = "0.10"

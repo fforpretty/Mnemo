@@ -215,22 +215,43 @@ A stable local-first writing and knowledge application with unified project sear
 
 **Goal:** Introduce AI capabilities based on the user's own materials.
 
-Tasks:
+**MVP (locked by ADR-023–026):** Project-grounded **read-only** Q&A over **saved** SQLite Markdown/text for the current `project_id`, with **source citations**. No vector DB; reuse `search_project` + get-by-id. API keys in OS credential store (not SQLite plaintext).
 
-- [ ] Implement AI provider configuration.
-- [ ] Support API-compatible AI providers.
-- [ ] Implement AI request and response handling.
-- [ ] Build project context retrieval.
-- [ ] Allow AI to search chapters and knowledge entries.
-- [ ] Implement context-aware question answering.
-- [ ] Implement chapter summarization.
-- [ ] Implement knowledge extraction suggestions.
-- [ ] Implement consistency checking.
-- [ ] Require user confirmation before modifying existing data.
+### 5.1 Architecture decisions
+
+- [x] **5.1-A:** Read-only readiness audit (existing services, UI hooks, gaps).
+- [x] **5.1-B:** ADR-023–026 + ROADMAP / ARCHITECTURE / DATA_MODEL sync (**docs only**; no AI code).
+
+### 5.2 Provider configuration & credentials
+
+- [ ] **5.2-A:** Credential store module + verify `keyring` (Windows Credential Manager) round-trip; stable service/account ids (ADR-024). **Do not** add plaintext key columns.
+- [ ] **5.2-B:** `ai_provider_configs` Migration (metadata only) + Commands + Settings → AI UI (list/create/edit/enable, set/replace/clear key without reading key back).
+
+### 5.3 Backend ask path
+
+- [ ] **5.3-A:** OpenAI-compatible Provider Adapter + HTTP baseline (HTTPS/loopback, timeout, size cap, no auth redirect) (ADR-023).
+- [ ] **5.3-B:** `AIService` orchestration: project guard, retrieval/context builder (ADR-026), call provider; do not hold DB mutex across HTTP.
+- [ ] **5.3-C:** Tauri ask/config commands + Rust tests (isolation, limits, missing key, unavailable DB).
+
+### 5.4 Frontend Q&A
+
+- [ ] **5.4-A:** Header AI dialog (Search-like), bound to workspace `project_id`.
+- [ ] **5.4-B:** Sources UI, cancel/busy, project-switch / leave abandon, user-visible errors (ADR-025).
+
+### 5.5 Regression
+
+- [ ] Grounding fixture tests (sources ⊆ context set), cross-project rejection, invoke contracts, credential non-leak checks.
+
+### Deferred (not cancelled)
+
+- [ ] Chapter summarization, knowledge extraction suggestions, consistency checking (after Q&A).
+- [ ] Any AI write-back into Chapter/Knowledge (**requires explicit user confirmation**; separate design).
+- [ ] Streaming responses, tool/Agent calling, embeddings/vector search, local model runtime.
+- [ ] General AppSettings persistence (Phase 1 gap)—**not** a blocker for `ai_provider_configs`.
 
 Deliverable:
 
-An AI assistant that can understand and work with the user's writing and knowledge base.
+An AI assistant that can answer questions from the user's project materials with visible sources, without silently modifying data.
 
 ## Phase 6 — Polish and Release
 

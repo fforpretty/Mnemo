@@ -92,16 +92,21 @@ Backup and restore (Phase 4.3, ADR-020 + ADR-022) live in a Backup/Restore servi
 
 ### 3.4 AI Integration Layer (Rust, Phase 5)
 
-AI functionality should be independent of the specific model provider.
+**Status:** Designed (ADR-023–026). **Not implemented in code yet.**
 
-Proposed responsibilities:
+AI functionality must stay independent of a specific model vendor. MVP is **project-grounded read-only Q&A**.
 
-- AI provider configuration
-- Model requests
-- Context construction
-- Retrieval of relevant project information
-- Response processing
-- Confirmation before modifying user data
+Planned responsibilities:
+
+- Provider configuration metadata in SQLite (`ai_provider_configs`); API keys in the **OS credential store** (ADR-024)—never plaintext in business tables, never returned to the webview
+- OpenAI-compatible Chat Completions adapter (non-streaming MVP) with HTTP safety baseline (ADR-023)
+- `AIService` orchestration: validate `project_id`, retrieve via existing `search_project` + chapter/entry getters, build bounded context, call provider, return answer + **sources** (ADR-026)
+- Context Builder may start as an **internal** module of `AIService`
+- Prompt sections separate system rules, user question, and **untrusted** retrieved materials (prompt-injection boundary)
+- Later features that modify user data still require **explicit confirmation** (PRD); not in MVP ask path
+- Do not hold the live DB mutex across the HTTP round-trip; do not put HTTP in repositories
+
+Frontend: Settings → AI for configuration; Header dialog (Search-like) for ask UI. TypeScript only wraps `invoke`.
 
 ## 4. Data Storage Strategy
 
@@ -113,8 +118,8 @@ It stores:
 - Knowledge types and knowledge entries
 - Relationships
 - Tags
-- Application settings
-- AI configuration metadata (when AI is introduced)
+- Application settings (AppSettings table still **unimplemented**; Phase 1 gap)
+- AI provider **metadata** when Phase 5 lands (`ai_provider_configs`—no API key plaintext; ADR-023/024)
 
 Markdown chapter content is stored in the chapter row (`content`) so saves, backups, and consistency stay in one database.
 

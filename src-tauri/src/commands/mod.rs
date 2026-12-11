@@ -1,3 +1,4 @@
+pub mod ai_provider_configs;
 pub mod backup;
 pub mod chapters;
 pub mod db_lock;

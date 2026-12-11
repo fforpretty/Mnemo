@@ -11,6 +11,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { AppError } from "../../services/errors";
 import { getChapter, saveChapterContent } from "../../services/chapters";
 import type { ChapterSummary } from "../../types/chapter";
+import { resolveFirstMarkdownAccept } from "./chapterDirtyGate";
 import {
   createChapterSaveController,
   type ChapterSaveController,
@@ -19,6 +20,7 @@ import {
 import {
   isEditorFrozen,
   registerLeaveSource,
+  requestScopedLeave,
   setEditorDirtyChecker,
   subscribeEditorFrozen,
 } from "./editorSession";
@@ -42,10 +44,6 @@ type ChapterEditorProps = {
   onSelectChapter: (next: ChapterSummary | null) => void;
 };
 
-type PendingSwitch = {
-  next: ChapterSummary | null;
-};
-
 export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>(
   function ChapterEditor(
     { projectId, chapter, projectWritable, onSelectChapter },
@@ -58,9 +56,6 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
     const [status, setStatus] = useState<SaveStatus>("idle");
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
-    const [pendingSwitch, setPendingSwitch] = useState<PendingSwitch | null>(
-      null,
-    );
     const [editorFrozen, setEditorFrozenState] = useState(isEditorFrozen);
 
     const activeChapterIdRef = useRef<string | null>(null);
@@ -69,6 +64,9 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
     const baselineRef = useRef("");
     const statusRef = useRef<SaveStatus>("idle");
     const acceptChangesRef = useRef(false);
+    /** True after local typing/IME before draft is known clean vs baseline. */
+    const activityPendingRef = useRef(false);
+    const switchInFlightRef = useRef(false);
     const projectWritableRef = useRef(projectWritable);
     const controllerRef = useRef<ChapterSaveController | null>(null);
     const onSelectChapterRef = useRef(onSelectChapter);
@@ -82,8 +80,14 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
     useEffect(() => subscribeEditorFrozen(setEditorFrozenState), []);
 
     const isDirtyStatus = useCallback(() => {
+      if (activityPendingRef.current) {
+        return true;
+      }
       const controller = controllerRef.current;
       if (controller?.needsPersist()) {
+        return true;
+      }
+      if (draftRef.current !== baselineRef.current) {
         return true;
       }
       const current = statusRef.current;
@@ -94,10 +98,21 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       );
     }, []);
 
+    const discardDraftOnly = useCallback(() => {
+      controllerRef.current?.cancel();
+      acceptChangesRef.current = true;
+      activityPendingRef.current = false;
+      draftRef.current = baselineRef.current;
+      setDraft(baselineRef.current);
+      setStatus("clean");
+      setError(null);
+    }, []);
+
     const discardAndClear = useCallback(() => {
       loadTokenRef.current += 1;
       controllerRef.current?.cancel();
       acceptChangesRef.current = false;
+      activityPendingRef.current = false;
       activeChapterIdRef.current = null;
       setDocumentKey(null);
       setTitle("");
@@ -107,13 +122,13 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       baselineRef.current = "";
       setStatus("idle");
       setError(null);
-      setPendingSwitch(null);
     }, []);
 
     const applyLoadedChapter = useCallback(
       (chapterId: string, chapterTitle: string, content: string) => {
         controllerRef.current?.cancel();
         acceptChangesRef.current = false;
+        activityPendingRef.current = false;
         activeChapterIdRef.current = chapterId;
         setDocumentKey(`${chapterId}:${Date.now()}`);
         setTitle(chapterTitle);
@@ -136,12 +151,28 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
         setError("Archived projects cannot be edited.");
         return false;
       }
+      // Typing/IME may not have reached draft yet — do not pretend a flush succeeded.
+      if (
+        activityPendingRef.current &&
+        draftRef.current === baselineRef.current
+      ) {
+        setStatus("dirty");
+        return false;
+      }
       const controller = controllerRef.current;
       if (!controller) {
         return !isDirtyStatus();
       }
       if (!controller.needsPersist()) {
-        return true;
+        if (draftRef.current === baselineRef.current) {
+          activityPendingRef.current = false;
+          return true;
+        }
+        controller.schedule();
+      }
+      if (!controller.needsPersist()) {
+        activityPendingRef.current = false;
+        return draftRef.current === baselineRef.current;
       }
       return controller.flush();
     }, [isDirtyStatus]);
@@ -166,6 +197,9 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
           setTitle(saved.title);
         },
         onStatusChange: (next) => {
+          if (next === "clean") {
+            activityPendingRef.current = false;
+          }
           setStatus(next);
         },
         onError: (message) => {
@@ -203,7 +237,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       ref,
       () => ({
         attemptSelectChapter(next) {
-          if (isEditorFrozen()) {
+          if (isEditorFrozen() || switchInFlightRef.current) {
             return false;
           }
           const currentId = activeChapterIdRef.current;
@@ -215,7 +249,21 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
             onSelectChapterRef.current(next);
             return true;
           }
-          setPendingSwitch({ next });
+          switchInFlightRef.current = true;
+          void (async () => {
+            try {
+              const allowed = await requestScopedLeave({
+                isDirty: isDirtyStatus,
+                flushSave,
+                discard: discardDraftOnly,
+              });
+              if (allowed) {
+                onSelectChapterRef.current(next);
+              }
+            } finally {
+              switchInFlightRef.current = false;
+            }
+          })();
           return false;
         },
         isDirty: isDirtyStatus,
@@ -224,7 +272,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
         },
         discardAndClear,
       }),
-      [discardAndClear, flushSave, isDirtyStatus],
+      [discardAndClear, discardDraftOnly, flushSave, isDirtyStatus],
     );
 
     useEffect(() => {
@@ -232,6 +280,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
         loadTokenRef.current += 1;
         controllerRef.current?.cancel();
         acceptChangesRef.current = false;
+        activityPendingRef.current = false;
         activeChapterIdRef.current = null;
         setDocumentKey(null);
         setTitle("");
@@ -254,6 +303,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       const token = ++loadTokenRef.current;
       controllerRef.current?.cancel();
       acceptChangesRef.current = false;
+      activityPendingRef.current = false;
       setLoading(true);
       setError(null);
 
@@ -284,41 +334,14 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       })();
     }, [chapter, projectId, applyLoadedChapter]);
 
-    async function handlePending(action: "save" | "discard" | "cancel") {
-      if (!pendingSwitch) {
-        return;
-      }
-      if (action === "cancel") {
-        setPendingSwitch(null);
-        return;
-      }
-      if (action === "discard") {
-        controllerRef.current?.cancel();
-        acceptChangesRef.current = false;
-        setStatus("clean");
-        setError(null);
-        draftRef.current = baselineRef.current;
-        setDraft(baselineRef.current);
-        const next = pendingSwitch.next;
-        setPendingSwitch(null);
-        onSelectChapterRef.current(next);
-        return;
-      }
-      const ok = await flushSave();
-      if (!ok) {
-        return;
-      }
-      const next = pendingSwitch.next;
-      setPendingSwitch(null);
-      onSelectChapterRef.current(next);
-    }
-
     function handleEditActivity() {
-      if (
-        editorFrozen ||
-        !acceptChangesRef.current ||
-        activeChapterIdRef.current === null
-      ) {
+      if (editorFrozen || activeChapterIdRef.current === null) {
+        return;
+      }
+      // Mark dirty intent even before Scheme A accept, so leave/switch cannot
+      // race past IME / first markdownUpdated and drop ProseMirror edits.
+      activityPendingRef.current = true;
+      if (!acceptChangesRef.current) {
         return;
       }
       // Show Unsaved as soon as the user types / starts IME, even before markdownUpdated.
@@ -333,13 +356,16 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       ) {
         return;
       }
-      // Cancelled IME with no committed change should not stay Unsaved.
-      if (
-        draftRef.current === baselineRef.current &&
-        !controllerRef.current?.needsPersist()
-      ) {
-        setStatus((current) => (current === "saving" ? current : "clean"));
-      }
+      // Defer so a same-turn markdownUpdated can update draft before we clear.
+      queueMicrotask(() => {
+        if (
+          draftRef.current === baselineRef.current &&
+          !controllerRef.current?.needsPersist()
+        ) {
+          activityPendingRef.current = false;
+          setStatus((current) => (current === "saving" ? current : "clean"));
+        }
+      });
     }
 
     function handleMarkdownChange(markdown: string) {
@@ -350,12 +376,27 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       // Scheme A: ignore Milkdown init / content hydration until accepting edits.
       if (!acceptChangesRef.current) {
         acceptChangesRef.current = true;
-        draftRef.current = markdown;
-        baselineRef.current = markdown;
-        setDraft(markdown);
-        setBaseline(markdown);
-        setStatus("clean");
+        const decision = resolveFirstMarkdownAccept(
+          baselineRef.current,
+          markdown,
+        );
+        if (decision.kind === "hydrate") {
+          draftRef.current = decision.markdown;
+          baselineRef.current = decision.markdown;
+          setDraft(decision.markdown);
+          setBaseline(decision.markdown);
+          activityPendingRef.current = false;
+          setStatus("clean");
+          setError(null);
+          return;
+        }
+        // Diverged: keep SQLite baseline, schedule persist for the new draft.
+        draftRef.current = decision.draft;
+        setDraft(decision.draft);
+        activityPendingRef.current = true;
+        setStatus("dirty");
         setError(null);
+        controllerRef.current?.schedule();
         return;
       }
 
@@ -367,6 +408,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       draftRef.current = markdown;
       // Keep UI in sync immediately; controller also emits dirty/clean.
       if (markdown !== baselineRef.current) {
+        activityPendingRef.current = true;
         setStatus((current) => (current === "saving" ? current : "dirty"));
       }
       controllerRef.current?.schedule();
@@ -481,42 +523,6 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
             onCompositionEnd={handleCompositionEnd}
             disabled={editingLocked}
           />
-        ) : null}
-
-        {pendingSwitch ? (
-          <div className="dialog-backdrop" role="presentation">
-            <div
-              className="dialog"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="unsaved-title"
-            >
-              <h2 id="unsaved-title" className="dialog__title">
-                Unsaved changes
-              </h2>
-              <p>
-                This chapter has unsaved Markdown. Save before switching, discard
-                the draft, or cancel.
-              </p>
-              <div className="dialog__actions">
-                <button type="button" onClick={() => void handlePending("save")}>
-                  Save and switch
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handlePending("discard")}
-                >
-                  Discard and switch
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handlePending("cancel")}
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          </div>
         ) : null}
       </section>
     );

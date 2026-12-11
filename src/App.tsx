@@ -17,6 +17,7 @@ import {
 import type { AppPage } from "./navigation/types";
 import { HomePage } from "./pages/HomePage";
 import { KnowledgePage } from "./pages/KnowledgePage";
+import { shouldBlockNavigateDuringRestore } from "./pages/settingsDataOps";
 import { SettingsPage } from "./pages/SettingsPage";
 import { WritingPage } from "./pages/WritingPage";
 import type { SearchHit } from "./services/search";
@@ -24,6 +25,7 @@ import type { SearchHit } from "./services/search";
 export function App() {
   const [activePage, setActivePage] = useState<AppPage>("home");
   const [navigating, setNavigating] = useState(false);
+  const [restoreBusy, setRestoreBusy] = useState(false);
   const [knowledgeDeepLink, setKnowledgeDeepLinkState] =
     useState<KnowledgeDeepLink | null>(null);
   const [writingDeepLink, setWritingDeepLinkState] =
@@ -46,8 +48,18 @@ export function App() {
     setWritingDeepLinkState(null);
   }
 
+  function handleRestoreSucceeded() {
+    clearDeepLinks();
+    setWorkspaceProjectId(null);
+    setSearchOpen(false);
+    setActivePage("settings");
+  }
+
   async function handleNavigate(page: AppPage) {
     if (page === activePage || navigating) {
+      return;
+    }
+    if (shouldBlockNavigateDuringRestore(restoreBusy, page, activePage)) {
       return;
     }
     if (activePage === "writing" || activePage === "knowledge") {
@@ -69,7 +81,7 @@ export function App() {
     projectId: string,
     entryId: string,
   ): Promise<boolean> {
-    if (navigating) {
+    if (navigating || restoreBusy) {
       return false;
     }
     if (activePage === "writing" || activePage === "knowledge") {
@@ -96,7 +108,7 @@ export function App() {
     projectId: string,
     chapterId: string,
   ): Promise<boolean> {
-    if (navigating) {
+    if (navigating || restoreBusy) {
       return false;
     }
     if (activePage === "writing" || activePage === "knowledge") {
@@ -148,6 +160,7 @@ export function App() {
       <AppShell
         activePage={activePage}
         onNavigate={(page) => void handleNavigate(page)}
+        navigationLocked={restoreBusy}
         searchAvailable={searchAvailable}
         onOpenSearch={() => {
           if (searchAvailable) {
@@ -163,6 +176,8 @@ export function App() {
           onOpenKnowledgeEntry: openKnowledgeEntry,
           onOpenWritingChapter: openWritingChapter,
           onWorkspaceProjectIdChange: setWorkspaceProjectId,
+          onRestoreSucceeded: handleRestoreSucceeded,
+          onRestoreBusyChange: setRestoreBusy,
         })}
       </AppShell>
       {searchOpen && workspaceProjectId ? (
@@ -185,6 +200,8 @@ type PageCallbacks = {
   onOpenKnowledgeEntry: (projectId: string, entryId: string) => Promise<boolean>;
   onOpenWritingChapter: (projectId: string, chapterId: string) => Promise<boolean>;
   onWorkspaceProjectIdChange: (projectId: string | null) => void;
+  onRestoreSucceeded: () => void;
+  onRestoreBusyChange: (busy: boolean) => void;
 };
 
 function renderPage(page: AppPage, callbacks: PageCallbacks) {
@@ -211,6 +228,11 @@ function renderPage(page: AppPage, callbacks: PageCallbacks) {
         />
       );
     case "settings":
-      return <SettingsPage />;
+      return (
+        <SettingsPage
+          onRestoreSucceeded={callbacks.onRestoreSucceeded}
+          onRestoreBusyChange={callbacks.onRestoreBusyChange}
+        />
+      );
   }
 }

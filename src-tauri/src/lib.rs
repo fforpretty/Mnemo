@@ -18,6 +18,7 @@ use crate::db::Db;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let app_data_dir = app.path().app_data_dir()?;
             let db_path = app_data_dir.join("mnemo.sqlite");
@@ -33,6 +34,7 @@ pub fn run() {
             commands::health::ping,
             commands::health::db_health,
             commands::backup::backup_database,
+            commands::restore::restore_database,
             commands::projects::list_projects,
             commands::projects::get_project,
             commands::projects::create_project,

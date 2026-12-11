@@ -285,10 +285,12 @@ Scope:
 1. Validate before the candidate can become the live database. Validation must not make the candidate the live DB.
 2. Open the candidate on an **independent** connection. Do not use the live `Db` connection for candidate I/O.
 3. Do **not** modify the user-selected candidate file during validation (no migrations, no writes on that path).
-4. Run `PRAGMA integrity_check` on the candidate (same pass rules as Phase 4.1: exactly one row `ok`).
-5. Read `schema_migrations`. Compatibility:
-   - **Reject** if the candidate lists any migration version **not** in the application’s known `MIGRATIONS` set (newer / unknown schema).
-   - **Allow** candidates whose applied versions are a subset of known migrations (older or equal). Forward migration happens only after a successful file switch, via live `open_and_migrate`.
+4. Run `PRAGMA integrity_check` on the validated staging snapshot derived from the candidate (same pass rules as Phase 4.1: exactly one row `ok`). Do not migrate or otherwise write the user-selected candidate file.
+5. Read `schema_migrations` from that staging snapshot. Compatibility (`migration_history::assert_migration_prefix`):
+   - Applied versions must be exactly a **non-empty continuous prefix** of the application’s known `MIGRATIONS` list.
+   - Prefix order follows the `MIGRATIONS` array order in code—not lexicographic string order.
+   - **Reject** gaps (missing intermediate versions), unknown versions, future versions, duplicates, blank/whitespace versions, and an empty migration history.
+   - **Allow** an older continuous prefix (or the full known list). Staging may then run `open_and_migrate` to prove upgrade; the user candidate file is never migrated. After a successful live switch, forward migration of the live path uses `open_and_migrate`.
 6. Before switching live, prove that an older candidate can upgrade: create an **app-owned staging copy** from the candidate (consistent snapshot, e.g. `VACUUM INTO` staging from a read of the candidate, or equivalent that does not write the user file), run `open_and_migrate` on staging only. If staging upgrade or integrity fails, delete staging, abort restore, leave live DB and candidate file unchanged.
 7. `PRAGMA foreign_key_check` is **not** required for Phase 4.3 MVP. `integrity_check` covers physical structure; SQLite FK checks do not cover polymorphic relationship endpoints. Revisit later only if product evidence warrants it.
 8. Distinct error surfaces: candidate validation failure vs switch/open failure vs rolled-back failure vs **database unavailable** after rollback failure.
@@ -308,7 +310,7 @@ Scope:
 
 Ordered steps:
 
-1. Frontend leave-guard: require clean editors (save/discard) before invoking restore; show busy UI; block repeat clicks.
+1. Frontend coordination: show busy UI and block repeat Backup/Restore clicks while an operation runs. Leave-guard semantics (implemented): navigating away from Writing / Knowledge already runs the shared leave-guard (`requestLeaveWorkspace`). Restore itself does **not** call `requestLeaveWorkspace` again at click time; with the single-page shell, Workspace is normally already unmounted when Settings → Data is shown.
 2. Validate candidate + staging upgrade proof (above); never point live path at an unvalidated file.
 3. Create a **safety copy** of the current live database with `VACUUM INTO` (mutex-held), then integrity-check that safety copy. If this fails, abort; live DB unchanged.
 4. Take restore exclusive access; fallible-close old connection; on close failure restore `Some` and abort.
@@ -326,7 +328,7 @@ Windows note: replacing an open SQLite file is unsafe; exclusive close is mandat
 2. Backup uses a native **save** dialog; Restore uses a native **open** dialog.
 3. Restore requires a second confirmation that states the current database will be replaced and that an automatic safety snapshot is created first.
 4. While backup/restore runs, show busy state and disable those actions.
-5. After **successful** restore: clear deep links, leave writing/knowledge workspaces, navigate to a safe page (Home or project list), and drop in-memory editor drafts—the restored DB is the source of truth and prior entity IDs may be absent.
+5. After **successful** restore: clear deep links, clear workspace project selection, close search, drop in-memory editor drafts by ensuring Writing/Knowledge are not active, and **remain on Settings**—the restored DB is the source of truth and prior entity IDs may be absent.
 6. Surface distinct outcomes: validation rejected (live unchanged); switch failed but rolled back (live restored); database unavailable (rollback failed or reopen failed).
 7. Out of scope: scheduled backups, backup catalogs, cloud sync, multi-slot backup managers.
 

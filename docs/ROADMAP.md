@@ -150,22 +150,29 @@ Users can manage worldbuilding for a project and connect it with chapters. Entri
 
 Design is locked by ADR-020 (runtime constraints) and ADR-022 (detailed design). No business-table Migration.
 
+**Status:** Implementation complete; **pending final GUI acceptance** (do not treat Phase 4.3 as closed until the manual checklist below passes).
+
 Acceptance targets:
 
 - Manual Backup / Restore from Settings → Data only (no schedules, catalogs, or cloud sync).
-- Backup: mutex-held `VACUUM INTO` → temp integrity_check → rename to save-dialog path; never copy live main/WAL/SHM.
-- Restore: independent candidate validation (integrity + known `schema_migrations`); staging upgrade proof without writing the user file; live safety copy; fallible connection close; WAL/SHM handling; switch; `open_and_migrate`; fail-back to safety copy; `DATABASE_UNAVAILABLE` if fail-back cannot reopen.
+- Backup: mutex-held `VACUUM INTO` into a same-directory temp file → `integrity_check` on that temp → no-clobber publish via `hard_link(temp, destination)` then `remove(temp)`. Never ordinary `rename` for publish (Windows rename may overwrite). If the destination already exists, publish fails and the existing file is left untouched. If the volume does not support hard links, fail closed—do **not** fall back to copy or overwrite rename. Never copy live main/WAL/SHM as the backup method.
+- Restore: independent candidate validation (integrity + known `schema_migrations` as a **continuous prefix** of `MIGRATIONS`); staging upgrade proof without writing the user file; live safety copy; fallible connection close; WAL/SHM handling; same-directory staging/displaced replace; `open_and_migrate`; fail-back to safety copy; `DATABASE_UNAVAILABLE` if fail-back cannot reopen.
 - Distinct user-visible outcomes: validation rejected; rolled back; unavailable.
-- After successful restore, UI leaves workspaces and drops drafts so stale entity IDs are not edited.
+- After successful restore: clear deep links and workspace selection, drop in-memory editor state by leaving Writing/Knowledge, and **remain on Settings**.
 
-Implementation slices:
+Implementation slices (code / automated tests — not GUI sign-off):
 
-- [x] **4.3-B (docs):** ADR-022 + ARCHITECTURE / DATA_MODEL / ROADMAP alignment (this slice).
-- [ ] **4.3-C:** `Mutex<Option<Connection>>` + shared `lock_db` unavailable behavior; backup command (`VACUUM INTO`, temp verify, rename).
-- [ ] **4.3-D:** Candidate validation + staging upgrade proof + restore switch, sidecar handling, safety-copy fail-back, unavailable state.
-- [ ] **4.3-E:** Settings → Data UI, native save/open dialogs, restore confirmation, busy state, post-success UI reset, error mapping.
-- [ ] Explicit error handling around backup, restore, integrity, close, and fail-back failures.
-- [ ] Restore-gate `integrity_check` and migration checks remain distinct from Phase 4.1 startup hardening checks.
+- [x] **4.3-B (docs):** ADR-022 + ARCHITECTURE / DATA_MODEL / ROADMAP alignment.
+- [x] **4.3-C:** `Mutex<Option<Connection>>` + shared `lock_db` unavailable behavior; backup command (`VACUUM INTO`, temp verify, hard_link no-clobber publish).
+- [x] **4.3-D:** Candidate validation + staging upgrade proof + restore switch, sidecar handling, safety-copy fail-back, unavailable state.
+- [x] **4.3-E:** Settings → Data UI, native save/open dialogs, restore confirmation, busy state, post-success UI reset (Settings), error mapping, restore navigation lock.
+- [x] Explicit error handling around backup, restore, integrity, close, and fail-back failures (`VALIDATION` / `IO` / `DATABASE` / `RESTORE_*` / `DATABASE_UNAVAILABLE`).
+- [x] Restore-gate `integrity_check` and migration checks remain distinct from Phase 4.1 startup hardening checks.
+
+Verification (keep these separate):
+
+- [x] **Automated:** `cargo test --lib`, `npm run test`, `npm run typecheck`, `npm run build` covering backup, candidate validation, restore switch/rollback/unavailable, and frontend data-op helpers.
+- [ ] **GUI manual acceptance:** real Save/Open cancel paths; Backup success/failure; Restore confirm cancel; validation / `RESTORE_ABORTED` / `RESTORE_ROLLED_BACK` / success cleanup; restore-busy navigation lock; Ping / Test SQLite still work. Phase 4.3 stays open until this checklist passes.
 
 ### 4.4 FTS5 Optimization
 

@@ -87,9 +87,9 @@ Connection management (Phase 4.1 / 4.3):
 
 Backup and restore (Phase 4.3, ADR-020 + ADR-022) live in a Backup/Restore service invoked by Tauri commands—not in React:
 
-- **Backup:** mutex-held `VACUUM INTO` to a same-directory temp file, `integrity_check` on that snapshot, then no-clobber publish via `hard_link(temp, destination)` + `remove(temp)` (not ordinary `fs::rename`, which can overwrite on Windows). Destination must not already exist; hard-link-unsupported volumes fail closed. Never copy the live main file or WAL/SHM as the backup method. Final path comes from a native save dialog.
-- **Restore:** validate the candidate on an independent connection without writing that file; prove upgrades on app-owned staging; take a safety `VACUUM INTO` of the live DB; exclusive close via fallible `Connection::close()`; clear live WAL/SHM; replace the live main file; `open_and_migrate` again. On switch failure, restore the safety copy and reopen. If reopen/fail-back fails, leave `None` and report unavailable—never silent data loss.
-- Settings → Data is the UI entry; restore requires confirmation and a clean leave-guard. Success resets workspace UI to a safe page because entity IDs may no longer exist.
+- **Backup:** mutex-held `VACUUM INTO` to a same-directory temp file, `integrity_check` on that snapshot, then no-clobber publish via `hard_link(temp, destination)` + `remove(temp)` (not ordinary `fs::rename`, which can overwrite on Windows). Destination must not already exist; hard-link-unsupported volumes fail closed (no copy / overwrite-rename fallback). Never copy the live main file or WAL/SHM as the backup method. Final path comes from a native save dialog.
+- **Restore:** validate the candidate without writing that file (RO snapshot into app-owned staging; `schema_migrations` must be a continuous prefix of known `MIGRATIONS`); prove upgrades on staging only; take a safety `VACUUM INTO` of the live DB; exclusive close via fallible `Connection::close()`; clear live WAL/SHM; same-directory staging/displaced replace of the live main file; `open_and_migrate` again. On switch failure, restore the safety copy and reopen. If reopen/fail-back fails, leave `None` and report unavailable—never silent data loss.
+- Settings → Data is the UI entry; restore requires confirmation. Leave-guard runs when leaving Writing/Knowledge (not again on Restore click). On success, clear deep links / workspace selection and **stay on Settings**.
 
 ### 3.4 AI Integration Layer (Rust, Phase 5)
 

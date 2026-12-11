@@ -6,6 +6,7 @@ pub mod knowledge_entries;
 pub mod knowledge_types;
 pub mod projects;
 pub mod relationships;
+pub mod restore;
 pub mod search;
 pub mod tags;
 pub mod volumes;

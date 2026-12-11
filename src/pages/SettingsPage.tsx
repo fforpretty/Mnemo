@@ -1,8 +1,17 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { PageHeader } from "../components/PageHeader";
 import { checkDatabase, pingBackend } from "../services/app";
+import { backupDatabase } from "../services/backup";
 import { AppError } from "../services/errors";
+import { restoreDatabase } from "../services/restore";
 import type { DbHealthResponse, PingResponse } from "../types/commands";
+import {
+  defaultBackupFileName,
+  formatDataOpError,
+  formatRestoreSuccess,
+  RESTORE_CONFIRM_MESSAGE,
+} from "./settingsDataOps";
 
 type ProbeStatus =
   | { kind: "idle" }
@@ -11,8 +20,29 @@ type ProbeStatus =
   | { kind: "db"; value: DbHealthResponse }
   | { kind: "error"; message: string };
 
-export function SettingsPage() {
+type DataOpStatus =
+  | { kind: "idle" }
+  | { kind: "loading"; action: "backup" | "restore" }
+  | { kind: "ok"; message: string }
+  | { kind: "error"; message: string };
+
+const SQLITE_FILTER = {
+  name: "SQLite database",
+  extensions: ["sqlite", "db"],
+};
+
+export type SettingsPageProps = {
+  onRestoreSucceeded: () => void;
+  onRestoreBusyChange: (busy: boolean) => void;
+};
+
+export function SettingsPage({
+  onRestoreSucceeded,
+  onRestoreBusyChange,
+}: SettingsPageProps) {
   const [probe, setProbe] = useState<ProbeStatus>({ kind: "idle" });
+  const [dataOp, setDataOp] = useState<DataOpStatus>({ kind: "idle" });
+  const dataBusyRef = useRef(false);
 
   async function runPing() {
     setProbe({ kind: "loading", action: "ping" });
@@ -20,7 +50,7 @@ export function SettingsPage() {
       const value = await pingBackend();
       setProbe({ kind: "ping", value });
     } catch (error) {
-      setProbe({ kind: "error", message: formatError(error) });
+      setProbe({ kind: "error", message: formatProbeError(error) });
     }
   }
 
@@ -30,9 +60,75 @@ export function SettingsPage() {
       const value = await checkDatabase();
       setProbe({ kind: "db", value });
     } catch (error) {
-      setProbe({ kind: "error", message: formatError(error) });
+      setProbe({ kind: "error", message: formatProbeError(error) });
     }
   }
+
+  async function runBackup() {
+    if (dataBusyRef.current) {
+      return;
+    }
+    dataBusyRef.current = true;
+    setDataOp({ kind: "loading", action: "backup" });
+    try {
+      const path = await save({
+        title: "Backup database",
+        filters: [SQLITE_FILTER],
+        defaultPath: defaultBackupFileName(),
+      });
+      if (path === null) {
+        setDataOp({ kind: "idle" });
+        return;
+      }
+      await backupDatabase(path);
+      setDataOp({ kind: "ok", message: "Backup succeeded." });
+    } catch (error) {
+      setDataOp({ kind: "error", message: formatDataOpError(error) });
+    } finally {
+      dataBusyRef.current = false;
+    }
+  }
+
+  async function runRestore() {
+    if (dataBusyRef.current) {
+      return;
+    }
+    dataBusyRef.current = true;
+    setDataOp({ kind: "loading", action: "restore" });
+    onRestoreBusyChange(true);
+    try {
+      const selected = await open({
+        title: "Restore database",
+        multiple: false,
+        directory: false,
+        filters: [SQLITE_FILTER],
+      });
+      if (selected === null) {
+        setDataOp({ kind: "idle" });
+        return;
+      }
+      const path =
+        typeof selected === "string" ? selected : (selected[0] ?? null);
+      if (path === null) {
+        setDataOp({ kind: "idle" });
+        return;
+      }
+      if (!window.confirm(RESTORE_CONFIRM_MESSAGE)) {
+        setDataOp({ kind: "idle" });
+        return;
+      }
+      const report = await restoreDatabase(path);
+      onRestoreSucceeded();
+      setDataOp({ kind: "ok", message: formatRestoreSuccess(report) });
+    } catch (error) {
+      setDataOp({ kind: "error", message: formatDataOpError(error) });
+    } finally {
+      dataBusyRef.current = false;
+      onRestoreBusyChange(false);
+    }
+  }
+
+  const dataBusy = dataOp.kind === "loading";
 
   return (
     <div className="page-stack settings-page">
@@ -40,7 +136,10 @@ export function SettingsPage() {
         title="Appearance"
         description="Theme and density controls will live here."
       >
-        <p className="settings-note">Theme persistence arrives with AppSettings. Light theme is active; dark tokens are reserved in CSS.</p>
+        <p className="settings-note">
+          Theme persistence arrives with AppSettings. Light theme is active; dark
+          tokens are reserved in CSS.
+        </p>
         <label className="settings-field">
           <span>Theme</span>
           <select disabled defaultValue="light" aria-disabled="true">
@@ -55,7 +154,9 @@ export function SettingsPage() {
         title="Language"
         description="Interface language preferences."
       >
-        <p className="settings-note">Language selection is a Phase 1 placeholder.</p>
+        <p className="settings-note">
+          Language selection is a Phase 1 placeholder.
+        </p>
         <label className="settings-field">
           <span>Language</span>
           <select disabled defaultValue="en" aria-disabled="true">
@@ -69,10 +170,17 @@ export function SettingsPage() {
         title="Editor"
         description="Markdown editor and autosave preferences."
       >
-        <p className="settings-note">Editor options will connect after the writing module ships.</p>
+        <p className="settings-note">
+          Editor options will connect after the writing module ships.
+        </p>
         <label className="settings-field">
           <span>Autosave delay (ms)</span>
-          <input type="number" disabled defaultValue={800} aria-disabled="true" />
+          <input
+            type="number"
+            disabled
+            defaultValue={800}
+            aria-disabled="true"
+          />
         </label>
       </SettingsGroup>
 
@@ -80,7 +188,29 @@ export function SettingsPage() {
         title="Data"
         description="Local database, backup, and diagnostics."
       >
-        <p className="settings-note">Backup and restore arrive later. Phase 0 health probes remain available here.</p>
+        <p className="settings-note">
+          Backup copies the live database to a file you choose. Restore replaces
+          the live database from a backup after confirmation.
+        </p>
+        <div className="settings-actions">
+          <button
+            type="button"
+            disabled={dataBusy}
+            onClick={() => void runBackup()}
+          >
+            Backup
+          </button>
+          <button
+            type="button"
+            disabled={dataBusy}
+            onClick={() => void runRestore()}
+          >
+            Restore
+          </button>
+        </div>
+        <DataOpView status={dataOp} />
+
+        <p className="settings-note">Phase 0 health probes remain available here.</p>
         <div className="settings-actions">
           <button type="button" onClick={() => void runPing()}>
             Ping Rust
@@ -147,8 +277,14 @@ function ProbeView({ status }: { status: ProbeStatus }) {
     );
   }
   return (
-    <div className={status.value.ok ? "status status--ok" : "status status--error"}>
-      <p>{status.value.ok ? "SQLite round-trip succeeded." : "SQLite round-trip mismatch."}</p>
+    <div
+      className={status.value.ok ? "status status--ok" : "status status--error"}
+    >
+      <p>
+        {status.value.ok
+          ? "SQLite round-trip succeeded."
+          : "SQLite round-trip mismatch."}
+      </p>
       <p>Path: {status.value.db_path}</p>
       <p>
         Wrote {status.value.written_value}, read {status.value.read_value}
@@ -157,7 +293,24 @@ function ProbeView({ status }: { status: ProbeStatus }) {
   );
 }
 
-function formatError(error: unknown): string {
+function DataOpView({ status }: { status: DataOpStatus }) {
+  if (status.kind === "idle") {
+    return <p className="status">Backup / Restore idle.</p>;
+  }
+  if (status.kind === "loading") {
+    return (
+      <p className="status">
+        {status.action === "backup" ? "Backing up…" : "Restoring…"}
+      </p>
+    );
+  }
+  if (status.kind === "error") {
+    return <p className="status status--error">{status.message}</p>;
+  }
+  return <p className="status status--ok">{status.message}</p>;
+}
+
+function formatProbeError(error: unknown): string {
   if (error instanceof AppError) {
     return `${error.code}: ${error.message}`;
   }

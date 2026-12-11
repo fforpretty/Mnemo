@@ -50,7 +50,6 @@ fn map_poison(
 /// Restore-oriented lock: returns the raw `Option<Connection>` mutex guard.
 ///
 /// Normal business commands must use [`lock_db`] instead.
-#[cfg_attr(not(test), allow(dead_code))]
 pub fn lock_db_state(db: &Db) -> Result<MutexGuard<'_, Option<Connection>>, AppError> {
     db.connection.lock().map_err(map_poison)
 }

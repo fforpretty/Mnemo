@@ -7,6 +7,7 @@ import type { AppPage } from "../navigation/types";
 type AppShellProps = {
   activePage: AppPage;
   onNavigate: (page: AppPage) => void;
+  navigationLocked?: boolean;
   searchAvailable?: boolean;
   onOpenSearch?: () => void;
   children: ReactNode;
@@ -15,6 +16,7 @@ type AppShellProps = {
 export function AppShell({
   activePage,
   onNavigate,
+  navigationLocked = false,
   searchAvailable = false,
   onOpenSearch,
   children,
@@ -23,7 +25,11 @@ export function AppShell({
 
   return (
     <div className="app-shell">
-      <Sidebar activePage={activePage} onNavigate={onNavigate} />
+      <Sidebar
+        activePage={activePage}
+        onNavigate={onNavigate}
+        navigationLocked={navigationLocked}
+      />
       <div className="app-shell__main">
         <Header
           item={item}

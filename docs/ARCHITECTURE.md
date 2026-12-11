@@ -92,21 +92,36 @@ Backup and restore (Phase 4.3, ADR-020 + ADR-022) live in a Backup/Restore servi
 
 ### 3.4 AI Integration Layer (Rust, Phase 5)
 
-**Status:** Designed (ADR-023–026). **Not implemented in code yet.**
+**Status:** Implemented for MVP Q&A (ADR-023–026; Phase 5.2–5.4). Phase 5.5 regression and Deferred capabilities (streaming, chat history, write-back, FTS/embeddings, agents, local models) are not part of this architecture slice.
 
-AI functionality must stay independent of a specific model vendor. MVP is **project-grounded read-only Q&A**.
+AI functionality stays independent of a specific model vendor. MVP is **project-grounded read-only Q&A** over **saved** SQLite Markdown/text. Unsaved editor drafts are not read. Ask path does **not** insert/update/delete chapter or knowledge rows.
 
-Planned responsibilities:
+Call chain:
 
-- Provider configuration metadata in SQLite (`ai_provider_configs`); API keys in the **OS credential store** (ADR-024)—never plaintext in business tables, never returned to the webview
-- OpenAI-compatible Chat Completions adapter (non-streaming MVP) with HTTP safety baseline (ADR-023)
-- `AIService` orchestration: validate `project_id`, retrieve via existing `search_project` + chapter/entry getters, build bounded context, call provider, return answer + **sources** (ADR-026)
-- Context Builder may start as an **internal** module of `AIService`
-- Prompt sections separate system rules, user question, and **untrusted** retrieved materials (prompt-injection boundary)
-- Later features that modify user data still require **explicit confirmation** (PRD); not in MVP ask path
+```text
+Header Ask AI Dialog (React)
+  → TypeScript aiService (invoke only)
+  → Tauri command ask_ai_about_project (sync / blocking pool)
+  → AIService
+       → search_project + chapter/entry load (Db mutex held only here)
+       → context / prompt build; sources = materials inserted into the prompt
+  → CredentialStore (OS keyring; after Db unlock)
+  → ChatCompletionsClient (ureq OpenAI-compatible adapter)
+  → remote Provider (HTTPS, or loopback HTTP)
+```
+
+Implemented responsibilities:
+
+- Provider **metadata** in SQLite (`ai_provider_configs`); API keys in the **OS credential store** (ADR-024)—never plaintext in business tables, never returned to the webview (`has_credential` only)
+- OpenAI-compatible Chat Completions adapter: **synchronous, non-streaming** HTTP with safety baseline (ADR-023)
+- `AIService` orchestration: validate `project_id`, retrieve via `search_project` + getters, build bounded context, call provider, return answer + **sources** (ADR-026)
+- Context building lives inside `AIService` (not a separate public crate module)
+- Prompt sections separate system rules, user question, and **untrusted** retrieved materials
 - Do not hold the live DB mutex across the HTTP round-trip; do not put HTTP in repositories
+- Closing the dialog, leaving Writing/Knowledge, or switching project **abandons** late UI results (request id). Abandon does **not** guarantee aborting the in-flight HTTP request
+- Model answers are suggestions; Sources do not prove the model cited correctly—users verify against project materials
 
-Frontend: Settings → AI for configuration; Header dialog (Search-like) for ask UI. TypeScript only wraps `invoke`.
+Frontend: Settings → AI Provider for configuration; Header Ask AI dialog (mutually exclusive with Search). TypeScript only wraps `invoke`.
 
 ## 4. Data Storage Strategy
 
@@ -119,7 +134,7 @@ It stores:
 - Relationships
 - Tags
 - Application settings (AppSettings table still **unimplemented**; Phase 1 gap)
-- AI provider **metadata** when Phase 5 lands (`ai_provider_configs`—no API key plaintext; ADR-023/024)
+- AI provider **metadata** (`ai_provider_configs`—no API key plaintext; ADR-023/024; Migration `0007`)
 
 Markdown chapter content is stored in the chapter row (`content`) so saves, backups, and consistency stay in one database.
 

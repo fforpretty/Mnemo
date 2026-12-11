@@ -675,4 +675,23 @@ mod tests {
         assert!(matches!(err, AppError::Validation(_)));
         assert!(!credentials.contains(&created.id));
     }
+
+    #[test]
+    fn ai_provider_configs_sqlite_schema_has_no_api_key_column() {
+        let connection = open_test_db();
+        let mut stmt = connection
+            .prepare("PRAGMA table_info(ai_provider_configs)")
+            .expect("pragma");
+        let columns: Vec<String> = stmt
+            .query_map([], |row| row.get::<_, String>(1))
+            .expect("query")
+            .map(|row| row.expect("col"))
+            .collect();
+        assert!(columns.contains(&"id".to_string()));
+        assert!(columns.contains(&"base_url".to_string()));
+        assert!(
+            !columns.iter().any(|c| c == "api_key" || c == "secret" || c == "token"),
+            "unexpected secret columns: {columns:?}"
+        );
+    }
 }

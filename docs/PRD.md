@@ -108,9 +108,9 @@ These relationships provide context for future AI features and help writers main
 
 ### 3.4 AI Assistant
 
-AI is an assistant for managing and understanding the user's own creative materials.
+AI is a **writing-assist** capability for managing and understanding the user's own creative materials. It is not an automatic novel-writing agent.
 
-Core requirements:
+Core requirements (product direction):
 
 - Read and retrieve relevant writing content.
 - Read and retrieve knowledge base entries.
@@ -129,7 +129,15 @@ The AI provider should be replaceable. The application should support configurab
 
 AI integration follows after the writing and knowledge workflow is stable. It is not part of the first usable writing MVP, but it is part of the product.
 
-**Phase 5 MVP scope (architecture lock, ADR-023–026):** project-grounded **read-only** Q&A over saved project materials with visible sources. Summarization, extraction, consistency checks, and any apply-to-document flows remain later and still require confirmation before changing user data.
+**Phase 5 MVP (delivered through 5.4; ADR-023–026):**
+
+- Project-scoped **read-only** Q&A over **saved** project materials (SQLite Markdown/text only—not unsaved editor drafts).
+- Answers include **Sources** for materials actually placed in the model context; users should still verify against originals (the model is not guaranteed to cite correctly).
+- Configurable OpenAI-compatible providers; API keys in the OS credential store (not SQLite); Settings → AI Provider for metadata and key set/clear.
+- No automatic write-back into chapters or knowledge entries.
+- No chat-history persistence in MVP (ephemeral Ask AI dialog).
+
+Summarization, extraction, consistency checks, streaming, embeddings/agents, and any apply-to-document flows remain later and still require confirmation before changing user data.
 
 ### 3.5 Data Management
 

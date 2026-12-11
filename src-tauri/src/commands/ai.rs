@@ -282,4 +282,31 @@ mod tests {
         let adapter = ChatCompletionsAdapter::new();
         let _: &dyn ChatCompletionsClient = &adapter;
     }
+
+    #[test]
+    fn ask_result_json_contract_exposes_only_answer_and_sources() {
+        let result = AskProjectQuestionResult {
+            answer: "ok".to_string(),
+            sources: vec![
+                SourceReference {
+                    source_type: SourceType::Chapter,
+                    source_id: "c1".to_string(),
+                    title: "C".to_string(),
+                },
+                SourceReference {
+                    source_type: SourceType::KnowledgeEntry,
+                    source_id: "e1".to_string(),
+                    title: "E".to_string(),
+                },
+            ],
+        };
+        let value = serde_json::to_value(&result).expect("json");
+        let obj = value.as_object().expect("object");
+        assert_eq!(obj.len(), 2);
+        assert!(obj.contains_key("answer"));
+        assert!(obj.contains_key("sources"));
+        assert!(!obj.contains_key("api_key"));
+        assert!(!obj.contains_key("project_id"));
+        assert_eq!(value["sources"][1]["source_type"], "knowledge_entry");
+    }
 }

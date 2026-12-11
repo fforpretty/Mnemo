@@ -282,25 +282,26 @@ Settings are application-scoped, not project-scoped.
 
 ### 3.4 AIProviderConfig (`ai_provider_configs`)
 
-**Status:** Specified for Phase 5 (ADR-023/024). **Table not migrated yet.**
+**Status:** Migrated and in use (Phase 5.2; ADR-023/024). Migration `0007_ai_provider_configs`.
 
 Stores **non-secret** AI provider configuration metadata in SQLite. Independent of AppSettings (AppSettings remains unimplemented and is not a prerequisite).
 
-Planned columns (exact Migration in 5.2-B):
+Columns (match `0007_ai_provider_configs.sql`):
 
-- `id` (UUID, stable credential account name)
+- `id` (UUID; also the OS credential account name)
 - `display_name`
 - `base_url`
 - `model`
-- `enabled` (MVP ask-path uses one enabled row)
+- `enabled` (MVP ask-path uses at most one enabled row; unique partial index enforces singleton)
 - `created_at` / `updated_at`
-- Optional non-secret `credential_ref` if not identical to `id`
+
+There is no separate `credential_ref` column; the row `id` is the credential account key.
 
 **Not stored in this table:** API keys, bearer tokens, temperature, max tokens (code defaults for MVP).
 
-**API keys:** OS credential store (Windows Credential Manager via Rust `keyring` direction)—see ADR-024. Must not appear in public config files, Git, frontend responses, or ordinary business-table plaintext.
+**API keys:** OS credential store (Windows Credential Manager via Rust `keyring` with `windows-native`)—see ADR-024. Must not appear in public config files, Git, frontend responses, or ordinary business-table plaintext. Frontend DTOs expose `has_credential` only.
 
-**Out of MVP schema:** `AIConversation` / `AIMessage` persistence (in-memory UI session only until a later decision).
+**Out of MVP schema:** `AIConversation` / `AIMessage` persistence. Ask AI keeps answers in ephemeral UI state only; chat history is Deferred, not an approved schema change.
 
 ## 4. Entity Relationships
 
@@ -368,8 +369,9 @@ Cross-project knowledge sharing is not supported in the MVP.
 | Project, Volume, Chapter | Phase 2 |
 | KnowledgeType, KnowledgeEntry, Relationship, Tag | Phase 3 |
 | Backup / restore; unified `LIKE` search | Phase 4 (complete; FTS5 deferred — ADR-017–022) |
-| AIProviderConfig metadata (`ai_provider_configs`) | Phase 5 (planned; ADR-023/024 — not migrated yet) |
-| API keys | Phase 5 OS credential store (not SQLite plaintext — ADR-024) |
+| AIProviderConfig metadata (`ai_provider_configs`) | Phase 5.2 (Migration `0007`; ADR-023/024) |
+| API keys | Phase 5.2 OS credential store (not SQLite plaintext — ADR-024) |
+| AI ask answers / chat history | Not persisted in MVP (ephemeral Dialog state; `AIConversation` / `AIMessage` Deferred) |
 
 Phase 4.3 backup and restore (ADR-020, ADR-022) operate on the existing SQLite file and `schema_migrations` bookkeeping only. They **do not** add business tables or a new Migration version for backup metadata. Safety copies and staging files are filesystem artifacts outside the schema. Restore candidate acceptance requires applied migrations to be a non-empty **continuous prefix** of the known `MIGRATIONS` list (code order); the user candidate file is never migrated in place.
 

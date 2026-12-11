@@ -1338,4 +1338,248 @@ mod tests {
         assert!(matches!(err, AppError::AiTimeout));
         assert_eq!(CommandError::from(err).code, "AI_TIMEOUT");
     }
+
+    /// Parse `id=` values from `[PROJECT MATERIALS]` blocks built by `build_messages`.
+    fn prompt_material_ids(user_message: &str) -> Vec<String> {
+        let mut ids = Vec::new();
+        for line in user_message.lines() {
+            let Some(rest) = line.strip_prefix("--- material ") else {
+                continue;
+            };
+            let Some(id_pos) = rest.find(" | id=") else {
+                continue;
+            };
+            let after_id = &rest[id_pos + " | id=".len()..];
+            let Some(title_pos) = after_id.find(" | title=") else {
+                continue;
+            };
+            ids.push(after_id[..title_pos].to_string());
+        }
+        ids
+    }
+
+    #[test]
+    fn ask_sources_match_exactly_prompt_materials_under_budget_and_truncation() {
+        // Grounding: Sources ⊆ and ⊇ materials actually inserted into the prompt
+        // via the production ask path (not a detached helper).
+        let db = test_db(open_memory_migrated().expect("db"));
+        let credentials = MemoryCredentialStore::new();
+        let chat = RecordingChat::ok("grounded");
+
+        let (project_id, short_id, truncated_id, budget_excluded_id, empty_id) = {
+            let conn = db_lock::lock_db(&db).expect("lock");
+            let project_id = seed_project(&conn, "Ground");
+            let volume_id = seed_volume(&conn, &project_id);
+
+            // Titles sort as AAA → BBB → ZZZ so search order is deterministic.
+            let short_id = seed_chapter(
+                &conn,
+                &project_id,
+                &volume_id,
+                "GroundAAA Short GroundKey",
+                "GroundKey short-aaa",
+            );
+            let long_body: String = "甲".chars().cycle().take(400).collect();
+            let truncated_id = seed_chapter(
+                &conn,
+                &project_id,
+                &volume_id,
+                "GroundBBB Long GroundKey",
+                &format!("GroundKey {long_body}"),
+            );
+            let budget_excluded_id = seed_chapter(
+                &conn,
+                &project_id,
+                &volume_id,
+                "GroundZZZ Extra GroundKey",
+                &format!("GroundKey extra {}", "乙".repeat(200)),
+            );
+            let empty_id = seed_entry(
+                &conn,
+                &project_id,
+                "GroundEmpty GroundKey",
+                Some(""),
+                Some(""),
+            );
+
+            seed_enabled_provider(&conn, &credentials, true);
+            (
+                project_id,
+                short_id,
+                truncated_id,
+                budget_excluded_id,
+                empty_id,
+            )
+        };
+
+        let limits = ContextLimits {
+            max_snippets: 8,
+            // Truncate the long chapter; short chapter stays intact.
+            max_snippet_chars: 40,
+            // Fits short (~19 chars) + truncated long (~40 + marker ≈ 53), not the ZZZ extra (~200).
+            max_total_chars: 80,
+        };
+
+        let result = ask_about_project_with_limits(
+            &db,
+            &credentials,
+            &chat,
+            AskProjectQuestionInput {
+                project_id,
+                question: "GroundKey".to_string(),
+            },
+            limits,
+        )
+        .expect("ask");
+
+        let user = &chat.take_request().messages[1].content;
+        let prompt_ids = prompt_material_ids(user);
+        let source_ids: Vec<String> = result
+            .sources
+            .iter()
+            .map(|s| s.source_id.clone())
+            .collect();
+
+        assert_eq!(
+            source_ids, prompt_ids,
+            "sources must equal prompt material ids; sources={source_ids:?} prompt={prompt_ids:?}"
+        );
+        assert_eq!(source_ids.first().map(String::as_str), Some(short_id.as_str()));
+        assert!(
+            source_ids.contains(&truncated_id),
+            "truncated chapter must remain in sources when it fits the budget"
+        );
+        assert!(
+            user.contains(TRUNCATION_MARKER),
+            "prompt body for truncated material must include the truncation marker"
+        );
+        assert!(
+            !source_ids.contains(&budget_excluded_id),
+            "budget-excluded hit must not appear in sources"
+        );
+        assert!(
+            !user.contains(&budget_excluded_id),
+            "budget-excluded hit must not appear in prompt"
+        );
+        assert!(
+            !source_ids.contains(&empty_id),
+            "empty knowledge hit must not become a source"
+        );
+        assert!(!user.contains(&empty_id));
+    }
+
+    #[test]
+    fn foreign_knowledge_entry_never_enters_prompt_or_sources() {
+        let db = test_db(open_memory_migrated().expect("db"));
+        let credentials = MemoryCredentialStore::new();
+        let chat = RecordingChat::ok("isolated-entry");
+
+        let (project_a, foreign_entry_id) = {
+            let conn = db_lock::lock_db(&db).expect("lock");
+            let project_a = seed_project(&conn, "EntryA");
+            let project_b = seed_project(&conn, "EntryB");
+            seed_entry(
+                &conn,
+                &project_a,
+                "SharedEntryKey Local",
+                Some("local summary"),
+                Some("local SharedEntryKey body"),
+            );
+            let foreign_entry_id = seed_entry(
+                &conn,
+                &project_b,
+                "SharedEntryKey Foreign",
+                Some("foreign summary"),
+                Some("foreign SharedEntryKey secret-entry-body"),
+            );
+            seed_enabled_provider(&conn, &credentials, true);
+            (project_a, foreign_entry_id)
+        };
+
+        let result = ask_about_project(
+            &db,
+            &credentials,
+            &chat,
+            AskProjectQuestionInput {
+                project_id: project_a,
+                question: "SharedEntryKey".to_string(),
+            },
+        )
+        .expect("ask");
+
+        assert!(result
+            .sources
+            .iter()
+            .all(|s| s.source_id != foreign_entry_id));
+        let user = &chat.take_request().messages[1].content;
+        assert!(!user.contains("secret-entry-body"));
+        assert!(!user.contains(&foreign_entry_id));
+        let prompt_ids = prompt_material_ids(user);
+        assert_eq!(
+            result
+                .sources
+                .iter()
+                .map(|s| s.source_id.clone())
+                .collect::<Vec<_>>(),
+            prompt_ids
+        );
+    }
+
+    #[test]
+    fn ask_success_path_never_echoes_api_key_into_answer_sources_or_prompt() {
+        const FICTIONAL_KEY: &str = "sk-test-never-use-real-credential";
+
+        let db = test_db(open_memory_migrated().expect("db"));
+        let credentials = MemoryCredentialStore::new();
+        let chat = RecordingChat::ok("safe-answer");
+
+        let project_id = {
+            let conn = db_lock::lock_db(&db).expect("lock");
+            let project_id = seed_project(&conn, "KeyLeak");
+            let volume_id = seed_volume(&conn, &project_id);
+            seed_chapter(
+                &conn,
+                &project_id,
+                &volume_id,
+                "KeyLeak Chapter",
+                "KeyLeak chapter body",
+            );
+            let provider = seed_enabled_provider(&conn, &credentials, false);
+            credentials
+                .set(&provider.id, FICTIONAL_KEY)
+                .expect("set fictional key");
+            project_id
+        };
+
+        let result = ask_about_project(
+            &db,
+            &credentials,
+            &chat,
+            AskProjectQuestionInput {
+                project_id,
+                question: "KeyLeak".to_string(),
+            },
+        )
+        .expect("ask");
+
+        let encoded = serde_json::to_string(&result).expect("json");
+        assert!(!encoded.contains(FICTIONAL_KEY));
+        assert!(!encoded.to_ascii_lowercase().contains("bearer"));
+        assert!(!encoded.contains("Authorization"));
+        assert!(!result.answer.contains(FICTIONAL_KEY));
+        for source in &result.sources {
+            assert!(!source.title.contains(FICTIONAL_KEY));
+            assert!(!source.source_id.contains(FICTIONAL_KEY));
+        }
+
+        let request = chat.take_request();
+        assert_eq!(request.api_key, FICTIONAL_KEY);
+        for message in &request.messages {
+            assert!(
+                !message.content.contains(FICTIONAL_KEY),
+                "prompt/system/user text must not embed the API key"
+            );
+            assert!(!message.content.to_ascii_lowercase().contains("bearer "));
+        }
+    }
 }

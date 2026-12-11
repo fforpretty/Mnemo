@@ -215,38 +215,55 @@ A stable local-first writing and knowledge application with unified project sear
 
 **Goal:** Introduce AI capabilities based on the user's own materials.
 
-**MVP (locked by ADR-023–026):** Project-grounded **read-only** Q&A over **saved** SQLite Markdown/text for the current `project_id`, with **source citations**. No vector DB; reuse `search_project` + get-by-id. API keys in OS credential store (not SQLite plaintext).
+**MVP (locked by ADR-023–026; implemented through 5.4 and GUI-accepted):** Project-grounded **read-only** Q&A over **saved** SQLite Markdown/text for the current `project_id`, with **source citations**. No vector DB; reuse `search_project` + get-by-id. API keys in OS credential store (not SQLite plaintext). Closing Ask AI or switching project **abandons** late UI results; it does **not** guarantee aborting an in-flight HTTP request.
 
 ### 5.1 Architecture decisions
+
+**Status:** Complete.
 
 - [x] **5.1-A:** Read-only readiness audit (existing services, UI hooks, gaps).
 - [x] **5.1-B:** ADR-023–026 + ROADMAP / ARCHITECTURE / DATA_MODEL sync (**docs only**; no AI code).
 
 ### 5.2 Provider configuration & credentials
 
-- [ ] **5.2-A:** Credential store module + verify `keyring` (Windows Credential Manager) round-trip; stable service/account ids (ADR-024). **Do not** add plaintext key columns.
-- [ ] **5.2-B:** `ai_provider_configs` Migration (metadata only) + Commands + Settings → AI UI (list/create/edit/enable, set/replace/clear key without reading key back).
+**Status:** Complete.
+
+- [x] **5.2-A:** Credential store module + `keyring` (`windows-native`); service id `com.mnemo.app.ai-provider`; account = provider UUID (ADR-024). Ignored manual Windows Credential Manager round-trip test exists. **No** plaintext key columns.
+- [x] **5.2-B:** `ai_provider_configs` Migration `0007` (metadata only) + Commands + Settings → AI Provider UI (list/create/edit/enable, set/replace/clear key without reading key back).
 
 ### 5.3 Backend ask path
 
-- [ ] **5.3-A:** OpenAI-compatible Provider Adapter + HTTP baseline (HTTPS/loopback, timeout, size cap, no auth redirect) (ADR-023).
-- [ ] **5.3-B:** `AIService` orchestration: project guard, retrieval/context builder (ADR-026), call provider; do not hold DB mutex across HTTP.
-- [ ] **5.3-C:** Tauri ask/config commands + Rust tests (isolation, limits, missing key, unavailable DB).
+**Status:** Complete.
+
+- [x] **5.3-A:** OpenAI-compatible Provider Adapter (`ureq`, non-streaming) + HTTP baseline (HTTPS/loopback, 60s timeout, 2 MiB body cap, no auth redirect) (ADR-023).
+- [x] **5.3-B:** `AIService` orchestration: project guard, term extraction + `search_project`, context builder (ADR-026), call provider; do not hold DB mutex across HTTP.
+- [x] **5.3-C:** Tauri `ask_ai_about_project` (+ provider config commands from 5.2) + Rust tests (isolation, limits, missing key / provider failures, empty-context ask).
 
 ### 5.4 Frontend Q&A
 
-- [ ] **5.4-A:** Header AI dialog (Search-like), bound to workspace `project_id`.
-- [ ] **5.4-B:** Sources UI, cancel/busy, project-switch / leave abandon, user-visible errors (ADR-025).
+**Status:** Complete (GUI acceptance).
+
+- [x] **5.4-A:** Header Ask AI dialog (Search-like), bound to workspace `project_id`; mutually exclusive with Search.
+- [x] **5.4-B:** Sources UI (navigate chapter/entry), busy state, project-switch / page-leave / dialog-close **abandon** of late results, user-visible error mapping (ADR-025). Abandon ≠ HTTP cancel.
 
 ### 5.5 Regression
 
-- [ ] Grounding fixture tests (sources ⊆ context set), cross-project rejection, invoke contracts, credential non-leak checks.
+**Status:** Complete (automated regression evidence; OS Credential Manager live round-trip remains `#[ignore]` manual).
+
+- [x] Grounding fixture tests (sources ⊆ context set — materials actually inserted into the prompt).
+- [x] Cross-project rejection.
+- [x] Invoke contracts.
+- [x] Credential non-leak checks.
 
 ### Deferred (not cancelled)
 
+- [ ] Chat history persistence (`AIConversation` / `AIMessage`).
+- [ ] Streaming responses.
 - [ ] Chapter summarization, knowledge extraction suggestions, consistency checking (after Q&A).
-- [ ] Any AI write-back into Chapter/Knowledge (**requires explicit user confirmation**; separate design).
-- [ ] Streaming responses, tool/Agent calling, embeddings/vector search, local model runtime.
+- [ ] AI writing assist / any write-back into Chapter/Knowledge (**requires explicit user confirmation**; separate design).
+- [ ] FTS5 / embeddings / vector retrieval.
+- [ ] Agent / tool calling.
+- [ ] Local model runtime.
 - [ ] General AppSettings persistence (Phase 1 gap)—**not** a blocker for `ai_provider_configs`.
 
 Deliverable:

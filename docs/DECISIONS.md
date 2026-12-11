@@ -1,7 +1,7 @@
 # Mnemo — Architecture Decisions
 
 **Version:** 0.2  
-**Status:** Through Phase 5.1-B (AI MVP decisions recorded; AI code not implemented)
+**Status:** Through Phase 5.4 (AI MVP implemented; Phase 5.5 regression outstanding)
 
 This file records choices that other documents depend on. Update it when a decision changes. Do not treat it as a backlog of features.
 
@@ -350,7 +350,7 @@ Mutex-only coordination matches the existing single-connection command model. `O
 
 ## ADR-023 — AI Provider (OpenAI-compatible) and HTTP boundaries
 
-**Status:** Accepted (Phase 5.1-B). **Not implemented in code yet.**
+**Status:** Accepted (Phase 5.1-B). **Implemented** (Phase 5.2–5.3): `ChatCompletionsClient` + `ureq` OpenAI-compatible adapter; non-streaming Chat Completions; HTTP baseline (HTTPS/loopback, 60s, 2 MiB, redirects off). Streaming / tools / embeddings remain out of MVP.
 
 **Decision:**
 
@@ -392,7 +392,7 @@ Mutex-only coordination matches the existing single-connection command model. `O
 
 ## ADR-024 — API Key storage (OS credential store)
 
-**Status:** Accepted direction (Phase 5.1-B). **Dependency choice and Windows integration still to verify in 5.2-A** before treating as shipped.
+**Status:** Accepted (Phase 5.1-B). **Implemented** (Phase 5.2-A): Rust `keyring` 3.x with `windows-native`; service name `com.mnemo.app.ai-provider`; account = provider config UUID; frontend sees `has_credential` only. Ignored manual Windows Credential Manager round-trip test documents OS verification outside ordinary CI.
 
 **Decision:**
 
@@ -427,7 +427,7 @@ Mutex-only coordination matches the existing single-connection command model. `O
 
 **Why:** Windows-first MVP can use Credential Manager through a maintained Rust crate; metadata stays in SQLite for list/enable UX; secrets stay out of backups of “just the DB file” as a side benefit (DB backup will not contain the key—users must understand keys are OS-bound).
 
-**Pending verification (5.2-A):** Exact `keyring` major version and feature flags that compile in this repo’s Rust/Windows toolchain; create/read/delete round-trip; behavior when Credential Manager is locked/unavailable; whether service/account strings need app-id prefixing for multi-install side-by-side.
+**Implementation note (5.2-A):** Chosen identifiers and crate features are recorded in the Status line above. Production OS round-trips remain a manual/`#[ignore]` check, not a CI gate. Multi-install side-by-side prefixing was not required for the fixed service name + UUID account scheme.
 
 **Not decided here:** Migrating keys between machines; export/import of providers with secrets; hardware-backed TPM policies beyond what the OS store already does.
 
@@ -435,7 +435,7 @@ Mutex-only coordination matches the existing single-connection command model. `O
 
 ## ADR-025 — Phase 5 MVP AI permissions and request lifecycle
 
-**Status:** Accepted (Phase 5.1-B). **Not implemented in code yet.**
+**Status:** Accepted (Phase 5.1-B). **Implemented** (Phase 5.3–5.4): read-only project Q&A over saved SQLite text; no ask-path writes to chapter/knowledge; frontend request-id **abandon** on dialog close / project or page change (late results ignored). Abandon does **not** guarantee aborting the in-flight HTTP request.
 
 **Decision:**
 
@@ -456,7 +456,7 @@ Mutex-only coordination matches the existing single-connection command model. `O
 
 ## ADR-026 — Project-grounded Q&A retrieval, grounding, and prompt boundaries
 
-**Status:** Accepted (Phase 5.1-B). **Not implemented in code yet.**
+**Status:** Accepted (Phase 5.1-B). **Implemented** (Phase 5.3–5.4): `search_project` (LIKE) candidate discovery with question term extraction; load via chapter/entry getters; snippet caps 8 / ~2 000 / ~24 000; response `sources` are materials actually inserted into the prompt (not every search hit). Model citation compliance is instructed, not enforced; users should verify against project materials. FTS5 / embeddings remain deferred.
 
 **Decision:**
 

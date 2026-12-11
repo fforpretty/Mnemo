@@ -15,7 +15,7 @@ describe("askAiAboutProject invoke contract", () => {
     invoke.mockReset();
   });
 
-  it("invokes ask_ai_about_project with camelCase args", async () => {
+  it("invokes ask_ai_about_project with camelCase args and stable source DTO fields", async () => {
     const payload: AskAiAboutProjectResult = {
       answer: "hello",
       sources: [
@@ -23,6 +23,11 @@ describe("askAiAboutProject invoke contract", () => {
           source_type: "chapter",
           source_id: "c1",
           title: "Opening",
+        },
+        {
+          source_type: "knowledge_entry",
+          source_id: "e1",
+          title: "Hero",
         },
       ],
     };
@@ -34,6 +39,7 @@ describe("askAiAboutProject invoke contract", () => {
     });
 
     expect(invoke).toHaveBeenCalledTimes(1);
+    // Tauri maps these camelCase keys to Rust `project_id` / `question`.
     expect(invoke).toHaveBeenCalledWith("ask_ai_about_project", {
       projectId: "p-1",
       question: "Who is the hero?",
@@ -41,6 +47,12 @@ describe("askAiAboutProject invoke contract", () => {
     expect(result).toEqual(payload);
     expect(result.sources[0]?.source_type).toBe("chapter");
     expect(result.sources[0]?.source_id).toBe("c1");
+    expect(result.sources[0]?.title).toBe("Opening");
+    expect(result.sources[1]?.source_type).toBe("knowledge_entry");
+    expect(result.sources[1]?.source_id).toBe("e1");
+    expect(result).not.toHaveProperty("api_key");
+    expect(JSON.stringify(result)).not.toContain("api_key");
+    expect(JSON.stringify(result)).not.toMatch(/bearer/i);
   });
 
   it("propagates invoke rejection as AppError", async () => {

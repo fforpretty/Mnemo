@@ -10,6 +10,8 @@ type AppShellProps = {
   navigationLocked?: boolean;
   searchAvailable?: boolean;
   onOpenSearch?: () => void;
+  askAiAvailable?: boolean;
+  onOpenAskAi?: () => void;
   children: ReactNode;
 };
 
@@ -19,6 +21,8 @@ export function AppShell({
   navigationLocked = false,
   searchAvailable = false,
   onOpenSearch,
+  askAiAvailable = false,
+  onOpenAskAi,
   children,
 }: AppShellProps) {
   const item = getNavItem(activePage);
@@ -35,6 +39,8 @@ export function AppShell({
           item={item}
           searchAvailable={searchAvailable}
           onOpenSearch={onOpenSearch}
+          askAiAvailable={askAiAvailable}
+          onOpenAskAi={onOpenAskAi}
         />
         <main className="app-shell__content">{children}</main>
       </div>

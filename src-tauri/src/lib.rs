@@ -38,6 +38,7 @@ pub fn run() {
             commands::health::db_health,
             commands::backup::backup_database,
             commands::restore::restore_database,
+            commands::ai::ask_ai_about_project,
             commands::ai_provider_configs::list_ai_provider_configs,
             commands::ai_provider_configs::get_ai_provider_config,
             commands::ai_provider_configs::create_ai_provider_config,

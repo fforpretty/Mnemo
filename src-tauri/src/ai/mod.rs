@@ -1,7 +1,4 @@
-//! AI provider adapters (HTTP) — no DB / credential access.
-//!
-//! Public surface is intentionally unused until Phase 5.3-C wires AIService.
+//! AI adapters and project-grounded ask orchestration.
 
-#![allow(dead_code)]
-
+pub mod ai_service;
 pub mod openai_compatible;

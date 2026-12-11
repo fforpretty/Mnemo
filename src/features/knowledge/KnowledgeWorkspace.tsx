@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DialogBackdrop } from "../../components/DialogBackdrop";
 import { PageHeader } from "../../components/PageHeader";
 import { AppError } from "../../services/errors";
 import {
@@ -109,6 +110,14 @@ type TagDialogState =
 
 type EntryDialogState = { kind: "closed" } | { kind: "create" };
 
+type EntryDeleteConfirmState =
+  | { kind: "closed" }
+  | {
+      kind: "open";
+      id: string;
+      message: string;
+    };
+
 type RelationshipDialogState =
   | { kind: "closed" }
   | { kind: "create-entry" }
@@ -179,6 +188,9 @@ export function KnowledgeWorkspace({
   const [entryDialog, setEntryDialog] = useState<EntryDialogState>({ kind: "closed" });
   const [entryDialogBusy, setEntryDialogBusy] = useState(false);
   const [entryDialogError, setEntryDialogError] = useState<string | null>(null);
+  const [entryDeleteConfirm, setEntryDeleteConfirm] =
+    useState<EntryDeleteConfirmState>({ kind: "closed" });
+  const [entryDeleteBusy, setEntryDeleteBusy] = useState(false);
 
   const [relDialog, setRelDialog] = useState<RelationshipDialogState>({
     kind: "closed",
@@ -999,10 +1011,27 @@ export function KnowledgeWorkspace({
     }
   }
 
+  async function openCreateEntryDialog() {
+    if (!projectWritable) {
+      return;
+    }
+    const allowed = await guardEntryLeave();
+    if (!allowed) {
+      return;
+    }
+    setEntryDialogError(null);
+    setEntryDialog({ kind: "create" });
+  }
+
   async function handleEntryCreate(values: KnowledgeEntryFormValues) {
     setEntryDialogBusy(true);
     setEntryDialogError(null);
     try {
+      // Re-check in case the open draft became dirty while the dialog was open.
+      const allowed = await guardEntryLeave();
+      if (!allowed) {
+        return;
+      }
       const created = await createKnowledgeEntry({
         projectId: project.id,
         typeId: values.typeId,
@@ -1030,29 +1059,43 @@ export function KnowledgeWorkspace({
   }
 
   async function handleDeleteEntry() {
-    if (!projectWritable || !loadedEntry) {
+    if (!projectWritable || !loadedEntry || entryDeleteConfirm.kind === "open") {
       return;
     }
     setActionError(null);
+    const id = loadedEntry.id;
+    const fallbackName = loadedEntry.name;
     try {
-      const preview = await previewDeleteKnowledgeEntry(loadedEntry.id);
-      const entryName = preview.name || loadedEntry.name;
-      const confirmed = window.confirm(
+      const preview = await previewDeleteKnowledgeEntry(id);
+      const entryName = preview.name || fallbackName;
+      const message =
         preview.relationship_count > 0
           ? `Delete entry “${entryName}”? It has ${preview.relationship_count} relationship${
               preview.relationship_count === 1 ? "" : "s"
             }, which will also be removed.`
-          : `Delete entry “${entryName}”? This cannot be undone.`,
-      );
-      if (!confirmed) {
-        return;
-      }
-      const id = loadedEntry.id;
+          : `Delete entry “${entryName}”? This cannot be undone.`;
+      setEntryDeleteConfirm({ kind: "open", id, message });
+    } catch (error) {
+      setActionError(formatError(error));
+    }
+  }
+
+  async function confirmDeleteEntry() {
+    if (entryDeleteConfirm.kind !== "open" || entryDeleteBusy) {
+      return;
+    }
+    const id = entryDeleteConfirm.id;
+    setEntryDeleteBusy(true);
+    setActionError(null);
+    try {
       await deleteKnowledgeEntry(id);
+      setEntryDeleteConfirm({ kind: "closed" });
       clearSelection();
       await refreshEntries(selectedTypeIdRef.current, selectedTagIdRef.current);
     } catch (error) {
       setActionError(formatError(error));
+    } finally {
+      setEntryDeleteBusy(false);
     }
   }
 
@@ -1358,10 +1401,7 @@ export function KnowledgeWorkspace({
           error={entriesError}
           filterLabel={filterLabel}
           onSelect={(id) => void handleSelectEntry(id)}
-          onCreate={() => {
-            setEntryDialogError(null);
-            setEntryDialog({ kind: "create" });
-          }}
+          onCreate={() => void openCreateEntryDialog()}
         />
 
         <KnowledgeEntryDetail
@@ -1440,6 +1480,44 @@ export function KnowledgeWorkspace({
           }}
           onSubmit={handleEntryCreate}
         />
+      ) : null}
+
+      {entryDeleteConfirm.kind === "open" ? (
+        <DialogBackdrop
+          onClose={
+            entryDeleteBusy
+              ? () => undefined
+              : () => setEntryDeleteConfirm({ kind: "closed" })
+          }
+        >
+          <div
+            className="dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="knowledge-entry-delete-title"
+          >
+            <h2 id="knowledge-entry-delete-title" className="dialog__title">
+              Delete entry
+            </h2>
+            <p>{entryDeleteConfirm.message}</p>
+            <div className="dialog__actions">
+              <button
+                type="button"
+                disabled={entryDeleteBusy}
+                onClick={() => setEntryDeleteConfirm({ kind: "closed" })}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={entryDeleteBusy}
+                onClick={() => void confirmDeleteEntry()}
+              >
+                {entryDeleteBusy ? "Deleting…" : "Delete"}
+              </button>
+            </div>
+          </div>
+        </DialogBackdrop>
       ) : null}
 
       {relDialog.kind === "create-entry" ? (

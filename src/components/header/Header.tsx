@@ -4,24 +4,37 @@ type HeaderProps = {
   item: NavItem;
   searchAvailable?: boolean;
   onOpenSearch?: () => void;
+  askAiAvailable?: boolean;
+  onOpenAskAi?: () => void;
 };
 
 export function Header({
   item,
   searchAvailable = false,
   onOpenSearch,
+  askAiAvailable = false,
+  onOpenAskAi,
 }: HeaderProps) {
+  const showActions = searchAvailable || askAiAvailable;
+
   return (
     <header className="app-header">
       <div className="app-header__text">
         <h1 className="app-header__title">{item.label}</h1>
         <p className="app-header__description">{item.description}</p>
       </div>
-      {searchAvailable ? (
+      {showActions ? (
         <div className="app-header__actions">
-          <button type="button" onClick={onOpenSearch}>
-            Search
-          </button>
+          {searchAvailable ? (
+            <button type="button" onClick={onOpenSearch}>
+              Search
+            </button>
+          ) : null}
+          {askAiAvailable ? (
+            <button type="button" onClick={onOpenAskAi}>
+              Ask AI
+            </button>
+          ) : null}
         </div>
       ) : null}
     </header>

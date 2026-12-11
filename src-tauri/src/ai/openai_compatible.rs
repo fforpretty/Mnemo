@@ -75,6 +75,17 @@ impl Default for ChatCompletionsAdapter {
     }
 }
 
+/// Minimal seam so AIService tests can replace HTTP without a plugin framework.
+pub trait ChatCompletionsClient {
+    fn complete(&self, request: &ChatCompletionRequest) -> Result<ChatCompletionResult, AppError>;
+}
+
+impl ChatCompletionsClient for ChatCompletionsAdapter {
+    fn complete(&self, request: &ChatCompletionRequest) -> Result<ChatCompletionResult, AppError> {
+        ChatCompletionsAdapter::complete(self, request)
+    }
+}
+
 impl ChatCompletionsAdapter {
     pub fn new() -> Self {
         Self::default()
@@ -86,7 +97,10 @@ impl ChatCompletionsAdapter {
         self
     }
 
-    pub fn complete(&self, request: &ChatCompletionRequest) -> Result<ChatCompletionResult, AppError> {
+    pub fn complete(
+        &self,
+        request: &ChatCompletionRequest,
+    ) -> Result<ChatCompletionResult, AppError> {
         if request.api_key.trim().is_empty() {
             return Err(AppError::Validation("api_key is required".to_string()));
         }
@@ -94,7 +108,9 @@ impl ChatCompletionsAdapter {
             return Err(AppError::Validation("model is required".to_string()));
         }
         if request.messages.is_empty() {
-            return Err(AppError::Validation("messages must not be empty".to_string()));
+            return Err(AppError::Validation(
+                "messages must not be empty".to_string(),
+            ));
         }
 
         let url = chat_completions_url(&request.base_url);
@@ -170,9 +186,7 @@ fn map_http_status(status: u16) -> AppError {
 fn map_transport_error(transport: &ureq::Transport) -> AppError {
     // Inspect Display only to classify timeout; never forward it to AppError messages.
     let message = transport.to_string().to_ascii_lowercase();
-    if message.contains("timed out")
-        || message.contains("timeout")
-        || message.contains("time out")
+    if message.contains("timed out") || message.contains("timeout") || message.contains("time out")
     {
         return AppError::AiTimeout;
     }
@@ -193,7 +207,9 @@ fn read_body_capped(response: ureq::Response) -> Result<Vec<u8>, AppError> {
         }
     }
 
-    let mut reader = response.into_reader().take((MAX_RESPONSE_BODY_BYTES as u64) + 1);
+    let mut reader = response
+        .into_reader()
+        .take((MAX_RESPONSE_BODY_BYTES as u64) + 1);
     let mut buf = Vec::new();
     reader
         .read_to_end(&mut buf)
@@ -266,9 +282,7 @@ mod tests {
             let join = thread::spawn(move || {
                 // Accept a small burst of connections for redirect / multi-hit tests.
                 for _ in 0..8 {
-                    listener
-                        .set_nonblocking(false)
-                        .ok();
+                    listener.set_nonblocking(false).ok();
                     let Ok((mut stream, _)) = listener.accept() else {
                         break;
                     };
@@ -373,7 +387,10 @@ mod tests {
         for (k, v) in headers {
             response.push_str(&format!("{k}: {v}\r\n"));
         }
-        if !headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("Content-Length")) {
+        if !headers
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("Content-Length"))
+        {
             response.push_str(&format!("Content-Length: {}\r\n", body.len()));
         }
         response.push_str("Connection: close\r\n\r\n");
@@ -453,7 +470,9 @@ mod tests {
 
         let captured = server.first_request();
         assert!(
-            captured.method_path.starts_with("POST /v1/chat/completions"),
+            captured
+                .method_path
+                .starts_with("POST /v1/chat/completions"),
             "path was {}",
             captured.method_path
         );
@@ -482,7 +501,8 @@ mod tests {
     fn complete_with_path_prefix_base_url() {
         let server = MockServer::spawn(|req, stream| {
             assert!(
-                req.method_path.starts_with("POST /openai/v1/chat/completions"),
+                req.method_path
+                    .starts_with("POST /openai/v1/chat/completions"),
                 "got {}",
                 req.method_path
             );
@@ -504,8 +524,12 @@ mod tests {
 
     #[test]
     fn http_error_statuses_map_to_ai_http_without_leaking_body_or_key() {
-        for status in ["400 Bad Request", "401 Unauthorized", "429 Too Many Requests", "500 Internal Server Error"]
-        {
+        for status in [
+            "400 Bad Request",
+            "401 Unauthorized",
+            "429 Too Many Requests",
+            "500 Internal Server Error",
+        ] {
             let leak_body = format!(
                 r#"{{"error":{{"message":"secret {TEST_KEY} bearer leak","type":"invalid_request_error"}}}}"#
             );
@@ -523,10 +547,16 @@ mod tests {
                 .complete(&sample_request(&server.base_url()))
                 .expect_err("http error");
 
-            assert!(matches!(err, AppError::AiHttp), "status {status} -> {err:?}");
+            assert!(
+                matches!(err, AppError::AiHttp),
+                "status {status} -> {err:?}"
+            );
             let message = err.to_string();
             assert!(!message.contains(TEST_KEY), "leaked key in {message}");
-            assert!(!message.to_ascii_lowercase().contains("bearer"), "leaked bearer");
+            assert!(
+                !message.to_ascii_lowercase().contains("bearer"),
+                "leaked bearer"
+            );
             assert!(!message.contains("invalid_request_error"));
             assert_eq!(CommandError::from(err).code, "AI_HTTP");
         }
@@ -581,7 +611,12 @@ mod tests {
                             || v.contains(TEST_KEY)),
                     "redirect target must not receive Authorization"
                 );
-                write_response(stream, "200 OK", &[("Content-Type", "application/json")], "{}");
+                write_response(
+                    stream,
+                    "200 OK",
+                    &[("Content-Type", "application/json")],
+                    "{}",
+                );
             });
 
             let location = format!("{}/v1/chat/completions", target.base_url());
@@ -652,10 +687,7 @@ mod tests {
             .with_timeout(Duration::from_secs(10))
             .complete(&sample_request(&server.base_url()))
             .expect_err("chunked too large");
-        assert!(
-            matches!(err, AppError::AiResponseTooLarge),
-            "got {err:?}"
-        );
+        assert!(matches!(err, AppError::AiResponseTooLarge), "got {err:?}");
     }
 
     #[test]

@@ -1,4 +1,9 @@
 import { useEffect, useState } from "react";
+import { ProjectAskAiDialog } from "./features/ai/ProjectAskAiDialog";
+import {
+  exclusiveHeaderDialogState,
+  isProjectWorkspaceActionAvailable,
+} from "./features/ai/projectAskAi";
 import { ProjectSearchDialog } from "./features/search/ProjectSearchDialog";
 import { installAppCloseGuard } from "./features/writing/appCloseGuard";
 import { EditorLeaveDialog } from "./features/writing/EditorLeaveDialog";
@@ -34,11 +39,13 @@ export function App() {
     null,
   );
   const [searchOpen, setSearchOpen] = useState(false);
+  const [askAiOpen, setAskAiOpen] = useState(false);
 
   useEffect(() => installAppCloseGuard(), []);
 
   useEffect(() => {
     setSearchOpen(false);
+    setAskAiOpen(false);
   }, [workspaceProjectId, activePage]);
 
   function clearDeepLinks() {
@@ -52,6 +59,7 @@ export function App() {
     clearDeepLinks();
     setWorkspaceProjectId(null);
     setSearchOpen(false);
+    setAskAiOpen(false);
     setActivePage("settings");
   }
 
@@ -151,9 +159,11 @@ export function App() {
     }
   }
 
-  const searchAvailable =
-    workspaceProjectId !== null &&
-    (activePage === "writing" || activePage === "knowledge");
+  const searchAvailable = isProjectWorkspaceActionAvailable(
+    activePage,
+    workspaceProjectId,
+  );
+  const askAiAvailable = searchAvailable;
 
   return (
     <>
@@ -163,9 +173,21 @@ export function App() {
         navigationLocked={restoreBusy}
         searchAvailable={searchAvailable}
         onOpenSearch={() => {
-          if (searchAvailable) {
-            setSearchOpen(true);
+          if (!searchAvailable) {
+            return;
           }
+          const next = exclusiveHeaderDialogState("search");
+          setSearchOpen(next.searchOpen);
+          setAskAiOpen(next.askAiOpen);
+        }}
+        askAiAvailable={askAiAvailable}
+        onOpenAskAi={() => {
+          if (!askAiAvailable) {
+            return;
+          }
+          const next = exclusiveHeaderDialogState("askAi");
+          setSearchOpen(next.searchOpen);
+          setAskAiOpen(next.askAiOpen);
         }}
       >
         {renderPage(activePage, {
@@ -185,6 +207,14 @@ export function App() {
           projectId={workspaceProjectId}
           onClose={() => setSearchOpen(false)}
           onSelect={(hit) => void handleSearchSelect(hit)}
+        />
+      ) : null}
+      {askAiOpen && workspaceProjectId ? (
+        <ProjectAskAiDialog
+          projectId={workspaceProjectId}
+          onClose={() => setAskAiOpen(false)}
+          onOpenChapter={openWritingChapter}
+          onOpenKnowledgeEntry={openKnowledgeEntry}
         />
       ) : null}
       <EditorLeaveDialog />

@@ -3,8 +3,7 @@ use uuid::Uuid;
 
 use crate::error::AppError;
 use crate::models::{
-    AiProviderConfig, AiProviderConfigDto, CreateAiProviderConfigInput,
-    UpdateAiProviderConfigInput,
+    AiProviderConfig, AiProviderConfigDto, CreateAiProviderConfigInput, UpdateAiProviderConfigInput,
 };
 use crate::repositories::ai_provider_config_repository;
 use crate::services::credential_store::{map_credential_error, CredentialPort};
@@ -12,19 +11,25 @@ use crate::time_util::utc_now_iso;
 
 const MAX_TEXT_LEN: usize = 200;
 
-pub fn list_provider_configs(
-    connection: &Connection,
-) -> Result<Vec<AiProviderConfig>, AppError> {
+pub fn list_provider_configs(connection: &Connection) -> Result<Vec<AiProviderConfig>, AppError> {
     ai_provider_config_repository::list(connection)
+}
+
+/// Returns the single enabled provider row, if any (partial unique index enforces ≤1).
+pub fn get_enabled_provider_config(
+    connection: &Connection,
+) -> Result<Option<AiProviderConfig>, AppError> {
+    Ok(list_provider_configs(connection)?
+        .into_iter()
+        .find(|config| config.enabled))
 }
 
 pub fn get_provider_config(
     connection: &Connection,
     id: &str,
 ) -> Result<AiProviderConfig, AppError> {
-    ai_provider_config_repository::get_by_id(connection, id)?.ok_or_else(|| {
-        AppError::NotFound(format!("ai provider config not found: {id}"))
-    })
+    ai_provider_config_repository::get_by_id(connection, id)?
+        .ok_or_else(|| AppError::NotFound(format!("ai provider config not found: {id}")))
 }
 
 pub fn create_provider_config(
@@ -306,9 +311,7 @@ pub(crate) fn normalize_base_url(input: &str) -> Result<String, AppError> {
 
     let path_trimmed = path.trim_end_matches('/');
     if path_trimmed.eq_ignore_ascii_case("/v1")
-        || path_trimmed
-            .to_ascii_lowercase()
-            .ends_with("/v1")
+        || path_trimmed.to_ascii_lowercase().ends_with("/v1")
     {
         return Err(AppError::Validation(
             "base_url must not end with /v1; the client appends /v1/chat/completions".to_string(),
@@ -509,17 +512,17 @@ mod tests {
              ) VALUES ('e2', 'Two', 'https://example.com', 'm', 1, ?1, ?1)",
             [now],
         );
-        assert!(result.is_err(), "partial unique index must reject second enabled");
+        assert!(
+            result.is_err(),
+            "partial unique index must reject second enabled"
+        );
     }
 
     #[test]
     fn validation_rejects_blank_name_and_model() {
         let connection = open_test_db();
         assert!(matches!(
-            create_provider_config(
-                &connection,
-                sample_create("  ", "https://example.com", "m"),
-            ),
+            create_provider_config(&connection, sample_create("  ", "https://example.com", "m"),),
             Err(AppError::Validation(_))
         ));
         assert!(matches!(
@@ -582,8 +585,7 @@ mod tests {
         assert!(!created.has_credential);
 
         let secret = "sk-test-not-a-real-key";
-        let with_key =
-            set_api_key(&connection, &credentials, &created.id, secret).expect("set");
+        let with_key = set_api_key(&connection, &credentials, &created.id, secret).expect("set");
         assert!(with_key.has_credential);
         assert!(serde_json::to_string(&with_key)
             .unwrap()
@@ -640,8 +642,7 @@ mod tests {
         .expect("create");
         let secret = "sk-super-secret-value-do-not-leak";
         set_api_key(&connection, &credentials, &created.id, secret).expect("set");
-        let dto =
-            get_provider_config_dto(&connection, &credentials, &created.id).expect("get");
+        let dto = get_provider_config_dto(&connection, &credentials, &created.id).expect("get");
         let encoded = serde_json::to_string(&dto).unwrap();
         assert!(!encoded.contains(secret));
         assert!(!encoded.contains("api_key"));

@@ -9,16 +9,15 @@ pub mod tag;
 pub mod volume;
 
 pub use ai_provider_config::{
-    AiProviderConfig, AiProviderConfigDto, CreateAiProviderConfigInput,
-    UpdateAiProviderConfigInput,
+    AiProviderConfig, AiProviderConfigDto, CreateAiProviderConfigInput, UpdateAiProviderConfigInput,
 };
 pub use chapter::{
     Chapter, ChapterStatus, ChapterSummary, CreateChapterInput, SaveChapterContentInput,
     UpdateChapterInput,
 };
 pub use knowledge_entry::{
-    CreateKnowledgeEntryInput, KnowledgeEntry, KnowledgeEntryDeletePreview,
-    KnowledgeEntrySummary, UpdateKnowledgeEntryInput,
+    CreateKnowledgeEntryInput, KnowledgeEntry, KnowledgeEntryDeletePreview, KnowledgeEntrySummary,
+    UpdateKnowledgeEntryInput,
 };
 pub use knowledge_type::{
     CreateCustomKnowledgeTypeInput, KnowledgeType, KnowledgeTypeDeletePreview,
@@ -35,6 +34,4 @@ pub use relationship::{
 };
 pub use search::{escape_like_pattern, SearchHit, SearchProjectInput};
 pub use tag::{CreateTagInput, RenameTagInput, Tag, TagDeletePreview};
-pub use volume::{
-    CreateVolumeInput, DeletePreview, MoveDirection, UpdateVolumeInput, Volume,
-};
+pub use volume::{CreateVolumeInput, DeletePreview, MoveDirection, UpdateVolumeInput, Volume};

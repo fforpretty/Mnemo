@@ -1,7 +1,5 @@
 import { AppError } from "../../services/errors";
-
-const GENERIC_FAILURE =
-  "Something went wrong while asking AI. Please try again.";
+import { getLocale, t, type Locale } from "../../i18n";
 
 /**
  * Maps invoke / AppError codes from the AI ask path to short, safe UI copy.
@@ -10,78 +8,85 @@ const GENERIC_FAILURE =
  * AI_RESPONSE_TOO_LARGE, CREDENTIAL_*, VALIDATION, NOT_FOUND, IO, …
  * Messages for unit AI variants are fixed and already redacted.
  */
-export function formatAskAiError(error: unknown): string {
+export function formatAskAiError(
+  error: unknown,
+  locale: Locale = getLocale(),
+): string {
   if (error instanceof AppError) {
     switch (error.code) {
       case "AI_TIMEOUT":
-        return "The AI service timed out. Please try again later.";
+        return t("errors.askAi.timeout", locale);
       case "AI_HTTP":
-        return "The AI service could not process the request. Check the service status or provider settings.";
+        return t("errors.askAi.http", locale);
       case "AI_PROTOCOL":
-        return "The AI service returned a response that could not be understood.";
+        return t("errors.askAi.protocol", locale);
       case "AI_RESPONSE_TOO_LARGE":
-        return "The AI service response exceeded the allowed size.";
+        return t("errors.askAi.responseTooLarge", locale);
       case "CREDENTIAL_UNAVAILABLE":
-        return "The system credential store is unavailable. Check Windows Credential Manager access, then retry.";
+        return t("errors.askAi.credentialUnavailable", locale);
       case "CREDENTIAL_INVALID":
-        return "The saved API key is invalid. Set a new key in Settings → AI Provider.";
+        return t("errors.askAi.credentialInvalid", locale);
       case "CREDENTIAL_FAILED":
-        return "Could not read the API key from the system credential store. Try again from Settings.";
+        return t("errors.askAi.credentialFailed", locale);
       case "NOT_FOUND":
-        return "That project could not be found. It may have been removed.";
+        return t("errors.askAi.notFound", locale);
       case "DATABASE_UNAVAILABLE":
-        return "The database is temporarily unavailable. Try again after restore finishes.";
+        return t("errors.askAi.databaseUnavailable", locale);
       case "IO":
-        return "Could not reach the AI service. Check the network or local provider address.";
+        return t("errors.askAi.io", locale);
       case "VALIDATION":
-        return formatAskAiValidationMessage(error.message);
+        return formatAskAiValidationMessage(error.message, locale);
       case "INTERNAL":
-        return GENERIC_FAILURE;
+        return t("errors.askAi.generic", locale);
       default:
-        // Known codes only: never echo arbitrary payloads from unknown shapes.
-        return GENERIC_FAILURE;
+        return t("errors.askAi.generic", locale);
     }
   }
 
-  // Non-AppError: do not surface raw Error.message (may be unsafe).
-  return GENERIC_FAILURE;
+  return t("errors.askAi.generic", locale);
 }
 
 /**
  * VALIDATION messages from AIService / Adapter are fixed English strings.
- * Map known ones; fall back without echoing unexpected text.
+ * Map known ones by English substring; never echo unexpected text.
  */
-export function formatAskAiValidationMessage(message: string): string {
+export function formatAskAiValidationMessage(
+  message: string,
+  locale: Locale = getLocale(),
+): string {
   const normalized = message.trim().toLowerCase();
 
   if (normalized.includes("no ai provider is enabled")) {
-    return "No AI provider is enabled. Enable one in Settings → AI Provider.";
+    return t("errors.askAi.validation.noProvider", locale);
   }
   if (normalized.includes("api key is not configured")) {
-    return "No API key is saved for the enabled provider. Set a key in Settings → AI Provider.";
+    return t("errors.askAi.validation.noApiKey", locale);
   }
   if (normalized.includes("question is required")) {
-    return "Enter a question before asking.";
+    return t("errors.askAi.validation.questionRequired", locale);
   }
   if (normalized.includes("question must be at most")) {
-    return "That question is too long. Shorten it and try again.";
+    return t("errors.askAi.validation.questionTooLong", locale);
   }
   if (
     normalized.includes("project_id is required") ||
     normalized.includes("project_id must be a valid uuid")
   ) {
-    return "The current project is invalid. Re-open the project and try again.";
+    return t("errors.askAi.validation.invalidProject", locale);
   }
   if (normalized.includes("api_key is required")) {
-    return "No API key is available for this request. Set a key in Settings → AI Provider.";
+    return t("errors.askAi.validation.apiKeyRequired", locale);
   }
 
-  return "The request could not be validated. Check your question and AI provider settings.";
+  return t("errors.askAi.validation.generic", locale);
 }
 
-export function formatAskAiNavigationError(kind: "chapter" | "knowledge_entry"): string {
+export function formatAskAiNavigationError(
+  kind: "chapter" | "knowledge_entry",
+  locale: Locale = getLocale(),
+): string {
   if (kind === "chapter") {
-    return "Could not open this chapter. If you have unsaved edits, save or discard them and try again.";
+    return t("errors.askAi.nav.chapter", locale);
   }
-  return "Could not open this knowledge entry. If you have unsaved edits, save or discard them and try again.";
+  return t("errors.askAi.nav.knowledgeEntry", locale);
 }

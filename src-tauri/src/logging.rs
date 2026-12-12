@@ -71,8 +71,8 @@ mod tests {
 
     use log::{Level, Record};
 
-    use crate::diagnostics::{self, format_diag_message, DiagEvent, TARGET_STARTUP};
     use crate::db::open_and_migrate;
+    use crate::diagnostics::{self, format_diag_message, DiagEvent, TARGET_STARTUP};
 
     use super::{MAX_ARCHIVED_LOG_FILES, MAX_LOG_FILE_BYTES};
 
@@ -184,7 +184,10 @@ mod tests {
             None,
         );
         let _ = Record::builder()
-            .args(format_args!("{}", format_diag_message(DiagEvent::AppStart, None, None)))
+            .args(format_args!(
+                "{}",
+                format_diag_message(DiagEvent::AppStart, None, None)
+            ))
             .level(Level::Info)
             .target(TARGET_STARTUP)
             .build();

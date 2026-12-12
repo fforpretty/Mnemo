@@ -1,14 +1,20 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocaleState } from "../../i18n";
 import {
   canStartSourceNavigation,
   canSubmitAskAi,
   exclusiveHeaderDialogState,
+  formatAskAiNavErrorKind,
   isProjectWorkspaceActionAvailable,
   navigateAskAiSource,
   resolveAskAiSourceNavigation,
   shouldApplyAskAiResult,
   sourceTypeLabel,
 } from "./projectAskAi";
+
+beforeEach(() => {
+  setLocaleState("en-US");
+});
 
 describe("isProjectWorkspaceActionAvailable", () => {
   it("matches Search/Ask AI gate: writing/knowledge with a project id", () => {
@@ -79,8 +85,10 @@ describe("shouldApplyAskAiResult", () => {
 
 describe("sourceTypeLabel", () => {
   it("maps backend source types to readable labels", () => {
-    expect(sourceTypeLabel("chapter")).toBe("Chapter");
-    expect(sourceTypeLabel("knowledge_entry")).toBe("Knowledge");
+    expect(sourceTypeLabel("chapter", "en-US")).toBe("Chapter");
+    expect(sourceTypeLabel("knowledge_entry", "en-US")).toBe("Knowledge");
+    expect(sourceTypeLabel("chapter", "zh-Hans")).toBe("章节");
+    expect(sourceTypeLabel("knowledge_entry", "zh-Hans")).toBe("知识");
   });
 });
 
@@ -158,7 +166,7 @@ describe("navigateAskAiSource", () => {
       onOpenKnowledgeEntry,
     });
 
-    expect(result).toEqual({ ok: true, error: null });
+    expect(result).toEqual({ ok: true, errorKind: null });
     expect(onOpenChapter).toHaveBeenCalledWith("p-dialog", "c1");
     expect(onOpenKnowledgeEntry).not.toHaveBeenCalled();
   });
@@ -177,7 +185,7 @@ describe("navigateAskAiSource", () => {
       onOpenKnowledgeEntry,
     });
 
-    expect(result).toEqual({ ok: true, error: null });
+    expect(result).toEqual({ ok: true, errorKind: null });
     expect(onOpenKnowledgeEntry).toHaveBeenCalledWith("p-dialog", "e1");
     expect(onOpenChapter).not.toHaveBeenCalled();
   });
@@ -196,8 +204,7 @@ describe("navigateAskAiSource", () => {
       onOpenKnowledgeEntry,
     });
 
-    expect(result.ok).toBe(false);
-    expect(result.error).toMatch(/cannot be opened/i);
+    expect(result).toEqual({ ok: false, errorKind: "unknownSource" });
     expect(onOpenChapter).not.toHaveBeenCalled();
     expect(onOpenKnowledgeEntry).not.toHaveBeenCalled();
   });
@@ -214,9 +221,17 @@ describe("navigateAskAiSource", () => {
       onOpenKnowledgeEntry: vi.fn(async () => true),
     });
 
-    expect(result.ok).toBe(false);
-    expect(result.error).toMatch(/could not open this chapter/i);
-    expect(result.error).toMatch(/unsaved edits/i);
+    expect(result).toEqual({ ok: false, errorKind: "chapter" });
+  });
+});
+
+describe("formatAskAiNavErrorKind", () => {
+  it("formats nav kinds in both locales without storing English", () => {
+    expect(formatAskAiNavErrorKind("chapter", "en-US")).toMatch(/chapter/i);
+    expect(formatAskAiNavErrorKind("chapter", "zh-Hans")).toMatch(/章节/);
+    expect(formatAskAiNavErrorKind("unknownSource", "zh-Hans")).toBe(
+      "无法打开此来源类型。",
+    );
   });
 });
 

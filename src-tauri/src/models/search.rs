@@ -122,7 +122,10 @@ mod tests {
             matched_fields: vec!["name".to_string()],
         };
         let value = serde_json::to_value(&hit).expect("serialize");
-        assert_eq!(value.get("kind"), Some(&Value::String("knowledge_entry".into())));
+        assert_eq!(
+            value.get("kind"),
+            Some(&Value::String("knowledge_entry".into()))
+        );
         assert_eq!(
             value,
             json!({

@@ -17,10 +17,7 @@ pub fn list(connection: &Connection) -> Result<Vec<AiProviderConfig>, AppError> 
     Ok(configs)
 }
 
-pub fn get_by_id(
-    connection: &Connection,
-    id: &str,
-) -> Result<Option<AiProviderConfig>, AppError> {
+pub fn get_by_id(connection: &Connection, id: &str) -> Result<Option<AiProviderConfig>, AppError> {
     connection
         .query_row(
             "SELECT id, display_name, base_url, model, enabled, created_at, updated_at
@@ -51,10 +48,7 @@ pub fn insert(connection: &Connection, config: &AiProviderConfig) -> Result<(), 
     Ok(())
 }
 
-pub fn update_metadata(
-    connection: &Connection,
-    config: &AiProviderConfig,
-) -> Result<(), AppError> {
+pub fn update_metadata(connection: &Connection, config: &AiProviderConfig) -> Result<(), AppError> {
     let changed = connection.execute(
         "UPDATE ai_provider_configs
          SET display_name = ?2, base_url = ?3, model = ?4, updated_at = ?5

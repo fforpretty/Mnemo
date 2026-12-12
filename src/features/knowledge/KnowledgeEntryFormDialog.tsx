@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { DialogBackdrop } from "../../components/DialogBackdrop";
+import { knowledgeTypeDisplayName, useT } from "../../i18n";
 import type { KnowledgeType } from "../../types/knowledgeType";
 
 export type KnowledgeEntryFormValues = {
@@ -24,6 +25,7 @@ export function KnowledgeEntryFormDialog({
   onClose,
   onSubmit,
 }: KnowledgeEntryFormDialogProps) {
+  const t = useT();
   const titleId = useId();
   const initialType =
     defaultTypeId && types.some((item) => item.id === defaultTypeId)
@@ -43,11 +45,11 @@ export function KnowledgeEntryFormDialog({
     event.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) {
-      setLocalError("Entry name is required.");
+      setLocalError(t("knowledge.entries.nameRequired"));
       return;
     }
     if (!typeId) {
-      setLocalError("Select a knowledge type.");
+      setLocalError(t("knowledge.entries.selectType"));
       return;
     }
     setLocalError(null);
@@ -63,11 +65,14 @@ export function KnowledgeEntryFormDialog({
         aria-labelledby={titleId}
       >
         <h2 id={titleId} className="dialog__title">
-          Create knowledge entry
+          {t("knowledge.entries.create")}
         </h2>
-        <form className="form-stack" onSubmit={(event) => void handleSubmit(event)}>
+        <form
+          className="form-stack"
+          onSubmit={(event) => void handleSubmit(event)}
+        >
           <label className="field">
-            <span>Name</span>
+            <span>{t("common.name")}</span>
             <input
               value={name}
               onChange={(event) => setName(event.target.value)}
@@ -76,7 +81,7 @@ export function KnowledgeEntryFormDialog({
             />
           </label>
           <label className="field">
-            <span>Type</span>
+            <span>{t("knowledge.fields.type")}</span>
             <select
               value={typeId}
               onChange={(event) => setTypeId(event.target.value)}
@@ -84,8 +89,8 @@ export function KnowledgeEntryFormDialog({
             >
               {types.map((type) => (
                 <option key={type.id} value={type.id}>
-                  {type.name}
-                  {type.is_builtin ? " (built-in)" : ""}
+                  {knowledgeTypeDisplayName(type)}
+                  {type.is_builtin ? t("knowledge.builtin.suffix") : ""}
                 </option>
               ))}
             </select>
@@ -95,10 +100,10 @@ export function KnowledgeEntryFormDialog({
           ) : null}
           <div className="dialog__actions">
             <button type="submit" disabled={busy || types.length === 0}>
-              Create
+              {t("common.create")}
             </button>
             <button type="button" onClick={onClose} disabled={busy}>
-              Cancel
+              {t("common.cancel")}
             </button>
           </div>
         </form>

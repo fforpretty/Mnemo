@@ -107,9 +107,7 @@ pub fn archive_project(connection: &Connection, id: &str) -> Result<Project, App
 fn normalize_name(name: &str) -> Result<String, AppError> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
-        return Err(AppError::Validation(
-            "project name is required".to_string(),
-        ));
+        return Err(AppError::Validation("project name is required".to_string()));
     }
     Ok(trimmed.to_string())
 }

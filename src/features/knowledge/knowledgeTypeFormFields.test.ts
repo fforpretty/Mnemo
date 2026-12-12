@@ -44,7 +44,7 @@ describe("knowledgeTypeFormFields", () => {
     if (loaded.ok) {
       return;
     }
-    expect(loaded.error).toContain("not valid JSON");
+    expect(loaded.kind).toBe("invalidJson");
   });
 
   it("new fields are not key-locked by default", () => {
@@ -57,18 +57,18 @@ describe("knowledgeTypeFormFields", () => {
       validateEditableFields([
         createEditableField({ key: " ", label: "A", type: "text" }),
       ]),
-    ).toContain("key is required");
+    ).toEqual({ kind: "keyRequired", index: 1 });
     expect(
       validateEditableFields([
         createEditableField({ key: "a", label: " ", type: "text" }),
       ]),
-    ).toContain("label is required");
+    ).toEqual({ kind: "labelRequired", index: 1 });
     expect(
       validateEditableFields([
         createEditableField({ key: "a", label: "A", type: "text" }),
         createEditableField({ key: " a ", label: "B", type: "number" }),
       ]),
-    ).toContain("Duplicate field key");
+    ).toEqual({ kind: "duplicateKey", key: "a" });
   });
 
   it("serializes four field types to canonical schema", () => {

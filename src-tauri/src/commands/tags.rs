@@ -35,10 +35,7 @@ pub fn rename_tag(db: State<'_, Db>, id: String, name: String) -> Result<Tag, Co
 }
 
 #[tauri::command]
-pub fn preview_delete_tag(
-    db: State<'_, Db>,
-    id: String,
-) -> Result<TagDeletePreview, CommandError> {
+pub fn preview_delete_tag(db: State<'_, Db>, id: String) -> Result<TagDeletePreview, CommandError> {
     let connection = lock_db(&db)?;
     Ok(tag_service::preview_delete_tag(&connection, &id)?)
 }

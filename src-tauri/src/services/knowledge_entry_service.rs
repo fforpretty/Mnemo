@@ -29,10 +29,7 @@ pub fn list_knowledge_entries(
     knowledge_entry_repository::list_by_project(connection, project_id, type_id, tag_id)
 }
 
-pub fn get_knowledge_entry(
-    connection: &Connection,
-    id: &str,
-) -> Result<KnowledgeEntry, AppError> {
+pub fn get_knowledge_entry(connection: &Connection, id: &str) -> Result<KnowledgeEntry, AppError> {
     let entry = knowledge_entry_repository::get_by_id(connection, id)?
         .ok_or_else(|| AppError::NotFound(format!("knowledge entry not found: {id}")))?;
     project_guard::require_existing_project(connection, &entry.project_id)?;
@@ -171,4 +168,3 @@ fn normalize_name(name: &str) -> Result<String, AppError> {
     }
     Ok(trimmed.to_string())
 }
-

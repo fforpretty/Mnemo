@@ -3,9 +3,10 @@ use rusqlite::Connection;
 use crate::db;
 use crate::error::AppError;
 use crate::models::{
-    BUILTIN_CHARACTER_ID, BUILTIN_EVENT_ID, BUILTIN_KNOWLEDGE_TYPE_IDS, BUILTIN_LOCATION_ID,
-    BUILTIN_OBJECT_ID, BUILTIN_ORGANIZATION_ID, BUILTIN_WORLD_RULE_ID, CreateCustomKnowledgeTypeInput,
-    CreateProjectInput, ProjectStatus, UpdateCustomKnowledgeTypeInput,
+    CreateCustomKnowledgeTypeInput, CreateProjectInput, ProjectStatus,
+    UpdateCustomKnowledgeTypeInput, BUILTIN_CHARACTER_ID, BUILTIN_EVENT_ID,
+    BUILTIN_KNOWLEDGE_TYPE_IDS, BUILTIN_LOCATION_ID, BUILTIN_OBJECT_ID, BUILTIN_ORGANIZATION_ID,
+    BUILTIN_WORLD_RULE_ID,
 };
 use crate::repositories::knowledge_type_repository;
 use crate::services::{knowledge_type_service, project_service};
@@ -101,8 +102,10 @@ fn different_projects_see_builtins_and_only_own_custom_types() {
     )
     .expect("custom b");
 
-    let list_a = knowledge_type_service::list_knowledge_types(&connection, &project_a).expect("list a");
-    let list_b = knowledge_type_service::list_knowledge_types(&connection, &project_b).expect("list b");
+    let list_a =
+        knowledge_type_service::list_knowledge_types(&connection, &project_a).expect("list a");
+    let list_b =
+        knowledge_type_service::list_knowledge_types(&connection, &project_b).expect("list b");
 
     assert_eq!(list_a.iter().filter(|item| item.is_builtin).count(), 6);
     assert_eq!(list_b.iter().filter(|item| item.is_builtin).count(), 6);
@@ -156,11 +159,9 @@ fn custom_knowledge_type_crud() {
     assert_eq!(updated.schema, "{}");
     assert_eq!(updated.project_id, created.project_id);
 
-    let preview = knowledge_type_service::preview_delete_custom_knowledge_type(
-        &connection,
-        &created.id,
-    )
-    .expect("preview");
+    let preview =
+        knowledge_type_service::preview_delete_custom_knowledge_type(&connection, &created.id)
+            .expect("preview");
     assert_eq!(preview.entry_count, 0);
 
     knowledge_type_service::delete_custom_knowledge_type(&connection, &created.id).expect("delete");
@@ -265,13 +266,13 @@ fn archived_project_rejects_custom_type_writes() {
     .expect_err("update on archived");
     assert!(matches!(update_err, AppError::Validation(_)));
 
-    let delete_err =
-        knowledge_type_service::delete_custom_knowledge_type(&connection, &created.id)
-            .expect_err("delete on archived");
+    let delete_err = knowledge_type_service::delete_custom_knowledge_type(&connection, &created.id)
+        .expect_err("delete on archived");
     assert!(matches!(delete_err, AppError::Validation(_)));
 
     // Reads still work for archived projects.
-    let list = knowledge_type_service::list_knowledge_types(&connection, &project_id).expect("list");
+    let list =
+        knowledge_type_service::list_knowledge_types(&connection, &project_id).expect("list");
     assert!(list.iter().any(|item| item.id == created.id));
 }
 
@@ -293,7 +294,8 @@ fn cannot_mutate_another_projects_custom_type_via_wrong_project_context() {
     .expect("type a");
 
     // Listing B must not include A's custom type.
-    let list_b = knowledge_type_service::list_knowledge_types(&connection, &project_b).expect("list b");
+    let list_b =
+        knowledge_type_service::list_knowledge_types(&connection, &project_b).expect("list b");
     assert!(!list_b.iter().any(|item| item.id == type_a.id));
 
     // Update/delete still keyed by type id + owning project writability — type_a belongs to A.
@@ -335,11 +337,9 @@ fn delete_rejected_when_entries_reference_type() {
         )
         .expect("seed entry");
 
-    let preview = knowledge_type_service::preview_delete_custom_knowledge_type(
-        &connection,
-        &custom.id,
-    )
-    .expect("preview");
+    let preview =
+        knowledge_type_service::preview_delete_custom_knowledge_type(&connection, &custom.id)
+            .expect("preview");
     assert_eq!(preview.entry_count, 1);
 
     let err = knowledge_type_service::delete_custom_knowledge_type(&connection, &custom.id)
@@ -410,7 +410,6 @@ fn update_accepts_canonical_four_type_schema() {
     )
     .expect("update schema");
 
-    let parsed: serde_json::Value =
-        serde_json::from_str(&updated.schema).expect("schema json");
+    let parsed: serde_json::Value = serde_json::from_str(&updated.schema).expect("schema json");
     assert_eq!(parsed["fields"].as_array().unwrap().len(), 4);
 }

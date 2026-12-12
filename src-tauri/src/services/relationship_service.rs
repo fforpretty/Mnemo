@@ -7,7 +7,9 @@ use crate::models::{
     CreateEntryRelationshipInput, EntryRelationshipView, KnowledgeEntry, Relationship,
     UpdateRelationshipInput, ENTITY_TYPE_CHAPTER, ENTITY_TYPE_KNOWLEDGE_ENTRY,
 };
-use crate::repositories::{chapter_repository, knowledge_entry_repository, relationship_repository};
+use crate::repositories::{
+    chapter_repository, knowledge_entry_repository, relationship_repository,
+};
 use crate::services::project_guard;
 use crate::time_util::utc_now_iso;
 

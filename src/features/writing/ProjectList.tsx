@@ -1,5 +1,6 @@
 import { EmptyState } from "../../components/EmptyState";
 import { PageHeader } from "../../components/PageHeader";
+import { useT } from "../../i18n";
 import { formatProjectStatus, type Project } from "../../types/project";
 
 type ProjectListProps = {
@@ -34,6 +35,7 @@ export function ProjectList({
   description = null,
   note = null,
 }: ProjectListProps) {
+  const t = useT();
   const showHeading = Boolean(title);
 
   const filterControl = (
@@ -43,13 +45,13 @@ export function ProjectList({
         checked={showArchived}
         onChange={(event) => onShowArchivedChange(event.target.checked)}
       />
-      Show archived projects
+      {t("writing.projects.showArchived")}
     </label>
   );
 
   const createButton = (
     <button type="button" onClick={onCreate}>
-      New project
+      {t("writing.projects.new")}
     </button>
   );
 
@@ -78,16 +80,20 @@ export function ProjectList({
           </>
         )}
 
-        {loading ? <p className="status">Loading projects…</p> : null}
+        {loading ? <p className="status">{t("writing.projects.loading")}</p> : null}
         {error ? <p className="status status--error">{error}</p> : null}
 
         {!loading && !error && projects.length === 0 ? (
           <EmptyState
-            title={showArchived ? "No projects found" : "No projects yet"}
+            title={
+              showArchived
+                ? t("writing.projects.emptyFiltered.title")
+                : t("writing.projects.empty.title")
+            }
             description={
               showArchived
-                ? "There are no projects in the database, or none match this filter."
-                : "Create a project to start organizing volumes and chapters. Data is saved locally in SQLite. Archived projects are hidden until you enable the filter above."
+                ? t("writing.projects.emptyFiltered.description")
+                : t("writing.projects.empty.description")
             }
           />
         ) : null}
@@ -101,19 +107,19 @@ export function ProjectList({
                   <div className="project-list__body">
                     <h3 className="project-list__name">{project.name}</h3>
                     <p className="project-list__description">
-                      {project.description || "No description"}
+                      {project.description || t("writing.projects.noDescription")}
                     </p>
                     <dl className="project-list__meta">
                       <div>
-                        <dt>Status</dt>
+                        <dt>{t("common.status")}</dt>
                         <dd>{formatProjectStatus(project.status)}</dd>
                       </div>
                       <div>
-                        <dt>Created</dt>
+                        <dt>{t("writing.projects.meta.created")}</dt>
                         <dd>{formatTimestamp(project.created_at)}</dd>
                       </div>
                       <div>
-                        <dt>Updated</dt>
+                        <dt>{t("writing.projects.meta.updated")}</dt>
                         <dd>{formatTimestamp(project.updated_at)}</dd>
                       </div>
                     </dl>
@@ -124,21 +130,23 @@ export function ProjectList({
                       className="button--primary"
                       onClick={() => onOpen(project)}
                     >
-                      Open
+                      {t("common.open")}
                     </button>
                     <button
                       type="button"
                       disabled={archived}
                       onClick={() => onEdit(project)}
                     >
-                      Edit
+                      {t("common.edit")}
                     </button>
                     <button
                       type="button"
                       disabled={archived}
                       onClick={() => onArchive(project)}
                     >
-                      {archived ? "Archived" : "Archive"}
+                      {archived
+                        ? t("writing.projects.archived")
+                        : t("writing.projects.archive")}
                     </button>
                   </div>
                 </li>

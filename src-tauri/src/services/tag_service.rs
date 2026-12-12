@@ -3,7 +3,9 @@ use uuid::Uuid;
 
 use crate::error::AppError;
 use crate::models::{CreateTagInput, KnowledgeEntry, RenameTagInput, Tag, TagDeletePreview};
-use crate::repositories::{knowledge_entry_repository, knowledge_entry_tag_repository, tag_repository};
+use crate::repositories::{
+    knowledge_entry_repository, knowledge_entry_tag_repository, tag_repository,
+};
 use crate::services::project_guard;
 use crate::time_util::utc_now_iso;
 
@@ -47,10 +49,7 @@ pub fn rename_tag(connection: &Connection, input: RenameTagInput) -> Result<Tag,
     Ok(tag)
 }
 
-pub fn preview_delete_tag(
-    connection: &Connection,
-    id: &str,
-) -> Result<TagDeletePreview, AppError> {
+pub fn preview_delete_tag(connection: &Connection, id: &str) -> Result<TagDeletePreview, AppError> {
     let existing = tag_repository::get_by_id(connection, id)?
         .ok_or_else(|| AppError::NotFound(format!("tag not found: {id}")))?;
     project_guard::require_existing_project(connection, &existing.project_id)?;

@@ -115,7 +115,10 @@ pub fn count_for_knowledge_entry(connection: &Connection, entry_id: &str) -> Res
     Ok(count)
 }
 
-pub fn delete_for_knowledge_entry(connection: &Connection, entry_id: &str) -> Result<i64, AppError> {
+pub fn delete_for_knowledge_entry(
+    connection: &Connection,
+    entry_id: &str,
+) -> Result<i64, AppError> {
     let deleted = connection.execute(
         "DELETE FROM relationships
          WHERE (source_type = ?2 AND source_id = ?1)

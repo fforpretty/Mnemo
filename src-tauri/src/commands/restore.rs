@@ -229,10 +229,7 @@ mod tests {
     #[test]
     fn restore_error_codes_are_exact_strings() {
         for (error, code) in [
-            (
-                AppError::Unavailable("u".into()),
-                "DATABASE_UNAVAILABLE",
-            ),
+            (AppError::Unavailable("u".into()), "DATABASE_UNAVAILABLE"),
             (
                 AppError::RestoreRolledBack("r".into()),
                 "RESTORE_ROLLED_BACK",

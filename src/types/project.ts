@@ -1,3 +1,5 @@
+import { getLocale, t, type Locale } from "../i18n";
+
 export type EditableProjectStatus = "active" | "on_hold" | "completed";
 
 export type ProjectStatus = EditableProjectStatus | "archived";
@@ -30,15 +32,18 @@ export const EDITABLE_PROJECT_STATUSES: readonly EditableProjectStatus[] = [
   "completed",
 ] as const;
 
-export function formatProjectStatus(status: ProjectStatus): string {
+export function formatProjectStatus(
+  status: ProjectStatus,
+  locale: Locale = getLocale(),
+): string {
   switch (status) {
     case "active":
-      return "Active";
+      return t("project.status.active", locale);
     case "on_hold":
-      return "On hold";
+      return t("project.status.on_hold", locale);
     case "completed":
-      return "Completed";
+      return t("project.status.completed", locale);
     case "archived":
-      return "Archived";
+      return t("project.status.archived", locale);
   }
 }

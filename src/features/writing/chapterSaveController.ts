@@ -12,10 +12,10 @@ export type ChapterSaveControllerDeps = {
   /** Persist a content snapshot. Must reject/throw on failure. */
   persist: (snapshot: string) => Promise<void>;
   onStatusChange?: (status: ChapterSaveStatus) => void;
-  onError?: (message: string | null) => void;
+  /** Pass `null` to clear; otherwise the raw failure for locale-aware formatting. */
+  onError?: (error: unknown | null) => void;
   /** Called synchronously after a successful persist, before follow-up checks. */
   onBaselineCommit?: (snapshot: string) => void;
-  formatError?: (error: unknown) => string;
 };
 
 export type ChapterSaveController = {
@@ -34,19 +34,11 @@ export type ChapterSaveController = {
 
 type SaveReason = "autosave" | "manual" | "retry" | "followup" | "flush";
 
-function defaultFormatError(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return "Unknown error";
-}
-
 export function createChapterSaveController(
   deps: ChapterSaveControllerDeps,
 ): ChapterSaveController {
   const debounceMs = deps.debounceMs ?? DEFAULT_AUTOSAVE_DEBOUNCE_MS;
   const retryDelaysMs = deps.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS;
-  const formatError = deps.formatError ?? defaultFormatError;
 
   let generation = 0;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -178,7 +170,7 @@ export function createChapterSaveController(
       inFlight = false;
       inFlightSnapshot = null;
       deps.onStatusChange?.("error");
-      deps.onError?.(formatError(error));
+      deps.onError?.(error);
 
       const allowAutoRetry =
         reason === "autosave" || reason === "retry" || reason === "followup";

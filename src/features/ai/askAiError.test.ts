@@ -1,10 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { AppError } from "../../services/errors";
+import { setLocaleState } from "../../i18n";
 import {
   formatAskAiError,
   formatAskAiNavigationError,
   formatAskAiValidationMessage,
 } from "./askAiError";
+
+beforeEach(() => {
+  setLocaleState("en-US");
+});
 
 describe("formatAskAiError", () => {
   it("maps each known AI transport / protocol code", () => {
@@ -133,4 +138,22 @@ describe("formatAskAiNavigationError", () => {
       /knowledge entry/i,
     );
   });
+
+  it("localizes navigation errors for zh-Hans", () => {
+    expect(formatAskAiNavigationError("chapter", "zh-Hans")).toContain(
+      "无法打开该章节",
+    );
+    expect(
+      formatAskAiNavigationError("knowledge_entry", "zh-Hans"),
+    ).toContain("无法打开该知识条目");
+  });
 });
+
+describe("locale", () => {
+  it("returns zh-Hans copy when locale is zh-Hans", () => {
+    expect(formatAskAiError(new AppError("AI_TIMEOUT", "x"), "zh-Hans")).toBe(
+      "AI 服务超时，请稍后重试。",
+    );
+  });
+});
+

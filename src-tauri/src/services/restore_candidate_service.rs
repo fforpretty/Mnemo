@@ -410,13 +410,13 @@ mod tests {
         let hash_before = sha256_hex(&candidate);
         let report = validate_restore_candidate(&candidate, &staging_dir).expect("validate");
         assert_eq!(report.applied_prefix_len, known_migration_versions().len());
-        assert_eq!(report.known_migration_count, known_migration_versions().len());
+        assert_eq!(
+            report.known_migration_count,
+            known_migration_versions().len()
+        );
         assert_eq!(sha256_hex(&candidate), hash_before);
         assert!(
-            fs::read_dir(&staging_dir)
-                .expect("list")
-                .next()
-                .is_none(),
+            fs::read_dir(&staging_dir).expect("list").next().is_none(),
             "staging dir must be empty after success"
         );
 
@@ -491,10 +491,7 @@ mod tests {
         };
         assert_eq!(applied_before, applied_after);
         assert!(
-            fs::read_dir(&staging_dir)
-                .expect("list")
-                .next()
-                .is_none(),
+            fs::read_dir(&staging_dir).expect("list").next().is_none(),
             "staging cleaned"
         );
 
@@ -534,10 +531,7 @@ mod tests {
             "expected Database error, got {err:?}"
         );
         assert!(
-            fs::read_dir(&staging_dir)
-                .expect("list")
-                .next()
-                .is_none(),
+            fs::read_dir(&staging_dir).expect("list").next().is_none(),
             "no leftover staging after corrupt failure"
         );
 
@@ -553,8 +547,10 @@ mod tests {
         let missing_table = dir.join("no_mig.sqlite");
         {
             let conn = Connection::open(&missing_table).expect("open");
-            conn.execute_batch("CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);")
-                .expect("meta only");
+            conn.execute_batch(
+                "CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
+            )
+            .expect("meta only");
             drop(conn);
         }
         let err = validate_restore_candidate(&missing_table, &staging_dir).expect_err("no table");
@@ -691,31 +687,27 @@ mod tests {
         fs::create_dir_all(&staging_dir).expect("staging");
         // Candidate path that exists as empty file — open RO may work as empty db or fail.
         let candidate = dir.join("empty.sqlite");
-        File::create(&candidate).expect("touch").flush().expect("flush");
+        File::create(&candidate)
+            .expect("touch")
+            .flush()
+            .expect("flush");
         let _ = validate_restore_candidate(&candidate, &staging_dir);
-        assert!(
-            fs::read_dir(&staging_dir)
-                .expect("list")
-                .filter_map(Result::ok)
-                .all(|e| {
-                    let name = e.file_name();
-                    let name = name.to_string_lossy();
-                    !name.ends_with(".sqlite") || !e.path().exists() || {
-                        // allow only if cleaned
-                        true
-                    }
-                })
-        );
+        assert!(fs::read_dir(&staging_dir)
+            .expect("list")
+            .filter_map(Result::ok)
+            .all(|e| {
+                let name = e.file_name();
+                let name = name.to_string_lossy();
+                !name.ends_with(".sqlite") || !e.path().exists() || {
+                    // allow only if cleaned
+                    true
+                }
+            }));
         // Stronger: no .sqlite files remain
         let leftover: Vec<_> = fs::read_dir(&staging_dir)
             .expect("list")
             .filter_map(Result::ok)
-            .filter(|e| {
-                e.path()
-                    .extension()
-                    .and_then(|x| x.to_str())
-                    == Some("sqlite")
-            })
+            .filter(|e| e.path().extension().and_then(|x| x.to_str()) == Some("sqlite"))
             .collect();
         assert!(
             leftover.is_empty(),
@@ -780,10 +772,7 @@ mod tests {
         assert!(staging_path.exists());
 
         let owned = prepared.transfer_staging();
-        assert!(
-            staging_path.exists(),
-            "transfer must not delete staging"
-        );
+        assert!(staging_path.exists(), "transfer must not delete staging");
         assert_eq!(owned.path(), staging_path.as_path());
 
         // prepared was moved; OwnedStaging is sole cleaner.
@@ -832,12 +821,7 @@ mod tests {
         let leftover: Vec<_> = fs::read_dir(&staging_dir)
             .expect("list")
             .filter_map(Result::ok)
-            .filter(|e| {
-                e.path()
-                    .extension()
-                    .and_then(|x| x.to_str())
-                    == Some("sqlite")
-            })
+            .filter(|e| e.path().extension().and_then(|x| x.to_str()) == Some("sqlite"))
             .collect();
         assert!(leftover.is_empty(), "leftover staging: {leftover:?}");
 
@@ -877,12 +861,12 @@ mod tests {
         let candidate = seed_head_candidate(&dir);
 
         let report = validate_candidate(&candidate, &staging_dir).expect("validate");
-        assert_eq!(report.known_migration_count, known_migration_versions().len());
+        assert_eq!(
+            report.known_migration_count,
+            known_migration_versions().len()
+        );
         assert!(
-            fs::read_dir(&staging_dir)
-                .expect("list")
-                .next()
-                .is_none(),
+            fs::read_dir(&staging_dir).expect("list").next().is_none(),
             "validate_candidate must clean staging like D2"
         );
 

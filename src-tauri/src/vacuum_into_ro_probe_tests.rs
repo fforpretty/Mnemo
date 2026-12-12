@@ -159,7 +159,9 @@ fn readonly_vacuum_into_wal_database_includes_committed_data() {
     let writer = Connection::open(&source).expect("create wal source");
     // Do NOT call configure_connection / apply_migrations.
     writer
-        .query_row("PRAGMA journal_mode = WAL", [], |row| row.get::<_, String>(0))
+        .query_row("PRAGMA journal_mode = WAL", [], |row| {
+            row.get::<_, String>(0)
+        })
         .expect("enable wal");
     writer
         .pragma_update(None, "wal_autocheckpoint", 0i32)

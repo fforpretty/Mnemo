@@ -1,4 +1,5 @@
-import { NAV_ITEMS } from "../../navigation/navItems";
+import { useLocale } from "../../i18n";
+import { localizedNavItems } from "../../navigation/navItems";
 import type { AppPage } from "../../navigation/types";
 
 type SidebarProps = {
@@ -13,14 +14,17 @@ export function Sidebar({
   onNavigate,
   navigationLocked = false,
 }: SidebarProps) {
+  const { locale, t } = useLocale();
+  const items = localizedNavItems(locale);
+
   return (
-    <aside className="sidebar" aria-label="Primary">
+    <aside className="sidebar" aria-label={t("nav.aria.primary")}>
       <div className="sidebar__brand">
         <span className="sidebar__brand-mark">M</span>
         <span className="sidebar__brand-name">Mnemo</span>
       </div>
       <nav className="sidebar__nav">
-        {NAV_ITEMS.map((item) => {
+        {items.map((item) => {
           const isActive = item.id === activePage;
           const disabled = navigationLocked && !isActive;
           return (

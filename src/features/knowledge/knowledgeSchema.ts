@@ -11,17 +11,37 @@ export type KnowledgeField = {
   type: KnowledgeFieldType;
 };
 
+/** Stable failure kinds for schema / custom_fields parse+serialize (no English diagnostics). */
+export type KnowledgeSchemaFailureKind =
+  | "invalidJson"
+  | "rootNotObject"
+  | "missingFields"
+  | "unsupportedProperty"
+  | "fieldsNotArray"
+  | "fieldNotObject"
+  | "fieldMissingProperty"
+  | "fieldPropertyNotString"
+  | "fieldPropertyEmpty"
+  | "unsupportedType"
+  | "duplicateKey"
+  | "keyEmpty"
+  | "labelEmpty";
+
+export type KnowledgeCustomFieldsFailureKind =
+  | "invalidJson"
+  | "rootNotObject";
+
 export type KnowledgeSchemaParseResult =
   | { ok: true; fields: KnowledgeField[] }
-  | { ok: false; error: string };
+  | { ok: false; kind: KnowledgeSchemaFailureKind };
 
 export type KnowledgeCustomFieldsParseResult =
   | { ok: true; value: Record<string, unknown> }
-  | { ok: false; error: string };
+  | { ok: false; kind: KnowledgeCustomFieldsFailureKind };
 
 export type KnowledgeSchemaSerializeResult =
   | { ok: true; json: string }
-  | { ok: false; error: string };
+  | { ok: false; kind: KnowledgeSchemaFailureKind };
 
 const ALLOWED_FIELD_TYPES: readonly KnowledgeFieldType[] = [
   "text",
@@ -43,14 +63,11 @@ export function parseKnowledgeSchema(raw: string): KnowledgeSchemaParseResult {
   try {
     parsed = JSON.parse(raw);
   } catch {
-    return { ok: false, error: "knowledge type schema is not valid JSON" };
+    return { ok: false, kind: "invalidJson" };
   }
 
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return {
-      ok: false,
-      error: "knowledge type schema root must be a JSON object",
-    };
+    return { ok: false, kind: "rootNotObject" };
   }
 
   const object = parsed as Record<string, unknown>;
@@ -62,27 +79,18 @@ export function parseKnowledgeSchema(raw: string): KnowledgeSchemaParseResult {
   }
 
   if (!Object.prototype.hasOwnProperty.call(object, "fields")) {
-    return {
-      ok: false,
-      error: "knowledge type schema must include a fields array",
-    };
+    return { ok: false, kind: "missingFields" };
   }
 
   for (const key of keys) {
     if (key !== "fields") {
-      return {
-        ok: false,
-        error: `knowledge type schema has unsupported property: ${key}`,
-      };
+      return { ok: false, kind: "unsupportedProperty" };
     }
   }
 
   const fieldsRaw = object.fields;
   if (!Array.isArray(fieldsRaw)) {
-    return {
-      ok: false,
-      error: "knowledge type schema fields must be an array",
-    };
+    return { ok: false, kind: "fieldsNotArray" };
   }
 
   const fields: KnowledgeField[] = [];
@@ -95,38 +103,29 @@ export function parseKnowledgeSchema(raw: string): KnowledgeSchemaParseResult {
       typeof field !== "object" ||
       Array.isArray(field)
     ) {
-      return {
-        ok: false,
-        error: `knowledge type schema fields[${index}] must be a JSON object`,
-      };
+      return { ok: false, kind: "fieldNotObject" };
     }
 
     const record = field as Record<string, unknown>;
-    const keyResult = requiredTrimmedString(record, "key", index);
+    const keyResult = requiredTrimmedString(record, "key");
     if (!keyResult.ok) {
       return keyResult;
     }
-    const labelResult = requiredTrimmedString(record, "label", index);
+    const labelResult = requiredTrimmedString(record, "label");
     if (!labelResult.ok) {
       return labelResult;
     }
-    const typeResult = requiredTrimmedString(record, "type", index);
+    const typeResult = requiredTrimmedString(record, "type");
     if (!typeResult.ok) {
       return typeResult;
     }
 
     if (!isKnowledgeFieldType(typeResult.value)) {
-      return {
-        ok: false,
-        error: `knowledge type schema fields[${index}] has unsupported type: ${typeResult.value}`,
-      };
+      return { ok: false, kind: "unsupportedType" };
     }
 
     if (seenKeys.has(keyResult.value)) {
-      return {
-        ok: false,
-        error: `knowledge type schema has duplicate field key: ${keyResult.value}`,
-      };
+      return { ok: false, kind: "duplicateKey" };
     }
     seenKeys.add(keyResult.value);
 
@@ -156,28 +155,16 @@ export function serializeKnowledgeSchema(
     const type = field.type;
 
     if (!key) {
-      return {
-        ok: false,
-        error: `knowledge type schema fields[${index}] key must be non-empty`,
-      };
+      return { ok: false, kind: "keyEmpty" };
     }
     if (!label) {
-      return {
-        ok: false,
-        error: `knowledge type schema fields[${index}] label must be non-empty`,
-      };
+      return { ok: false, kind: "labelEmpty" };
     }
     if (!isKnowledgeFieldType(type)) {
-      return {
-        ok: false,
-        error: `knowledge type schema fields[${index}] has unsupported type: ${String(type)}`,
-      };
+      return { ok: false, kind: "unsupportedType" };
     }
     if (seenKeys.has(key)) {
-      return {
-        ok: false,
-        error: `knowledge type schema has duplicate field key: ${key}`,
-      };
+      return { ok: false, kind: "duplicateKey" };
     }
     seenKeys.add(key);
     normalized.push({ key, label, type });
@@ -209,22 +196,13 @@ export function parseKnowledgeCustomFields(
   try {
     parsed = JSON.parse(trimmed);
   } catch {
-    return {
-      ok: false,
-      error: "knowledge entry custom_fields is not valid JSON",
-    };
+    return { ok: false, kind: "invalidJson" };
   }
 
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return {
-      ok: false,
-      error: "knowledge entry custom_fields root must be a JSON object",
-    };
+    return { ok: false, kind: "rootNotObject" };
   }
 
-  // Shallow copy so callers cannot mutate the conceptual "parsed store"
-  // by accident through the same reference as a frozen constant — values
-  // (including nested objects) are preserved by reference as in JSON.parse.
   return { ok: true, value: { ...(parsed as Record<string, unknown>) } };
 }
 
@@ -256,29 +234,19 @@ export function mergeKnowledgeCustomFields(
 function requiredTrimmedString(
   object: Record<string, unknown>,
   property: string,
-  index: number,
-): { ok: true; value: string } | { ok: false; error: string } {
+): { ok: true; value: string } | { ok: false; kind: KnowledgeSchemaFailureKind } {
   if (!Object.prototype.hasOwnProperty.call(object, property)) {
-    return {
-      ok: false,
-      error: `knowledge type schema fields[${index}] missing ${property}`,
-    };
+    return { ok: false, kind: "fieldMissingProperty" };
   }
 
   const value = object[property];
   if (typeof value !== "string") {
-    return {
-      ok: false,
-      error: `knowledge type schema fields[${index}] ${property} must be a string`,
-    };
+    return { ok: false, kind: "fieldPropertyNotString" };
   }
 
   const trimmed = value.trim();
   if (!trimmed) {
-    return {
-      ok: false,
-      error: `knowledge type schema fields[${index}] ${property} must be non-empty`,
-    };
+    return { ok: false, kind: "fieldPropertyEmpty" };
   }
 
   return { ok: true, value: trimmed };

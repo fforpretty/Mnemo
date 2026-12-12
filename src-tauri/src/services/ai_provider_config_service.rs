@@ -690,7 +690,9 @@ mod tests {
         assert!(columns.contains(&"id".to_string()));
         assert!(columns.contains(&"base_url".to_string()));
         assert!(
-            !columns.iter().any(|c| c == "api_key" || c == "secret" || c == "token"),
+            !columns
+                .iter()
+                .any(|c| c == "api_key" || c == "secret" || c == "token"),
             "unexpected secret columns: {columns:?}"
         );
     }

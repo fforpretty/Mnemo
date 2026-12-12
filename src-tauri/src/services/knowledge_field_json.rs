@@ -19,9 +19,8 @@ pub fn normalize_schema(schema: Option<&str>) -> Result<String, AppError> {
         return Ok("{}".to_string());
     }
 
-    let parsed: Value = serde_json::from_str(value).map_err(|_| {
-        AppError::Validation("knowledge type schema is not valid JSON".to_string())
-    })?;
+    let parsed: Value = serde_json::from_str(value)
+        .map_err(|_| AppError::Validation("knowledge type schema is not valid JSON".to_string()))?;
 
     let object = parsed.as_object().ok_or_else(|| {
         AppError::Validation("knowledge type schema root must be a JSON object".to_string())
@@ -81,7 +80,9 @@ pub fn normalize_schema(schema: Option<&str>) -> Result<String, AppError> {
     }
 
     serde_json::to_string(&json!({ "fields": normalized_fields })).map_err(|error| {
-        AppError::Internal(format!("failed to serialize knowledge type schema: {error}"))
+        AppError::Internal(format!(
+            "failed to serialize knowledge type schema: {error}"
+        ))
     })
 }
 
@@ -251,11 +252,15 @@ mod tests {
     #[test]
     fn schema_rejects_empty_key_or_label() {
         assert_validation(
-            normalize_schema(Some(r#"{"fields":[{"key":"  ","label":"A","type":"text"}]}"#)),
+            normalize_schema(Some(
+                r#"{"fields":[{"key":"  ","label":"A","type":"text"}]}"#,
+            )),
             "key must be non-empty",
         );
         assert_validation(
-            normalize_schema(Some(r#"{"fields":[{"key":"a","label":" ","type":"text"}]}"#)),
+            normalize_schema(Some(
+                r#"{"fields":[{"key":"a","label":" ","type":"text"}]}"#,
+            )),
             "label must be non-empty",
         );
     }
@@ -284,7 +289,10 @@ mod tests {
     fn schema_does_not_silence_invalid_into_empty_object() {
         let err = normalize_schema(Some(r#"{"fields":"nope"}"#)).unwrap_err();
         assert!(matches!(err, AppError::Validation(_)));
-        assert_ne!(normalize_schema(Some(r#"{"fields":"nope"}"#)).ok(), Some("{}".into()));
+        assert_ne!(
+            normalize_schema(Some(r#"{"fields":"nope"}"#)).ok(),
+            Some("{}".into())
+        );
     }
 
     #[test]

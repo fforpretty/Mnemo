@@ -5,8 +5,8 @@ import {
 } from "../features/writing/ProjectFormDialog";
 import { ProjectList } from "../features/writing/ProjectList";
 import { ProjectWorkspace } from "../features/writing/ProjectWorkspace";
+import { getLocale, t, useT } from "../i18n";
 import type { WritingDeepLink } from "../navigation/writingDeepLink";
-import { AppError } from "../services/errors";
 import {
   archiveProject,
   createProject,
@@ -38,15 +38,16 @@ export function WritingPage({
   onWorkspaceProjectIdChange,
   onOpenKnowledgeEntry,
 }: WritingPageProps) {
+  const translate = useT();
   const [view, setView] = useState<View>({ kind: "list" });
   const [projects, setProjects] = useState<Project[]>([]);
   const [workspaceProject, setWorkspaceProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(true);
-  const [listError, setListError] = useState<string | null>(null);
+  const [listError, setListError] = useState<unknown | null>(null);
   const [dialog, setDialog] = useState<DialogState>({ kind: "closed" });
   const [dialogBusy, setDialogBusy] = useState(false);
-  const [dialogError, setDialogError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [dialogError, setDialogError] = useState<unknown | null>(null);
+  const [actionError, setActionError] = useState<unknown | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [pendingChapterId, setPendingChapterId] = useState<string | null>(null);
   const onDeepLinkConsumedRef = useRef(onDeepLinkConsumed);
@@ -84,7 +85,7 @@ export function WritingPage({
       const rows = await listProjects(showArchived);
       setProjects(rows);
     } catch (error) {
-      setListError(formatError(error));
+      setListError(error);
     } finally {
       setLoading(false);
     }
@@ -111,7 +112,7 @@ export function WritingPage({
         }
       } catch (error) {
         if (!cancelled) {
-          setActionError(formatError(error));
+          setActionError(error);
           setPendingChapterId(null);
           setView({ kind: "list" });
           await refreshProjects();
@@ -143,7 +144,7 @@ export function WritingPage({
         setWorkspaceProject(refreshed);
       }
     } catch (error) {
-      setDialogError(formatError(error));
+      setDialogError(error);
     } finally {
       setDialogBusy(false);
     }
@@ -151,7 +152,7 @@ export function WritingPage({
 
   async function handleArchive(project: Project) {
     const confirmed = window.confirm(
-      `Archive “${project.name}”? It will leave the active list but will not be deleted.`,
+      t("writing.projects.archiveConfirm", getLocale(), { name: project.name }),
     );
     if (!confirmed) {
       return;
@@ -165,19 +166,23 @@ export function WritingPage({
       }
       await refreshProjects();
     } catch (error) {
-      setActionError(formatError(error));
+      setActionError(error);
     }
   }
 
   return (
     <>
-      {actionError ? <p className="status status--error banner-error">{actionError}</p> : null}
+      {actionError != null ? (
+        <p className="status status--error banner-error">
+          {translate("errors.generic")}
+        </p>
+      ) : null}
 
       {view.kind === "list" ? (
         <ProjectList
           projects={projects}
           loading={loading}
-          error={listError}
+          error={listError != null ? translate("errors.generic") : null}
           showArchived={showArchived}
           onShowArchivedChange={setShowArchived}
           onCreate={() => {
@@ -208,7 +213,7 @@ export function WritingPage({
           }
         />
       ) : (
-        <p className="status">Opening project…</p>
+        <p className="status">{translate("writing.projects.opening")}</p>
       )}
 
       {dialog.kind !== "closed" ? (
@@ -216,7 +221,7 @@ export function WritingPage({
           mode={dialog.kind === "create" ? "create" : "edit"}
           initial={dialog.kind === "edit" ? dialog.project : null}
           busy={dialogBusy}
-          error={dialogError}
+          error={dialogError != null ? translate("errors.generic") : null}
           onClose={() => {
             if (!dialogBusy) {
               setDialog({ kind: "closed" });
@@ -227,14 +232,4 @@ export function WritingPage({
       ) : null}
     </>
   );
-}
-
-function formatError(error: unknown): string {
-  if (error instanceof AppError) {
-    return `${error.code}: ${error.message}`;
-  }
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return "Unknown error";
 }

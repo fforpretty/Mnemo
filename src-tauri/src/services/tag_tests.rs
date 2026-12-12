@@ -3,7 +3,7 @@ use rusqlite::Connection;
 use crate::db;
 use crate::error::AppError;
 use crate::models::{
-    BUILTIN_CHARACTER_ID, CreateProjectInput, CreateTagInput, ProjectStatus, RenameTagInput,
+    CreateProjectInput, CreateTagInput, ProjectStatus, RenameTagInput, BUILTIN_CHARACTER_ID,
 };
 use crate::repositories::tag_repository;
 use crate::services::{project_service, tag_service};
@@ -38,12 +38,7 @@ fn seed_entry(connection: &Connection, project_id: &str, entry_id: &str) {
         .expect("seed entry");
 }
 
-fn link_entry_tag(
-    connection: &Connection,
-    entry_id: &str,
-    tag_id: &str,
-    project_id: &str,
-) {
+fn link_entry_tag(connection: &Connection, entry_id: &str, tag_id: &str, project_id: &str) {
     connection
         .execute(
             "INSERT INTO knowledge_entry_tags (entry_id, tag_id, project_id, created_at)
@@ -89,11 +84,9 @@ fn tag_crud_round_trip() {
     assert_eq!(preview.entry_count, 0);
 
     tag_service::delete_tag(&connection, &created.id).expect("delete");
-    assert!(
-        tag_repository::get_by_id(&connection, &created.id)
-            .expect("get")
-            .is_none()
-    );
+    assert!(tag_repository::get_by_id(&connection, &created.id)
+        .expect("get")
+        .is_none());
 }
 
 #[test]
@@ -227,7 +220,9 @@ fn list_tags_isolates_same_name_tags_by_project() {
 
     assert_eq!(listed_a.len(), 2);
     assert!(listed_a.iter().all(|t| t.project_id == project_a));
-    assert!(listed_a.iter().any(|t| t.id == tag_a.id && t.name == "Shared"));
+    assert!(listed_a
+        .iter()
+        .any(|t| t.id == tag_a.id && t.name == "Shared"));
     assert!(listed_a.iter().any(|t| t.id == tag_a_only.id));
     assert!(listed_a.iter().all(|t| t.id != tag_b.id));
 
@@ -235,7 +230,9 @@ fn list_tags_isolates_same_name_tags_by_project() {
     assert_eq!(listed_b[0].id, tag_b.id);
     assert_eq!(listed_b[0].project_id, project_b);
     assert_eq!(listed_b[0].name, "Shared");
-    assert!(listed_b.iter().all(|t| t.id != tag_a.id && t.id != tag_a_only.id));
+    assert!(listed_b
+        .iter()
+        .all(|t| t.id != tag_a.id && t.id != tag_a_only.id));
 }
 
 #[test]
@@ -367,7 +364,9 @@ fn preview_entry_count_and_delete_cascades_links() {
     assert_eq!(links, 0);
 
     let entries: i64 = connection
-        .query_row("SELECT COUNT(*) FROM knowledge_entries", [], |row| row.get(0))
+        .query_row("SELECT COUNT(*) FROM knowledge_entries", [], |row| {
+            row.get(0)
+        })
         .expect("entries remain");
     assert_eq!(entries, 2);
 }

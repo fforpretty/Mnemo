@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PageHeader } from "../../components/PageHeader";
-import { AppError } from "../../services/errors";
+import { getLocale, t, useT } from "../../i18n";
 import { listChapters } from "../../services/chapters";
 import { formatProjectStatus, type Project } from "../../types/project";
 import type { ChapterSummary } from "../../types/chapter";
@@ -16,6 +16,7 @@ import {
 } from "./editorSession";
 import { VolumeChapterTree } from "./VolumeChapterTree";
 import { WritingSplitLayout } from "./WritingSplitLayout";
+import { chapterStatusLabel } from "./writingLabels";
 
 type ProjectWorkspaceProps = {
   project: Project;
@@ -32,6 +33,7 @@ export function ProjectWorkspace({
   initialChapterId = null,
   onInitialChapterApplied,
 }: ProjectWorkspaceProps) {
+  const translate = useT();
   const [selectedChapter, setSelectedChapter] = useState<ChapterSummary | null>(
     null,
   );
@@ -78,7 +80,9 @@ export function ProjectWorkspace({
 
         const found = chapters.find((chapter) => chapter.id === targetChapterId);
         if (!found || found.project_id !== projectId) {
-          setDeepLinkError("Chapter not found in this project.");
+          setDeepLinkError(
+            t("writing.workspace.chapterNotFound", getLocale()),
+          );
           onInitialChapterAppliedRef.current?.();
           return;
         }
@@ -91,11 +95,11 @@ export function ProjectWorkspace({
           editor.attemptSelectChapter(found);
         }
         onInitialChapterAppliedRef.current?.();
-      } catch (error) {
+      } catch {
         if (cancelled || initialChapterIdRef.current !== targetChapterId) {
           return;
         }
-        setDeepLinkError(formatError(error));
+        setDeepLinkError(t("errors.generic", getLocale()));
         onInitialChapterAppliedRef.current?.();
       }
     })();
@@ -132,7 +136,7 @@ export function ProjectWorkspace({
               disabled={leaving}
               onClick={() => void handleBack()}
             >
-              ← Back to projects
+              {translate("writing.workspace.back")}
             </button>
             <PageHeader
               title={project.name}
@@ -170,18 +174,23 @@ export function ProjectWorkspace({
           />
         }
         right={
-          <aside className="panel panel--detail" aria-label="Chapter properties">
+          <aside
+            className="panel panel--detail"
+            aria-label={translate("writing.workspace.aria.properties")}
+          >
             <PageHeader
-              title="Properties"
+              title={translate("writing.workspace.properties")}
               description={
                 selectedChapter
-                  ? `Status: ${selectedChapter.status}`
+                  ? translate("writing.workspace.propertiesStatus", {
+                      status: chapterStatusLabel(selectedChapter.status),
+                    })
                   : undefined
               }
             />
             {!projectWritable ? (
               <p className="status">
-                This project is archived. Editing is disabled.
+                {translate("writing.workspace.archivedNotice")}
               </p>
             ) : null}
             <ChapterRelatedKnowledgePanel
@@ -196,14 +205,4 @@ export function ProjectWorkspace({
       />
     </div>
   );
-}
-
-function formatError(error: unknown): string {
-  if (error instanceof AppError) {
-    return `${error.code}: ${error.message}`;
-  }
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return "Unknown error";
 }

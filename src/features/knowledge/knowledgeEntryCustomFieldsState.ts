@@ -5,6 +5,7 @@ import {
   parseKnowledgeCustomFields,
   parseKnowledgeSchema,
 } from "./knowledgeSchema";
+import type { CustomFieldsBlockReason } from "./knowledgeSchemaMessages";
 
 export type EntryCustomFieldsOk = {
   ok: true;
@@ -15,7 +16,7 @@ export type EntryCustomFieldsOk = {
 
 export type EntryCustomFieldsErr = {
   ok: false;
-  error: string;
+  reason: CustomFieldsBlockReason;
   /** Original stored JSON; never invent `{}` for writes. */
   rawCustomFields: string;
 };
@@ -70,7 +71,7 @@ export function loadEntryCustomFieldsState(
   if (!knowledgeType) {
     return {
       ok: false,
-      error: `Knowledge type not found for entry: ${entry.type_id}`,
+      reason: { kind: "typeNotFound" },
       rawCustomFields: entry.custom_fields,
     };
   }
@@ -79,7 +80,7 @@ export function loadEntryCustomFieldsState(
   if (!schema.ok) {
     return {
       ok: false,
-      error: `Invalid knowledge type schema: ${schema.error}`,
+      reason: { kind: "invalidSchema", schemaKind: schema.kind },
       rawCustomFields: entry.custom_fields,
     };
   }
@@ -88,7 +89,7 @@ export function loadEntryCustomFieldsState(
   if (!custom.ok) {
     return {
       ok: false,
-      error: `Invalid entry custom_fields: ${custom.error}`,
+      reason: { kind: "invalidCustomFields", fieldsKind: custom.kind },
       rawCustomFields: entry.custom_fields,
     };
   }

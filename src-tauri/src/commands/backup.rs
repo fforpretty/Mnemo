@@ -10,10 +10,7 @@ use std::path::PathBuf;
 ///
 /// Holds the live Db mutex for the entire operation so other commands cannot write.
 #[tauri::command]
-pub fn backup_database(
-    db: State<'_, Db>,
-    destination_path: String,
-) -> Result<(), CommandError> {
+pub fn backup_database(db: State<'_, Db>, destination_path: String) -> Result<(), CommandError> {
     Ok(backup_database_inner(&db, &destination_path)?)
 }
 
@@ -240,10 +237,7 @@ mod tests {
             CommandError::from(AppError::Validation("v".into())).code,
             "VALIDATION"
         );
-        assert_eq!(
-            CommandError::from(AppError::Io("io".into())).code,
-            "IO"
-        );
+        assert_eq!(CommandError::from(AppError::Io("io".into())).code, "IO");
         assert_eq!(
             CommandError::from(AppError::Database("db".into())).code,
             "DATABASE"

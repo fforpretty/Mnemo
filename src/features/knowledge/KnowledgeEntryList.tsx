@@ -1,5 +1,6 @@
 import { EmptyState } from "../../components/EmptyState";
 import { PageHeader } from "../../components/PageHeader";
+import { useT } from "../../i18n";
 import type { KnowledgeEntrySummary } from "../../types/knowledgeEntry";
 
 type KnowledgeEntryListProps = {
@@ -23,27 +24,37 @@ export function KnowledgeEntryList({
   onSelect,
   onCreate,
 }: KnowledgeEntryListProps) {
+  const t = useT();
+
   return (
-    <section className="panel" aria-label="Knowledge entries">
+    <section
+      className="panel"
+      aria-label={t("knowledge.workspace.aria.entries")}
+    >
       <div className="panel-toolbar">
-        <PageHeader title="Entries" description={filterLabel} />
+        <PageHeader
+          title={t("knowledge.entries.title")}
+          description={filterLabel}
+        />
         <button
           type="button"
           className="button--secondary"
           disabled={!projectWritable}
           onClick={onCreate}
         >
-          New entry
+          {t("knowledge.entries.new")}
         </button>
       </div>
 
-      {loading ? <p className="status">Loading entries…</p> : null}
+      {loading ? (
+        <p className="status">{t("knowledge.entries.loading")}</p>
+      ) : null}
       {error ? <p className="status status--error">{error}</p> : null}
 
       {!loading && entries.length === 0 ? (
         <EmptyState
-          title="No entries"
-          description="Create a knowledge entry for this project."
+          title={t("knowledge.entries.empty.title")}
+          description={t("knowledge.entries.empty.description")}
         />
       ) : null}
 

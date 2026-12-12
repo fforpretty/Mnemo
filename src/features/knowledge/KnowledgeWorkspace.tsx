@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DialogBackdrop } from "../../components/DialogBackdrop";
 import { PageHeader } from "../../components/PageHeader";
-import { AppError } from "../../services/errors";
+import {
+  getLocale,
+  knowledgeTypeDisplayName,
+  t,
+  useT,
+} from "../../i18n";
 import {
   createKnowledgeEntry,
   deleteKnowledgeEntry,
@@ -90,6 +95,10 @@ import {
   prepareCustomFieldsJsonForSave,
 } from "./knowledgeEntryCustomFieldsState";
 import { parseKnowledgeSchema, type KnowledgeField } from "./knowledgeSchema";
+import {
+  formatCustomFieldsBlockReason,
+  type CustomFieldsBlockReason,
+} from "./knowledgeSchemaMessages";
 
 type KnowledgeWorkspaceProps = {
   project: Project;
@@ -126,12 +135,20 @@ type RelationshipDialogState =
   | { kind: "edit-entry"; relationship: EntryRelationshipView }
   | { kind: "edit-chapter"; relationship: ChapterEntryRelationshipView };
 
+type EntryUiError =
+  | null
+  | { kind: "invoke"; error: unknown }
+  | { kind: "nameRequired" }
+  | { kind: "mismatch" }
+  | { kind: "unsafeSave" };
+
 export function KnowledgeWorkspace({
   project,
   onBack,
   initialEntryId = null,
   onInitialEntryApplied,
 }: KnowledgeWorkspaceProps) {
+  const translate = useT();
   const projectWritable = project.status !== "archived";
   const initialEntryIdRef = useRef<string | null>(initialEntryId);
   const onInitialEntryAppliedRef = useRef(onInitialEntryApplied);
@@ -140,30 +157,30 @@ export function KnowledgeWorkspace({
 
   const [types, setTypes] = useState<KnowledgeType[]>([]);
   const [typesLoading, setTypesLoading] = useState(true);
-  const [typesError, setTypesError] = useState<string | null>(null);
+  const [typesError, setTypesError] = useState<unknown | null>(null);
 
   const [tags, setTags] = useState<Tag[]>([]);
   const [tagsLoading, setTagsLoading] = useState(true);
-  const [tagsError, setTagsError] = useState<string | null>(null);
+  const [tagsError, setTagsError] = useState<unknown | null>(null);
 
   const [selectedTypeId, setSelectedTypeId] = useState<TypeFilterId>("all");
   const [selectedTagId, setSelectedTagId] = useState<TagFilterId>("all");
 
   const [entries, setEntries] = useState<KnowledgeEntrySummary[]>([]);
   const [entriesLoading, setEntriesLoading] = useState(false);
-  const [entriesError, setEntriesError] = useState<string | null>(null);
+  const [entriesError, setEntriesError] = useState<unknown | null>(null);
 
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const [loadedEntry, setLoadedEntry] = useState<KnowledgeEntry | null>(null);
   const [draft, setDraft] = useState<KnowledgeEntryDraft | null>(null);
   const [entryLoading, setEntryLoading] = useState(false);
-  const [entryError, setEntryError] = useState<string | null>(null);
+  const [entryError, setEntryError] = useState<EntryUiError>(null);
   const [saving, setSaving] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<unknown | null>(null);
 
   const [entryTags, setEntryTags] = useState<Tag[]>([]);
   const [entryTagsLoading, setEntryTagsLoading] = useState(false);
-  const [entryTagsError, setEntryTagsError] = useState<string | null>(null);
+  const [entryTagsError, setEntryTagsError] = useState<unknown | null>(null);
   const [entryTagBusy, setEntryTagBusy] = useState(false);
 
   const [entryRelationships, setEntryRelationships] = useState<
@@ -173,22 +190,22 @@ export function KnowledgeWorkspace({
     ChapterEntryRelationshipView[]
   >([]);
   const [relationshipsLoading, setRelationshipsLoading] = useState(false);
-  const [relationshipsError, setRelationshipsError] = useState<string | null>(
+  const [relationshipsError, setRelationshipsError] = useState<unknown | null>(
     null,
   );
   const [relationshipBusy, setRelationshipBusy] = useState(false);
 
   const [typeDialog, setTypeDialog] = useState<TypeDialogState>({ kind: "closed" });
   const [typeDialogBusy, setTypeDialogBusy] = useState(false);
-  const [typeDialogError, setTypeDialogError] = useState<string | null>(null);
+  const [typeDialogError, setTypeDialogError] = useState<unknown | null>(null);
 
   const [tagDialog, setTagDialog] = useState<TagDialogState>({ kind: "closed" });
   const [tagDialogBusy, setTagDialogBusy] = useState(false);
-  const [tagDialogError, setTagDialogError] = useState<string | null>(null);
+  const [tagDialogError, setTagDialogError] = useState<unknown | null>(null);
 
   const [entryDialog, setEntryDialog] = useState<EntryDialogState>({ kind: "closed" });
   const [entryDialogBusy, setEntryDialogBusy] = useState(false);
-  const [entryDialogError, setEntryDialogError] = useState<string | null>(null);
+  const [entryDialogError, setEntryDialogError] = useState<unknown | null>(null);
   const [entryDeleteConfirm, setEntryDeleteConfirm] =
     useState<EntryDeleteConfirmState>({ kind: "closed" });
   const [entryDeleteBusy, setEntryDeleteBusy] = useState(false);
@@ -197,17 +214,17 @@ export function KnowledgeWorkspace({
     kind: "closed",
   });
   const [relDialogBusy, setRelDialogBusy] = useState(false);
-  const [relDialogError, setRelDialogError] = useState<string | null>(null);
+  const [relDialogError, setRelDialogError] = useState<unknown | null>(null);
   const [dialogChapters, setDialogChapters] = useState<ChapterSummary[]>([]);
   const [dialogChaptersLoading, setDialogChaptersLoading] = useState(false);
-  const [dialogChaptersError, setDialogChaptersError] = useState<string | null>(
+  const [dialogChaptersError, setDialogChaptersError] = useState<unknown | null>(
     null,
   );
   const [dialogEntries, setDialogEntries] = useState<KnowledgeEntrySummary[]>(
     [],
   );
   const [dialogEntriesLoading, setDialogEntriesLoading] = useState(false);
-  const [dialogEntriesError, setDialogEntriesError] = useState<string | null>(
+  const [dialogEntriesError, setDialogEntriesError] = useState<unknown | null>(
     null,
   );
 
@@ -220,7 +237,7 @@ export function KnowledgeWorkspace({
   >({});
   const [schemaKeys, setSchemaKeys] = useState<string[]>([]);
   const [customFieldsBlockedReason, setCustomFieldsBlockedReason] = useState<
-    string | null
+    CustomFieldsBlockReason | null
   >(null);
 
   const typesTokenRef = useRef(0);
@@ -240,7 +257,7 @@ export function KnowledgeWorkspace({
   const dirtyRef = useRef(false);
   const customFieldsBaselineRef = useRef<Record<string, unknown>>({});
   const schemaKeysRef = useRef<string[]>([]);
-  const customFieldsBlockedReasonRef = useRef<string | null>(null);
+  const customFieldsBlockedReasonRef = useRef<CustomFieldsBlockReason | null>(null);
   const typesRef = useRef<KnowledgeType[]>([]);
 
   const bodyDirty =
@@ -306,7 +323,7 @@ export function KnowledgeWorkspace({
     if (!customState.ok) {
       setCustomFieldsBaseline({});
       setSchemaKeys([]);
-      setCustomFieldsBlockedReason(customState.error);
+      setCustomFieldsBlockedReason(customState.reason);
       setDraft({
         name: entry.name,
         summary: entry.summary,
@@ -336,9 +353,7 @@ export function KnowledgeWorkspace({
 
     const blockedReason = customFieldsBlockedReasonRef.current;
     if (blockedReason) {
-      setEntryError(
-        `Cannot save while custom fields data is unsafe: ${blockedReason}`,
-      );
+      setEntryError({ kind: "unsafeSave" });
       return false;
     }
 
@@ -359,7 +374,7 @@ export function KnowledgeWorkspace({
 
     const trimmedName = currentDraft.name.trim();
     if (!trimmedName) {
-      setEntryError("Entry name is required.");
+      setEntryError({ kind: "nameRequired" });
       return false;
     }
 
@@ -398,7 +413,7 @@ export function KnowledgeWorkspace({
       );
       return true;
     } catch (error) {
-      setEntryError(formatError(error));
+      setEntryError({ kind: "invoke", error });
       return false;
     } finally {
       setSaving(false);
@@ -476,7 +491,7 @@ export function KnowledgeWorkspace({
       if (token !== typesTokenRef.current) {
         return;
       }
-      setTypesError(formatError(error));
+      setTypesError(error);
     } finally {
       if (token === typesTokenRef.current) {
         setTypesLoading(false);
@@ -498,7 +513,7 @@ export function KnowledgeWorkspace({
       if (token !== tagsTokenRef.current) {
         return;
       }
-      setTagsError(formatError(error));
+      setTagsError(error);
       setTags([]);
     } finally {
       if (token === tagsTokenRef.current) {
@@ -526,7 +541,7 @@ export function KnowledgeWorkspace({
         if (token !== entriesTokenRef.current) {
           return;
         }
-        setEntriesError(formatError(error));
+        setEntriesError(error);
         setEntries([]);
       } finally {
         if (token === entriesTokenRef.current) {
@@ -557,7 +572,7 @@ export function KnowledgeWorkspace({
       if (selectedEntryIdRef.current !== entryId) {
         return;
       }
-      setEntryTagsError(formatError(error));
+      setEntryTagsError(error);
       setEntryTags([]);
     } finally {
       if (token === entryTagsTokenRef.current) {
@@ -590,7 +605,7 @@ export function KnowledgeWorkspace({
       if (selectedEntryIdRef.current !== entryId) {
         return;
       }
-      setRelationshipsError(formatError(error));
+      setRelationshipsError(error);
       setEntryRelationships([]);
       setEntryChapterRelationships([]);
     } finally {
@@ -614,7 +629,7 @@ export function KnowledgeWorkspace({
       if (token !== dialogChaptersTokenRef.current) {
         return;
       }
-      setDialogChaptersError(formatError(error));
+      setDialogChaptersError(error);
       setDialogChapters([]);
     } finally {
       if (token === dialogChaptersTokenRef.current) {
@@ -637,7 +652,7 @@ export function KnowledgeWorkspace({
       if (token !== dialogEntriesTokenRef.current) {
         return;
       }
-      setDialogEntriesError(formatError(error));
+      setDialogEntriesError(error);
       setDialogEntries([]);
     } finally {
       if (token === dialogEntriesTokenRef.current) {
@@ -714,7 +729,7 @@ export function KnowledgeWorkspace({
           return;
         }
         if (entry.project_id !== project.id) {
-          setEntryError("Entry does not belong to this project.");
+          setEntryError({ kind: "mismatch" });
           setLoadedEntry(null);
           setDraft(null);
           setCustomFieldsBaseline({});
@@ -727,7 +742,7 @@ export function KnowledgeWorkspace({
         if (token !== entryTokenRef.current) {
           return;
         }
-        setEntryError(formatError(error));
+        setEntryError({ kind: "invoke", error });
         setLoadedEntry(null);
         setDraft(null);
         setCustomFieldsBaseline({});
@@ -755,7 +770,7 @@ export function KnowledgeWorkspace({
     }
     const next = loadEntryCustomFieldsState(entry, types);
     if (!next.ok) {
-      setCustomFieldsBlockedReason(next.error);
+      setCustomFieldsBlockedReason(next.reason);
       return;
     }
     setCustomFieldsBaseline(next.baseline);
@@ -883,7 +898,7 @@ export function KnowledgeWorkspace({
       setTypeDialog({ kind: "closed" });
       await refreshTypes();
     } catch (error) {
-      setTypeDialogError(formatError(error));
+      setTypeDialogError(error);
     } finally {
       setTypeDialogBusy(false);
     }
@@ -910,7 +925,7 @@ export function KnowledgeWorkspace({
         await refreshEntryTags(selectedEntryIdRef.current);
       }
     } catch (error) {
-      setTagDialogError(formatError(error));
+      setTagDialogError(error);
     } finally {
       setTagDialogBusy(false);
     }
@@ -923,12 +938,20 @@ export function KnowledgeWorkspace({
     setActionError(null);
     try {
       const preview = await previewDeleteTag(tag.id);
-      const entryLabel =
-        preview.entry_count === 1 ? "1 entry" : `${preview.entry_count} entries`;
+      const locale = getLocale();
+      const entriesLabel =
+        preview.entry_count === 1
+          ? t("knowledge.tags.entryCountOne", locale)
+          : t("knowledge.tags.entryCountMany", locale, {
+              count: preview.entry_count,
+            });
       const confirmed = window.confirm(
         preview.entry_count > 0
-          ? `Delete tag “${preview.name}”? It is used by ${entryLabel}. Those entries will keep their content; only the tag link will be removed.`
-          : `Delete tag “${preview.name}”?`,
+          ? t("knowledge.tags.deleteConfirmUsed", locale, {
+              name: preview.name,
+              entries: entriesLabel,
+            })
+          : t("knowledge.tags.deleteConfirm", locale, { name: preview.name }),
       );
       if (!confirmed) {
         return;
@@ -947,7 +970,7 @@ export function KnowledgeWorkspace({
         await refreshEntryTags(selectedEntryIdRef.current);
       }
     } catch (error) {
-      setActionError(formatError(error));
+      setActionError(error);
     }
   }
 
@@ -968,7 +991,7 @@ export function KnowledgeWorkspace({
       if (selectedEntryIdRef.current !== entryId) {
         return;
       }
-      setEntryTagsError(formatError(error));
+      setEntryTagsError(error);
     } finally {
       if (selectedEntryIdRef.current === entryId) {
         setEntryTagBusy(false);
@@ -993,7 +1016,7 @@ export function KnowledgeWorkspace({
       if (selectedEntryIdRef.current !== entryId) {
         return;
       }
-      setEntryTagsError(formatError(error));
+      setEntryTagsError(error);
     } finally {
       if (selectedEntryIdRef.current === entryId) {
         setEntryTagBusy(false);
@@ -1008,12 +1031,14 @@ export function KnowledgeWorkspace({
     setActionError(null);
     try {
       const preview = await previewDeleteCustomKnowledgeType(type.id);
+      const locale = getLocale();
       const confirmed = window.confirm(
         preview.entry_count > 0
-          ? `Delete type “${type.name}”? It has ${preview.entry_count} entr${
-              preview.entry_count === 1 ? "y" : "ies"
-            }. Entries using this type will also be deleted.`
-          : `Delete type “${type.name}”?`,
+          ? t("knowledge.types.deleteConfirmWithEntries", locale, {
+              name: type.name,
+              count: preview.entry_count,
+            })
+          : t("knowledge.types.deleteConfirm", locale, { name: type.name }),
       );
       if (!confirmed) {
         return;
@@ -1037,7 +1062,7 @@ export function KnowledgeWorkspace({
       }
       await refreshTypes();
     } catch (error) {
-      setActionError(formatError(error));
+      setActionError(error);
     }
   }
 
@@ -1082,7 +1107,7 @@ export function KnowledgeWorkspace({
       await refreshEntries(nextTypeFilter, "all");
       setSelectedEntryId(created.id);
     } catch (error) {
-      setEntryDialogError(formatError(error));
+      setEntryDialogError(error);
     } finally {
       setEntryDialogBusy(false);
     }
@@ -1098,15 +1123,17 @@ export function KnowledgeWorkspace({
     try {
       const preview = await previewDeleteKnowledgeEntry(id);
       const entryName = preview.name || fallbackName;
+      const locale = getLocale();
       const message =
         preview.relationship_count > 0
-          ? `Delete entry “${entryName}”? It has ${preview.relationship_count} relationship${
-              preview.relationship_count === 1 ? "" : "s"
-            }, which will also be removed.`
-          : `Delete entry “${entryName}”? This cannot be undone.`;
+          ? t("knowledge.entries.deleteConfirmWithRelationships", locale, {
+              name: entryName,
+              count: preview.relationship_count,
+            })
+          : t("knowledge.entries.deleteConfirm", locale, { name: entryName });
       setEntryDeleteConfirm({ kind: "open", id, message });
     } catch (error) {
-      setActionError(formatError(error));
+      setActionError(error);
     }
   }
 
@@ -1123,7 +1150,7 @@ export function KnowledgeWorkspace({
       clearSelection();
       await refreshEntries(selectedTypeIdRef.current, selectedTagIdRef.current);
     } catch (error) {
-      setActionError(formatError(error));
+      setActionError(error);
     } finally {
       setEntryDeleteBusy(false);
     }
@@ -1189,7 +1216,7 @@ export function KnowledgeWorkspace({
       if (selectedEntryIdRef.current !== entryId) {
         return;
       }
-      setRelDialogError(formatError(error));
+      setRelDialogError(error);
     } finally {
       setRelDialogBusy(false);
     }
@@ -1221,7 +1248,7 @@ export function KnowledgeWorkspace({
       if (selectedEntryIdRef.current !== entryId) {
         return;
       }
-      setRelDialogError(formatError(error));
+      setRelDialogError(error);
     } finally {
       setRelDialogBusy(false);
     }
@@ -1260,7 +1287,7 @@ export function KnowledgeWorkspace({
       if (selectedEntryIdRef.current !== entryId) {
         return;
       }
-      setRelDialogError(formatError(error));
+      setRelDialogError(error);
     } finally {
       setRelDialogBusy(false);
     }
@@ -1277,9 +1304,22 @@ export function KnowledgeWorkspace({
           ? row.relationship.target_entry.name
           : row.relationship.source_entry.name
         : row.relationship.chapter.title;
-    const kindLabel = row.kind === "entry" ? "entry" : "chapter";
+    const locale = getLocale();
+    const directionLabel =
+      row.relationship.direction === "outgoing"
+        ? t("knowledge.relationships.outgoing", locale)
+        : t("knowledge.relationships.incoming", locale);
+    const kindLabel =
+      row.kind === "entry"
+        ? t("knowledge.relationships.kind.entry", locale)
+        : t("knowledge.relationships.kind.chapter", locale);
     const confirmed = window.confirm(
-      `Delete ${row.relationship.direction} relationship “${row.relationship.relationship_type}” with ${kindLabel} “${counterpart}”?`,
+      t("knowledge.relationships.deleteConfirm", locale, {
+        direction: directionLabel,
+        type: row.relationship.relationship_type,
+        kind: kindLabel,
+        name: counterpart,
+      }),
     );
     if (!confirmed) {
       return;
@@ -1296,7 +1336,7 @@ export function KnowledgeWorkspace({
       if (selectedEntryIdRef.current !== entryId) {
         return;
       }
-      setRelationshipsError(formatError(error));
+      setRelationshipsError(error);
     } finally {
       if (selectedEntryIdRef.current === entryId) {
         setRelationshipBusy(false);
@@ -1304,14 +1344,18 @@ export function KnowledgeWorkspace({
     }
   }
 
+  const selectedType = types.find((item) => item.id === selectedTypeId);
   const typeFilterLabel =
     selectedTypeId === "all"
-      ? "All types"
-      : (types.find((item) => item.id === selectedTypeId)?.name ?? "Selected type");
+      ? translate("knowledge.types.all")
+      : selectedType
+        ? knowledgeTypeDisplayName(selectedType)
+        : translate("knowledge.types.selected");
   const tagFilterLabel =
     selectedTagId === "all"
-      ? "All tags"
-      : (tags.find((item) => item.id === selectedTagId)?.name ?? "Selected tag");
+      ? translate("knowledge.tags.all")
+      : (tags.find((item) => item.id === selectedTagId)?.name ??
+        translate("knowledge.tags.selected"));
   const filterLabel = `${typeFilterLabel} · ${tagFilterLabel}`;
   const availableTags = tags.filter(
     (tag) => !entryTags.some((entryTag) => entryTag.id === tag.id),
@@ -1367,7 +1411,7 @@ export function KnowledgeWorkspace({
               disabled={leaving}
               onClick={() => void handleBack()}
             >
-              ← Back to projects
+              {translate("knowledge.workspace.back")}
             </button>
             <PageHeader
               title={project.name}
@@ -1379,8 +1423,10 @@ export function KnowledgeWorkspace({
         </div>
       </div>
 
-      {actionError ? (
-        <p className="status status--error banner-error">{actionError}</p>
+      {actionError != null ? (
+        <p className="status status--error banner-error">
+          {translate("errors.generic")}
+        </p>
       ) : null}
 
       <div className="split-layout split-layout--knowledge">
@@ -1390,7 +1436,7 @@ export function KnowledgeWorkspace({
             selectedTypeId={selectedTypeId}
             projectWritable={projectWritable}
             loading={typesLoading}
-            error={typesError}
+            error={typesError != null ? translate("errors.generic") : null}
             onSelect={(id) => void handleSelectType(id)}
             onCreate={() => {
               setTypeDialogError(null);
@@ -1408,7 +1454,7 @@ export function KnowledgeWorkspace({
             selectedTagId={selectedTagId}
             projectWritable={projectWritable}
             loading={tagsLoading}
-            error={tagsError}
+            error={tagsError != null ? translate("errors.generic") : null}
             onSelect={(id) => void handleSelectTag(id)}
             onCreate={() => {
               setTagDialogError(null);
@@ -1428,7 +1474,7 @@ export function KnowledgeWorkspace({
           selectedEntryId={selectedEntryId}
           projectWritable={projectWritable}
           loading={entriesLoading}
-          error={entriesError}
+          error={entriesError != null ? translate("errors.generic") : null}
           filterLabel={filterLabel}
           onSelect={(id) => void handleSelectEntry(id)}
           onCreate={() => void openCreateEntryDialog()}
@@ -1440,7 +1486,7 @@ export function KnowledgeWorkspace({
           dirty={dirty}
           loading={entryLoading}
           saving={saving}
-          error={entryError}
+          error={formatEntryUiError(entryError, customFieldsBlockedReason)}
           customFieldsBlockedReason={customFieldsBlockedReason}
           customFieldDefinitions={customFieldDefinitions}
           entryTypeIsBuiltin={entryTypeIsBuiltin}
@@ -1449,11 +1495,11 @@ export function KnowledgeWorkspace({
           entryTags={entryTags}
           availableTags={availableTags}
           entryTagsLoading={entryTagsLoading}
-          entryTagsError={entryTagsError}
+          entryTagsError={entryTagsError != null ? translate("errors.generic") : null}
           entryTagBusy={entryTagBusy}
           relationshipRows={relationshipRows}
           relationshipsLoading={relationshipsLoading}
-          relationshipsError={relationshipsError}
+          relationshipsError={relationshipsError != null ? translate("errors.generic") : null}
           relationshipBusy={relationshipBusy}
           onChange={handleDraftChange}
           onSave={() => void flushSave()}
@@ -1472,7 +1518,7 @@ export function KnowledgeWorkspace({
           mode={typeDialog.kind === "create" ? "create" : "edit"}
           initial={typeDialog.kind === "edit" ? typeDialog.type : null}
           busy={typeDialogBusy}
-          error={typeDialogError}
+          error={typeDialogError != null ? translate("errors.generic") : null}
           onClose={() => {
             if (!typeDialogBusy) {
               setTypeDialog({ kind: "closed" });
@@ -1487,7 +1533,7 @@ export function KnowledgeWorkspace({
           mode={tagDialog.kind === "create" ? "create" : "rename"}
           initial={tagDialog.kind === "rename" ? tagDialog.tag : null}
           busy={tagDialogBusy}
-          error={tagDialogError}
+          error={tagDialogError != null ? translate("errors.generic") : null}
           onClose={() => {
             if (!tagDialogBusy) {
               setTagDialog({ kind: "closed" });
@@ -1502,7 +1548,7 @@ export function KnowledgeWorkspace({
           types={types}
           defaultTypeId={selectedTypeId === "all" ? null : selectedTypeId}
           busy={entryDialogBusy}
-          error={entryDialogError}
+          error={entryDialogError != null ? translate("errors.generic") : null}
           onClose={() => {
             if (!entryDialogBusy) {
               setEntryDialog({ kind: "closed" });
@@ -1528,7 +1574,7 @@ export function KnowledgeWorkspace({
             aria-labelledby="knowledge-entry-delete-title"
           >
             <h2 id="knowledge-entry-delete-title" className="dialog__title">
-              Delete entry
+              {translate("knowledge.entries.deleteTitle")}
             </h2>
             <p>{entryDeleteConfirm.message}</p>
             <div className="dialog__actions">
@@ -1537,14 +1583,16 @@ export function KnowledgeWorkspace({
                 disabled={entryDeleteBusy}
                 onClick={() => setEntryDeleteConfirm({ kind: "closed" })}
               >
-                Cancel
+                {translate("common.cancel")}
               </button>
               <button
                 type="button"
                 disabled={entryDeleteBusy}
                 onClick={() => void confirmDeleteEntry()}
               >
-                {entryDeleteBusy ? "Deleting…" : "Delete"}
+                {entryDeleteBusy
+                  ? translate("knowledge.entries.deleting")
+                  : translate("common.delete")}
               </button>
             </div>
           </div>
@@ -1556,9 +1604,9 @@ export function KnowledgeWorkspace({
           mode="create-entry"
           counterpartEntries={counterpartEntries}
           entriesLoading={dialogEntriesLoading}
-          entriesError={dialogEntriesError}
+          entriesError={dialogEntriesError != null ? translate("errors.generic") : null}
           busy={relDialogBusy}
-          error={relDialogError}
+          error={relDialogError != null ? translate("errors.generic") : null}
           onClose={() => {
             if (!relDialogBusy) {
               setRelDialog({ kind: "closed" });
@@ -1573,9 +1621,9 @@ export function KnowledgeWorkspace({
           mode="create-chapter"
           chapters={dialogChapters}
           chaptersLoading={dialogChaptersLoading}
-          chaptersError={dialogChaptersError}
+          chaptersError={dialogChaptersError != null ? translate("errors.generic") : null}
           busy={relDialogBusy}
-          error={relDialogError}
+          error={relDialogError != null ? translate("errors.generic") : null}
           onClose={() => {
             if (!relDialogBusy) {
               setRelDialog({ kind: "closed" });
@@ -1591,7 +1639,7 @@ export function KnowledgeWorkspace({
           initialType={relDialog.relationship.relationship_type}
           initialDescription={relDialog.relationship.description}
           busy={relDialogBusy}
-          error={relDialogError}
+          error={relDialogError != null ? translate("errors.generic") : null}
           onClose={() => {
             if (!relDialogBusy) {
               setRelDialog({ kind: "closed" });
@@ -1604,12 +1652,26 @@ export function KnowledgeWorkspace({
   );
 }
 
-function formatError(error: unknown): string {
-  if (error instanceof AppError) {
-    return `${error.code}: ${error.message}`;
+function formatEntryUiError(
+  error: EntryUiError,
+  blocked: CustomFieldsBlockReason | null,
+): string | null {
+  if (error == null) {
+    return null;
   }
-  if (error instanceof Error) {
-    return error.message;
+  const locale = getLocale();
+  switch (error.kind) {
+    case "nameRequired":
+      return t("knowledge.entries.nameRequired", locale);
+    case "mismatch":
+      return t("knowledge.entries.mismatch", locale);
+    case "unsafeSave":
+      return t("knowledge.entries.unsafeSave", locale, {
+        reason: blocked
+          ? formatCustomFieldsBlockReason(blocked, locale)
+          : t("knowledge.schema.generic", locale),
+      });
+    case "invoke":
+      return t("errors.generic", locale);
   }
-  return "Unknown error";
 }

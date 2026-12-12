@@ -100,9 +100,9 @@ pub(crate) fn backup_database_inner(
 }
 
 fn validate_destination(destination: &Path) -> Result<PathBuf, AppError> {
-    let raw = destination
-        .to_str()
-        .ok_or_else(|| AppError::Validation("backup destination path is not valid UTF-8".to_string()))?;
+    let raw = destination.to_str().ok_or_else(|| {
+        AppError::Validation("backup destination path is not valid UTF-8".to_string())
+    })?;
     if raw.trim().is_empty() {
         return Err(AppError::Validation(
             "backup destination path must not be empty".to_string(),
@@ -249,10 +249,7 @@ mod tests {
         backup_database(&connection, &dest_path).expect("backup");
 
         assert!(dest_path.exists(), "final backup must exist");
-        assert!(
-            !dir.join(".mnemo-backup-orphan").exists(),
-            "sanity"
-        );
+        assert!(!dir.join(".mnemo-backup-orphan").exists(), "sanity");
 
         let backup = Connection::open(&dest_path).expect("open backup");
         db::integrity_check(&backup).expect("backup integrity");
@@ -383,8 +380,7 @@ mod tests {
 
         let err = publish_no_clobber(&temp, &dest).expect_err("must fail");
         assert!(
-            err.kind() == io::ErrorKind::AlreadyExists
-                || err.raw_os_error().is_some(),
+            err.kind() == io::ErrorKind::AlreadyExists || err.raw_os_error().is_some(),
             "expected no-clobber failure, got {err:?}"
         );
         assert_eq!(fs::read(&dest).expect("dest"), b"original");
@@ -445,7 +441,10 @@ mod tests {
             }
             thread::sleep(Duration::from_millis(10));
         }
-        assert!(*started.lock().expect("flag"), "backup thread did not start");
+        assert!(
+            *started.lock().expect("flag"),
+            "backup thread did not start"
+        );
 
         let contended = db.try_lock();
         assert!(
@@ -496,15 +495,15 @@ mod tests {
         let joined = lines.join("\n");
 
         assert!(
-            lines.iter().any(|line| {
-                line.contains("mnemo::backup|INFO|event=backup_started")
-            }),
+            lines
+                .iter()
+                .any(|line| { line.contains("mnemo::backup|INFO|event=backup_started") }),
             "missing backup_started: {joined}"
         );
         assert!(
-            lines.iter().any(|line| {
-                line.contains("mnemo::backup|INFO|event=backup_succeeded")
-            }),
+            lines
+                .iter()
+                .any(|line| { line.contains("mnemo::backup|INFO|event=backup_succeeded") }),
             "missing backup_succeeded: {joined}"
         );
         assert_eq!(
@@ -548,9 +547,9 @@ mod tests {
         let lines = diagnostics::capture::snapshot();
         let joined = lines.join("\n");
         assert!(
-            lines.iter().any(|line| {
-                line.contains("mnemo::backup|INFO|event=backup_started")
-            }),
+            lines
+                .iter()
+                .any(|line| { line.contains("mnemo::backup|INFO|event=backup_started") }),
             "{joined}"
         );
         assert!(

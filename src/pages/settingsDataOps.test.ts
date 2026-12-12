@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { AppError } from "../services/errors";
+import { setLocaleState } from "../i18n";
 import {
   defaultBackupFileName,
   formatDataOpError,
   formatRestoreSuccess,
+  restoreConfirmMessage,
   shouldBlockNavigateDuringRestore,
 } from "./settingsDataOps";
 
@@ -27,6 +29,10 @@ function expectNoSensitiveLeak(text: string): void {
   }
   expect(text).not.toContain(SENSITIVE_MESSAGE);
 }
+
+beforeEach(() => {
+  setLocaleState("en-US");
+});
 
 describe("defaultBackupFileName", () => {
   it("formats mnemo-backup-YYYYMMDD-HHmmss.sqlite", () => {
@@ -131,22 +137,38 @@ describe("formatDataOpError", () => {
     expectNoSensitiveLeak(database);
   });
 
-  it("keeps code:message for unrelated AppError codes", () => {
-    expect(
-      formatDataOpError(new AppError("AI_HTTP", "provider returned 500"), "backup"),
-    ).toBe("AI_HTTP: provider returned 500");
-    expect(
-      formatDataOpError(
-        new AppError("NOT_FOUND", "project missing"),
-        "restore",
-      ),
-    ).toBe("NOT_FOUND: project missing");
+  it("uses generic fallback for unrelated AppError codes (no code:message)", () => {
+    const backup = formatDataOpError(
+      new AppError("AI_HTTP", "provider returned 500"),
+      "backup",
+    );
+    expect(backup).toBe("Something went wrong. Please try again.");
+    expect(backup).not.toContain("AI_HTTP");
+    expect(backup).not.toContain("provider returned");
+
+    const restore = formatDataOpError(
+      new AppError("NOT_FOUND", "project missing"),
+      "restore",
+    );
+    expect(restore).toBe("Something went wrong. Please try again.");
+    expect(restore).not.toContain("NOT_FOUND");
+    expect(restore).not.toContain("project missing");
   });
 
-  it("does not change non-AppError Error handling", () => {
+  it("uses generic fallback for non-AppError values", () => {
     expect(formatDataOpError(new Error("dialog cancelled"), "backup")).toBe(
-      "dialog cancelled",
+      "Something went wrong. Please try again.",
     );
+  });
+
+  it("returns zh-Hans copy when locale is zh-Hans", () => {
+    const text = formatDataOpError(
+      new AppError("VALIDATION", SENSITIVE_MESSAGE),
+      "backup",
+      "zh-Hans",
+    );
+    expect(text).toContain("无法开始备份");
+    expectNoSensitiveLeak(text);
   });
 });
 
@@ -160,6 +182,15 @@ describe("formatRestoreSuccess", () => {
     expect(message).toContain("5");
     expect(message.toLowerCase()).not.toContain("staging");
     expect(message.toLowerCase()).not.toContain("sqlite");
+  });
+});
+
+describe("restoreConfirmMessage", () => {
+  it("warns about replace without leaking paths", () => {
+    const message = restoreConfirmMessage("en-US");
+    expect(message.toLowerCase()).toContain("replace");
+    expect(message.toLowerCase()).toContain("backup");
+    expect(message).not.toMatch(/[A-Za-z]:\\/);
   });
 });
 

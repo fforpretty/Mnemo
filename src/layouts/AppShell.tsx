@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Header } from "../components/header/Header";
 import { Sidebar } from "../components/sidebar/Sidebar";
+import { useLocale } from "../i18n";
 import { getNavItem } from "../navigation/navItems";
 import type { AppPage } from "../navigation/types";
 
@@ -25,7 +26,8 @@ export function AppShell({
   onOpenAskAi,
   children,
 }: AppShellProps) {
-  const item = getNavItem(activePage);
+  const { locale } = useLocale();
+  const item = getNavItem(activePage, locale);
 
   return (
     <div className="app-shell">

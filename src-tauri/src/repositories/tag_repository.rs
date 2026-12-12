@@ -41,10 +41,8 @@ pub fn insert(connection: &Connection, tag: &Tag) -> Result<(), AppError> {
 }
 
 pub fn update_name(connection: &Connection, id: &str, name: &str) -> Result<(), AppError> {
-    let changed = connection.execute(
-        "UPDATE tags SET name = ?2 WHERE id = ?1",
-        params![id, name],
-    )?;
+    let changed =
+        connection.execute("UPDATE tags SET name = ?2 WHERE id = ?1", params![id, name])?;
     if changed == 0 {
         return Err(AppError::NotFound(format!("tag not found: {id}")));
     }

@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { DialogBackdrop } from "../../components/DialogBackdrop";
+import { useT } from "../../i18n";
 import type { Tag } from "../../types/tag";
 
 export type KnowledgeTagFormValues = {
@@ -23,6 +24,7 @@ export function KnowledgeTagFormDialog({
   onClose,
   onSubmit,
 }: KnowledgeTagFormDialogProps) {
+  const t = useT();
   const titleId = useId();
   const [name, setName] = useState(initial?.name ?? "");
   const [localError, setLocalError] = useState<string | null>(null);
@@ -36,7 +38,7 @@ export function KnowledgeTagFormDialog({
     event.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) {
-      setLocalError("Tag name is required.");
+      setLocalError(t("knowledge.tags.nameRequired"));
       return;
     }
     setLocalError(null);
@@ -52,11 +54,16 @@ export function KnowledgeTagFormDialog({
         aria-labelledby={titleId}
       >
         <h2 id={titleId} className="dialog__title">
-          {mode === "create" ? "Create tag" : "Rename tag"}
+          {mode === "create"
+            ? t("knowledge.tags.create")
+            : t("knowledge.tags.rename")}
         </h2>
-        <form className="form-stack" onSubmit={(event) => void handleSubmit(event)}>
+        <form
+          className="form-stack"
+          onSubmit={(event) => void handleSubmit(event)}
+        >
           <label className="field">
-            <span>Name</span>
+            <span>{t("common.name")}</span>
             <input
               value={name}
               onChange={(event) => setName(event.target.value)}
@@ -69,10 +76,10 @@ export function KnowledgeTagFormDialog({
           ) : null}
           <div className="dialog__actions">
             <button type="submit" disabled={busy}>
-              {mode === "create" ? "Create" : "Save"}
+              {mode === "create" ? t("common.create") : t("common.save")}
             </button>
             <button type="button" onClick={onClose} disabled={busy}>
-              Cancel
+              {t("common.cancel")}
             </button>
           </div>
         </form>

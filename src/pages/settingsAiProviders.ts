@@ -1,35 +1,43 @@
 import { AppError } from "../services/errors";
 import type { AiProviderConfig } from "../types/aiProvider";
+import { getLocale, t, type Locale } from "../i18n";
 
-export const DELETE_PROVIDER_CONFIRM_MESSAGE =
-  "Delete this AI provider configuration? Mnemo will also try to remove its API key from the system credential store. This cannot be undone.";
+export function deleteProviderConfirmMessage(
+  locale: Locale = getLocale(),
+): string {
+  return t("settings.ai.deleteProviderConfirm", locale);
+}
 
-export const CLEAR_API_KEY_CONFIRM_MESSAGE =
-  "Clear the saved API key for this provider? The configuration will remain, but AI requests will fail until you set a new key.";
+export function clearApiKeyConfirmMessage(
+  locale: Locale = getLocale(),
+): string {
+  return t("settings.ai.clearApiKeyConfirm", locale);
+}
 
-export function formatAiProviderError(error: unknown): string {
+export function formatAiProviderError(
+  error: unknown,
+  locale: Locale = getLocale(),
+): string {
   if (error instanceof AppError) {
     switch (error.code) {
       case "CREDENTIAL_UNAVAILABLE":
-        return "System credential store is unavailable. Check Windows Credential Manager access, then retry.";
+        return t("errors.aiProvider.credentialUnavailable", locale);
       case "CREDENTIAL_INVALID":
-        return "The API key was rejected (empty, too long, or invalid for the system store).";
+        return t("errors.aiProvider.credentialInvalid", locale);
       case "CREDENTIAL_FAILED":
-        return "Credential operation failed. Try again; if it persists, check system credential store status.";
+        return t("errors.aiProvider.credentialFailed", locale);
       case "NOT_FOUND":
-        return "That provider configuration no longer exists. Refresh the list.";
+        return t("errors.aiProvider.notFound", locale);
       case "VALIDATION":
-        return error.message;
+        // Do not echo backend message (may contain internal detail).
+        return t("errors.aiProvider.validation.generic", locale);
       case "DATABASE_UNAVAILABLE":
-        return "Database is currently unavailable. Try again after restore finishes.";
+        return t("errors.aiProvider.databaseUnavailable", locale);
       default:
-        return `${error.code}: ${error.message}`;
+        return t("errors.generic", locale);
     }
   }
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return "Unknown error";
+  return t("errors.generic", locale);
 }
 
 /** True when a later load generation has started (ignore stale responses). */
@@ -40,10 +48,20 @@ export function isStaleLoadGeneration(
   return requestGeneration !== currentGeneration;
 }
 
-export function credentialStatusLabel(config: AiProviderConfig): string {
-  return config.has_credential ? "API key saved" : "No API key";
+export function credentialStatusLabel(
+  config: AiProviderConfig,
+  locale: Locale = getLocale(),
+): string {
+  return config.has_credential
+    ? t("settings.ai.credentialSaved", locale)
+    : t("settings.ai.credentialMissing", locale);
 }
 
-export function enabledStatusLabel(config: AiProviderConfig): string {
-  return config.enabled ? "Enabled" : "Disabled";
+export function enabledStatusLabel(
+  config: AiProviderConfig,
+  locale: Locale = getLocale(),
+): string {
+  return config.enabled
+    ? t("settings.ai.enabled", locale)
+    : t("settings.ai.disabled", locale);
 }

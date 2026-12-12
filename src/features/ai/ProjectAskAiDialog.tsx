@@ -8,16 +8,19 @@ import {
   type ReactNode,
 } from "react";
 import { DialogBackdrop } from "../../components/DialogBackdrop";
+import { useT } from "../../i18n";
 import { askAiAboutProject } from "../../services/aiService";
 import type { AiSource } from "../../types/aiAsk";
 import {
   canStartSourceNavigation,
   canSubmitAskAi,
   formatAskAiError,
+  formatAskAiNavErrorKind,
   navigateAskAiSource,
   shouldApplyAskAiResult,
   sourceNavigationKey,
   sourceTypeLabel,
+  type AskAiNavErrorKind,
 } from "./projectAskAi";
 import "./ProjectAskAiDialog.css";
 
@@ -39,17 +42,19 @@ export function ProjectAskAiDialog({
   onOpenChapter,
   onOpenKnowledgeEntry,
 }: ProjectAskAiDialogProps) {
+  const t = useT();
   const titleId = useId();
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
   const [sources, setSources] = useState<AiSource[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown | null>(null);
   const [hasAsked, setHasAsked] = useState(false);
   const [navigatingSourceId, setNavigatingSourceId] = useState<string | null>(
     null,
   );
-  const [navigationError, setNavigationError] = useState<string | null>(null);
+  const [navigationErrorKind, setNavigationErrorKind] =
+    useState<AskAiNavErrorKind | null>(null);
 
   const requestIdRef = useRef(0);
   const projectIdRef = useRef(projectId);
@@ -63,7 +68,7 @@ export function ProjectAskAiDialog({
     setLoading(false);
     setHasAsked(false);
     setNavigatingSourceId(null);
-    setNavigationError(null);
+    setNavigationErrorKind(null);
     requestIdRef.current += 1;
   }, [projectId]);
 
@@ -90,7 +95,7 @@ export function ProjectAskAiDialog({
 
     setLoading(true);
     setError(null);
-    setNavigationError(null);
+    setNavigationErrorKind(null);
     setAnswer("");
     setSources([]);
     setHasAsked(true);
@@ -127,7 +132,7 @@ export function ProjectAskAiDialog({
         }
         setAnswer("");
         setSources([]);
-        setError(formatAskAiError(err));
+        setError(err);
         setLoading(false);
       }
     })();
@@ -156,7 +161,7 @@ export function ProjectAskAiDialog({
       return;
     }
 
-    setNavigationError(null);
+    setNavigationErrorKind(null);
     setNavigatingSourceId(key);
 
     try {
@@ -172,9 +177,7 @@ export function ProjectAskAiDialog({
         return;
       }
 
-      setNavigationError(
-        result.error ?? "Could not open this source.",
-      );
+      setNavigationErrorKind(result.errorKind);
     } finally {
       setNavigatingSourceId(null);
     }
@@ -192,32 +195,34 @@ export function ProjectAskAiDialog({
   });
 
   let resultBody: ReactNode;
-  if (error) {
-    resultBody = <p className="status status--error">{error}</p>;
-  } else if (loading) {
-    resultBody = <p className="status">Asking…</p>;
-  } else if (!hasAsked) {
+  if (error != null) {
     resultBody = (
-      <p className="status">
-        Ask a question about this project&apos;s saved chapters and knowledge.
-      </p>
+      <p className="status status--error">{formatAskAiError(error)}</p>
     );
+  } else if (loading) {
+    resultBody = <p className="status">{t("askAi.asking")}</p>;
+  } else if (!hasAsked) {
+    resultBody = <p className="status">{t("askAi.hint")}</p>;
   } else if (!answer.trim()) {
-    resultBody = <p className="status">No answer returned.</p>;
+    resultBody = <p className="status">{t("askAi.noAnswer")}</p>;
   } else {
     resultBody = (
       <div className="project-ask-ai-dialog__result">
         <p className="project-ask-ai-dialog__disclaimer">
-          AI suggestions may be inaccurate. Please verify against the cited
-          project materials.
+          {t("askAi.disclaimer")}
         </p>
-        <div className="project-ask-ai-dialog__answer" aria-label="AI answer">
+        <div
+          className="project-ask-ai-dialog__answer"
+          aria-label={t("askAi.aria.answer")}
+        >
           {answer}
         </div>
         <div className="project-ask-ai-dialog__sources">
-          <h3 className="project-ask-ai-dialog__sources-title">Sources</h3>
+          <h3 className="project-ask-ai-dialog__sources-title">
+            {t("askAi.sources.title")}
+          </h3>
           {sources.length === 0 ? (
-            <p className="status">No sources were used for this answer.</p>
+            <p className="status">{t("askAi.sources.empty")}</p>
           ) : (
             <ul className="project-ask-ai-dialog__source-list">
               {sources.map((source) => {
@@ -240,7 +245,7 @@ export function ProjectAskAiDialog({
                       </span>
                       {isNavigating ? (
                         <span className="project-ask-ai-dialog__source-status">
-                          Opening…
+                          {t("askAi.sources.opening")}
                         </span>
                       ) : null}
                     </button>
@@ -249,8 +254,10 @@ export function ProjectAskAiDialog({
               })}
             </ul>
           )}
-          {navigationError ? (
-            <p className="status status--error">{navigationError}</p>
+          {navigationErrorKind ? (
+            <p className="status status--error">
+              {formatAskAiNavErrorKind(navigationErrorKind)}
+            </p>
           ) : null}
         </div>
       </div>
@@ -266,15 +273,15 @@ export function ProjectAskAiDialog({
         aria-labelledby={titleId}
       >
         <h2 id={titleId} className="dialog__title">
-          Ask AI
+          {t("askAi.title")}
         </h2>
         <p className="project-ask-ai-dialog__subtitle">
-          Read-only Q&amp;A for the current project
+          {t("askAi.subtitle")}
         </p>
 
         <form className="dialog__form" onSubmit={handleSubmit}>
           <label className="field">
-            <span>Question</span>
+            <span>{t("askAi.question")}</span>
             <textarea
               autoFocus
               data-dialog-initial-focus
@@ -283,17 +290,17 @@ export function ProjectAskAiDialog({
               disabled={loading || navigatingSourceId !== null}
               onChange={(event) => setQuestion(event.target.value)}
               onKeyDown={handleQuestionKeyDown}
-              placeholder="Ask about characters, plot, or notes in this project…"
-              aria-label="Question for AI"
+              placeholder={t("askAi.placeholder")}
+              aria-label={t("askAi.aria.question")}
             />
           </label>
 
           <div className="dialog__actions">
             <button type="button" onClick={onClose}>
-              Close
+              {t("common.close")}
             </button>
             <button type="submit" disabled={!submitEnabled}>
-              {loading ? "Asking…" : "Ask"}
+              {loading ? t("askAi.asking") : t("askAi.ask")}
             </button>
           </div>
         </form>

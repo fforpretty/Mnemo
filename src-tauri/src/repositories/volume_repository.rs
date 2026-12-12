@@ -62,10 +62,18 @@ pub fn update(connection: &Connection, volume: &Volume) -> Result<(), AppError> 
         "UPDATE volumes
          SET title = ?2, description = ?3, updated_at = ?4
          WHERE id = ?1",
-        params![volume.id, volume.title, volume.description, volume.updated_at],
+        params![
+            volume.id,
+            volume.title,
+            volume.description,
+            volume.updated_at
+        ],
     )?;
     if changed == 0 {
-        return Err(AppError::NotFound(format!("volume not found: {}", volume.id)));
+        return Err(AppError::NotFound(format!(
+            "volume not found: {}",
+            volume.id
+        )));
     }
     Ok(())
 }

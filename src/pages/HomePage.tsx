@@ -1,28 +1,29 @@
 import { useEffect, useState } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { PageHeader } from "../components/PageHeader";
-import { AppError } from "../services/errors";
+import { useT } from "../i18n";
 import { listProjects } from "../services/projects";
 import { formatProjectStatus, type Project } from "../types/project";
 
 export function HomePage() {
+  const t = useT();
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       setLoading(true);
-      setError(null);
+      setLoadFailed(false);
       try {
         const rows = await listProjects();
         if (!cancelled) {
           setProjects(rows.slice(0, 5));
         }
-      } catch (err) {
+      } catch {
         if (!cancelled) {
-          setError(formatError(err));
+          setLoadFailed(true);
         }
       } finally {
         if (!cancelled) {
@@ -38,20 +39,19 @@ export function HomePage() {
   return (
     <div className="page-stack home-page">
       <section className="panel panel--welcome">
-        <p className="home-page__lede">
-          Local-first writing and project knowledge. Open Writing to create or
-          continue a project.
-        </p>
+        <p className="home-page__lede">{t("home.lede")}</p>
       </section>
 
       <section className="panel">
-        <PageHeader title="Recent projects" />
-        {loading ? <p className="status">Loading…</p> : null}
-        {error ? <p className="status status--error">{error}</p> : null}
-        {!loading && !error && projects.length === 0 ? (
+        <PageHeader title={t("home.recentProjects")} />
+        {loading ? <p className="status">{t("home.loading")}</p> : null}
+        {loadFailed ? (
+          <p className="status status--error">{t("errors.generic")}</p>
+        ) : null}
+        {!loading && !loadFailed && projects.length === 0 ? (
           <EmptyState
-            title="No projects yet"
-            description="Create a project from the Writing page. Projects are stored in the local SQLite database."
+            title={t("home.empty.title")}
+            description={t("home.empty.description")}
           />
         ) : null}
         {!loading && projects.length > 0 ? (
@@ -73,23 +73,13 @@ export function HomePage() {
 
       <section className="panel">
         <PageHeader
-          title="Recently edited"
-          description="Chapters and knowledge entries you open will appear here."
+          title={t("home.recentlyEdited")}
+          description={t("home.recentlyEdited.description")}
         />
         {!loading ? (
-          <p className="home-page__quiet-empty">Nothing edited yet.</p>
+          <p className="home-page__quiet-empty">{t("home.nothingEdited")}</p>
         ) : null}
       </section>
     </div>
   );
-}
-
-function formatError(error: unknown): string {
-  if (error instanceof AppError) {
-    return `${error.code}: ${error.message}`;
-  }
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return "Unknown error";
 }

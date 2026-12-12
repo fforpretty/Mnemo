@@ -3,8 +3,8 @@ use rusqlite::Connection;
 use crate::db;
 use crate::error::AppError;
 use crate::models::{
-    BUILTIN_CHARACTER_ID, CreateCustomKnowledgeTypeInput, CreateKnowledgeEntryInput,
-    CreateProjectInput, CreateTagInput, ProjectStatus, UpdateKnowledgeEntryInput,
+    CreateCustomKnowledgeTypeInput, CreateKnowledgeEntryInput, CreateProjectInput, CreateTagInput,
+    ProjectStatus, UpdateKnowledgeEntryInput, BUILTIN_CHARACTER_ID,
 };
 use crate::repositories::knowledge_entry_repository;
 use crate::services::{
@@ -73,8 +73,8 @@ fn knowledge_entry_crud_round_trip() {
     assert_eq!(listed[0].id, created.id);
     assert_eq!(listed[0].name, "Alice");
 
-    let loaded = knowledge_entry_service::get_knowledge_entry(&connection, &created.id)
-        .expect("get");
+    let loaded =
+        knowledge_entry_service::get_knowledge_entry(&connection, &created.id).expect("get");
     assert_eq!(loaded.content, created.content);
 
     let updated = knowledge_entry_service::update_knowledge_entry(
@@ -96,9 +96,8 @@ fn knowledge_entry_crud_round_trip() {
     assert_eq!(updated.type_id, created.type_id);
     assert!(!updated.updated_at.is_empty());
 
-    let preview =
-        knowledge_entry_service::preview_delete_knowledge_entry(&connection, &created.id)
-            .expect("preview");
+    let preview = knowledge_entry_service::preview_delete_knowledge_entry(&connection, &created.id)
+        .expect("preview");
     assert_eq!(preview.name, "Alicia");
     assert_eq!(preview.relationship_count, 0);
 
@@ -139,9 +138,8 @@ fn list_filters_by_type_and_omits_content_column() {
     )
     .expect("spell");
 
-    let all =
-        knowledge_entry_service::list_knowledge_entries(&connection, &project_id, None, None)
-            .expect("all");
+    let all = knowledge_entry_service::list_knowledge_entries(&connection, &project_id, None, None)
+        .expect("all");
     assert_eq!(all.len(), 2);
 
     let spells = knowledge_entry_service::list_knowledge_entries(
@@ -304,9 +302,8 @@ fn archived_project_allows_read_but_rejects_writes() {
     .expect_err("update archived");
     assert!(matches!(update_err, AppError::Validation(_)));
 
-    let delete_err =
-        knowledge_entry_service::delete_knowledge_entry(&connection, &created.id)
-            .expect_err("delete archived");
+    let delete_err = knowledge_entry_service::delete_knowledge_entry(&connection, &created.id)
+        .expect_err("delete archived");
     assert!(matches!(delete_err, AppError::Validation(_)));
 }
 
@@ -403,13 +400,9 @@ fn missing_project_type_or_entry_errors() {
     let connection = setup();
     let project_id = seed_project(&connection, "Novel");
 
-    let missing_project = knowledge_entry_service::list_knowledge_entries(
-        &connection,
-        "missing-project",
-        None,
-        None,
-    )
-    .expect_err("missing project");
+    let missing_project =
+        knowledge_entry_service::list_knowledge_entries(&connection, "missing-project", None, None)
+            .expect_err("missing project");
     assert!(matches!(missing_project, AppError::NotFound(_)));
 
     let missing_type = knowledge_entry_service::create_knowledge_entry(
@@ -426,9 +419,8 @@ fn missing_project_type_or_entry_errors() {
     .expect_err("missing type");
     assert!(matches!(missing_type, AppError::NotFound(_)));
 
-    let missing_entry =
-        knowledge_entry_service::get_knowledge_entry(&connection, "missing-entry")
-            .expect_err("missing entry");
+    let missing_entry = knowledge_entry_service::get_knowledge_entry(&connection, "missing-entry")
+        .expect_err("missing entry");
     assert!(matches!(missing_entry, AppError::NotFound(_)));
 
     let missing_update = knowledge_entry_service::update_knowledge_entry(
@@ -457,12 +449,7 @@ fn seed_tag(connection: &Connection, project_id: &str, name: &str) -> String {
     .id
 }
 
-fn seed_entry(
-    connection: &Connection,
-    project_id: &str,
-    type_id: &str,
-    name: &str,
-) -> String {
+fn seed_entry(connection: &Connection, project_id: &str, type_id: &str, name: &str) -> String {
     knowledge_entry_service::create_knowledge_entry(
         connection,
         CreateKnowledgeEntryInput {
@@ -495,9 +482,8 @@ fn list_filters_by_tag_type_and_combination() {
     tag_service::attach_tag_to_entry(&connection, &fireball, &faction).expect("fireball faction");
     let _ = bob;
 
-    let all =
-        knowledge_entry_service::list_knowledge_entries(&connection, &project_id, None, None)
-            .expect("all");
+    let all = knowledge_entry_service::list_knowledge_entries(&connection, &project_id, None, None)
+        .expect("all");
     assert_eq!(all.len(), 3);
 
     let by_type = knowledge_entry_service::list_knowledge_entries(
@@ -704,8 +690,7 @@ fn update_preserves_orphan_and_nested_custom_fields() {
     )
     .expect("update");
 
-    let parsed: serde_json::Value =
-        serde_json::from_str(&updated.custom_fields).expect("json");
+    let parsed: serde_json::Value = serde_json::from_str(&updated.custom_fields).expect("json");
     assert_eq!(parsed["age"], 21);
     assert_eq!(parsed["orphan"], true);
     assert_eq!(parsed["meta"]["tags"][1], "b");

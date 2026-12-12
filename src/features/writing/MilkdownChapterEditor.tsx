@@ -26,6 +26,7 @@ import { listener, listenerCtx } from "@milkdown/kit/plugin/listener";
 import { Milkdown, MilkdownProvider, useEditor, useInstance } from "@milkdown/react";
 import { callCommand, getMarkdown } from "@milkdown/kit/utils";
 import { useEffect, useRef, useState } from "react";
+import { useT } from "../../i18n";
 import {
   resolveEditActivityEnabled,
   resolveEditorCommandsEnabled,
@@ -55,6 +56,7 @@ function MilkdownInner({
   onCompositionEnd,
   disabled = false,
 }: MilkdownChapterEditorProps) {
+  const translate = useT();
   const initialRef = useRef(initialMarkdown);
   const onChangeRef = useRef(onMarkdownChange);
   const onEditActivityRef = useRef(onEditActivity);
@@ -196,7 +198,11 @@ function MilkdownInner({
       onCompositionStart={notifyEditActivity}
       onCompositionEnd={notifyCompositionEnd}
     >
-      <div className="editor-toolbar" role="toolbar" aria-label="Formatting">
+      <div
+        className="editor-toolbar"
+        role="toolbar"
+        aria-label={translate("writing.toolbar.aria")}
+      >
         <button
           type="button"
           disabled={!commandsEnabled}
@@ -232,7 +238,7 @@ function MilkdownInner({
             runCommand((editor) => editor.action(callCommand(toggleStrongCommand.key)))
           }
         >
-          Bold
+          {translate("writing.toolbar.bold")}
         </button>
         <button
           type="button"
@@ -241,7 +247,7 @@ function MilkdownInner({
             runCommand((editor) => editor.action(callCommand(toggleEmphasisCommand.key)))
           }
         >
-          Italic
+          {translate("writing.toolbar.italic")}
         </button>
         <button
           type="button"
@@ -252,7 +258,7 @@ function MilkdownInner({
             )
           }
         >
-          Strike
+          {translate("writing.toolbar.strike")}
         </button>
         <span className="editor-toolbar__sep" />
         <button
@@ -262,7 +268,7 @@ function MilkdownInner({
             runCommand((editor) => editor.action(callCommand(wrapInBulletListCommand.key)))
           }
         >
-          Bullets
+          {translate("writing.toolbar.bullets")}
         </button>
         <button
           type="button"
@@ -273,7 +279,7 @@ function MilkdownInner({
             )
           }
         >
-          Numbers
+          {translate("writing.toolbar.numbers")}
         </button>
         <button
           type="button"
@@ -284,7 +290,7 @@ function MilkdownInner({
             )
           }
         >
-          Quote
+          {translate("writing.toolbar.quote")}
         </button>
         <button
           type="button"
@@ -293,13 +299,16 @@ function MilkdownInner({
             runCommand((editor) => editor.action(callCommand(createCodeBlockCommand.key)))
           }
         >
-          Code
+          {translate("writing.toolbar.code")}
         </button>
         <button
           type="button"
           disabled={!commandsEnabled}
           onClick={() => {
-            const href = window.prompt("Link URL", "https://");
+            const href = window.prompt(
+              translate("writing.toolbar.linkPrompt"),
+              "https://",
+            );
             if (!href) {
               return;
             }
@@ -308,7 +317,7 @@ function MilkdownInner({
             );
           }}
         >
-          Link
+          {translate("writing.toolbar.link")}
         </button>
         <button
           type="button"
@@ -319,7 +328,7 @@ function MilkdownInner({
             )
           }
         >
-          Table
+          {translate("writing.toolbar.table")}
         </button>
       </div>
       <div

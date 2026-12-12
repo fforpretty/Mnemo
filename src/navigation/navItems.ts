@@ -1,32 +1,51 @@
-import type { NavItem } from "./types";
+import { t, type Locale, type MessageKey } from "../i18n";
+import type { AppPage, NavItem } from "./types";
 
-export const NAV_ITEMS: readonly NavItem[] = [
+type NavItemDef = {
+  id: AppPage;
+  labelKey: MessageKey;
+  descriptionKey: MessageKey;
+};
+
+export const NAV_ITEM_DEFS: readonly NavItemDef[] = [
   {
     id: "home",
-    label: "Home",
-    description: "Workspace overview",
+    labelKey: "nav.home",
+    descriptionKey: "nav.home.description",
   },
   {
     id: "writing",
-    label: "Writing",
-    description: "Projects, volumes, and chapters",
+    labelKey: "nav.writing",
+    descriptionKey: "nav.writing.description",
   },
   {
     id: "knowledge",
-    label: "Knowledge",
-    description: "Characters, places, and lore",
+    labelKey: "nav.knowledge",
+    descriptionKey: "nav.knowledge.description",
   },
   {
     id: "settings",
-    label: "Settings",
-    description: "Appearance, editor, and data",
+    labelKey: "nav.settings",
+    descriptionKey: "nav.settings.description",
   },
 ] as const;
 
-export function getNavItem(page: NavItem["id"]): NavItem {
-  const item = NAV_ITEMS.find((entry) => entry.id === page);
-  if (!item) {
+export function localizedNavItems(locale: Locale): NavItem[] {
+  return NAV_ITEM_DEFS.map((def) => ({
+    id: def.id,
+    label: t(def.labelKey, locale),
+    description: t(def.descriptionKey, locale),
+  }));
+}
+
+export function getNavItem(page: AppPage, locale: Locale): NavItem {
+  const def = NAV_ITEM_DEFS.find((entry) => entry.id === page);
+  if (!def) {
     throw new Error(`Unknown page: ${page}`);
   }
-  return item;
+  return {
+    id: def.id,
+    label: t(def.labelKey, locale),
+    description: t(def.descriptionKey, locale),
+  };
 }

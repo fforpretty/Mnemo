@@ -7,6 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import { useT } from "../../i18n";
 
 const STORAGE_KEY = "mnemo.writing.split-widths.v1";
 
@@ -86,6 +87,7 @@ export function WritingSplitLayout({
   center,
   right,
 }: WritingSplitLayoutProps) {
+  const t = useT();
   const rootRef = useRef<HTMLDivElement>(null);
   const [widths, setWidths] = useState<StoredWidths>(() => readStoredWidths());
   const dragRef = useRef<{
@@ -196,7 +198,7 @@ export function WritingSplitLayout({
         className="writing-split__handle"
         role="separator"
         aria-orientation="vertical"
-        aria-label="Resize volumes pane"
+        aria-label={t("writing.split.resizeVolumes")}
         tabIndex={0}
         onPointerDown={(event) => onHandlePointerDown("left", event)}
         onPointerMove={onHandlePointerMove}
@@ -221,7 +223,7 @@ export function WritingSplitLayout({
         className="writing-split__handle"
         role="separator"
         aria-orientation="vertical"
-        aria-label="Resize properties pane"
+        aria-label={t("writing.split.resizeProperties")}
         tabIndex={0}
         onPointerDown={(event) => onHandlePointerDown("right", event)}
         onPointerMove={onHandlePointerMove}

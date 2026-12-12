@@ -1,36 +1,37 @@
 import { useRef, useState, type ReactNode } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { PageHeader } from "../components/PageHeader";
+import { getLocale, useLocale, useT } from "../i18n";
 import { checkDatabase, pingBackend } from "../services/app";
 import { backupDatabase } from "../services/backup";
-import { AppError } from "../services/errors";
 import { restoreDatabase } from "../services/restore";
-import type { DbHealthResponse, PingResponse } from "../types/commands";
+import type { DbHealthResponse, PingResponse, RestoreReport } from "../types/commands";
 import { AiProviderSettingsSection } from "./AiProviderSettingsSection";
 import {
   defaultBackupFileName,
   formatDataOpError,
   formatRestoreSuccess,
-  RESTORE_CONFIRM_MESSAGE,
+  restoreConfirmMessage,
+  type DataOpKind,
 } from "./settingsDataOps";
+import {
+  applyLanguageSelection,
+  LANGUAGE_OPTIONS,
+} from "./settingsLanguage";
 
 type ProbeStatus =
   | { kind: "idle" }
-  | { kind: "loading"; action: string }
+  | { kind: "loading"; action: "ping" | "database" }
   | { kind: "ping"; value: PingResponse }
   | { kind: "db"; value: DbHealthResponse }
-  | { kind: "error"; message: string };
+  | { kind: "error"; error: unknown };
 
 type DataOpStatus =
   | { kind: "idle" }
   | { kind: "loading"; action: "backup" | "restore" }
-  | { kind: "ok"; message: string }
-  | { kind: "error"; message: string };
-
-const SQLITE_FILTER = {
-  name: "SQLite database",
-  extensions: ["sqlite", "db"],
-};
+  | { kind: "ok"; action: "backup" }
+  | { kind: "ok"; action: "restore"; report: RestoreReport }
+  | { kind: "error"; op: DataOpKind; error: unknown };
 
 export type SettingsPageProps = {
   onRestoreSucceeded: () => void;
@@ -41,9 +42,18 @@ export function SettingsPage({
   onRestoreSucceeded,
   onRestoreBusyChange,
 }: SettingsPageProps) {
+  const t = useT();
+  const { locale, setLocale } = useLocale();
   const [probe, setProbe] = useState<ProbeStatus>({ kind: "idle" });
   const [dataOp, setDataOp] = useState<DataOpStatus>({ kind: "idle" });
   const dataBusyRef = useRef(false);
+
+  function sqliteFilter() {
+    return {
+      name: t("settings.data.sqliteFilter"),
+      extensions: ["sqlite", "db"],
+    };
+  }
 
   async function runPing() {
     setProbe({ kind: "loading", action: "ping" });
@@ -51,7 +61,7 @@ export function SettingsPage({
       const value = await pingBackend();
       setProbe({ kind: "ping", value });
     } catch (error) {
-      setProbe({ kind: "error", message: formatProbeError(error) });
+      setProbe({ kind: "error", error });
     }
   }
 
@@ -61,7 +71,7 @@ export function SettingsPage({
       const value = await checkDatabase();
       setProbe({ kind: "db", value });
     } catch (error) {
-      setProbe({ kind: "error", message: formatProbeError(error) });
+      setProbe({ kind: "error", error });
     }
   }
 
@@ -73,8 +83,8 @@ export function SettingsPage({
     setDataOp({ kind: "loading", action: "backup" });
     try {
       const path = await save({
-        title: "Backup database",
-        filters: [SQLITE_FILTER],
+        title: t("settings.data.backupDialogTitle"),
+        filters: [sqliteFilter()],
         defaultPath: defaultBackupFileName(),
       });
       if (path === null) {
@@ -82,9 +92,9 @@ export function SettingsPage({
         return;
       }
       await backupDatabase(path);
-      setDataOp({ kind: "ok", message: "Backup succeeded." });
+      setDataOp({ kind: "ok", action: "backup" });
     } catch (error) {
-      setDataOp({ kind: "error", message: formatDataOpError(error, "backup") });
+      setDataOp({ kind: "error", op: "backup", error });
     } finally {
       dataBusyRef.current = false;
     }
@@ -99,10 +109,10 @@ export function SettingsPage({
     onRestoreBusyChange(true);
     try {
       const selected = await open({
-        title: "Restore database",
+        title: t("settings.data.restoreDialogTitle"),
         multiple: false,
         directory: false,
-        filters: [SQLITE_FILTER],
+        filters: [sqliteFilter()],
       });
       if (selected === null) {
         setDataOp({ kind: "idle" });
@@ -114,19 +124,23 @@ export function SettingsPage({
         setDataOp({ kind: "idle" });
         return;
       }
-      if (!window.confirm(RESTORE_CONFIRM_MESSAGE)) {
+      if (!window.confirm(restoreConfirmMessage(getLocale()))) {
         setDataOp({ kind: "idle" });
         return;
       }
       const report = await restoreDatabase(path);
       onRestoreSucceeded();
-      setDataOp({ kind: "ok", message: formatRestoreSuccess(report) });
+      setDataOp({ kind: "ok", action: "restore", report });
     } catch (error) {
-      setDataOp({ kind: "error", message: formatDataOpError(error, "restore") });
+      setDataOp({ kind: "error", op: "restore", error });
     } finally {
       dataBusyRef.current = false;
       onRestoreBusyChange(false);
     }
+  }
+
+  function handleLanguageChange(next: string) {
+    applyLanguageSelection(locale, next, setLocale);
   }
 
   const dataBusy = dataOp.kind === "loading";
@@ -134,48 +148,52 @@ export function SettingsPage({
   return (
     <div className="page-stack settings-page">
       <SettingsGroup
-        title="Appearance"
-        description="Theme and density controls will live here."
+        title={t("settings.appearance.title")}
+        description={t("settings.appearance.description")}
       >
-        <p className="settings-note">
-          Theme persistence arrives with AppSettings. Light theme is active; dark
-          tokens are reserved in CSS.
-        </p>
+        <p className="settings-note">{t("settings.appearance.note")}</p>
         <label className="settings-field">
-          <span>Theme</span>
+          <span>{t("settings.appearance.theme")}</span>
           <select disabled defaultValue="light" aria-disabled="true">
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-            <option value="system">System</option>
+            <option value="light">
+              {t("settings.appearance.theme.light")}
+            </option>
+            <option value="dark">{t("settings.appearance.theme.dark")}</option>
+            <option value="system">
+              {t("settings.appearance.theme.system")}
+            </option>
           </select>
         </label>
       </SettingsGroup>
 
       <SettingsGroup
-        title="Language"
-        description="Interface language preferences."
+        title={t("settings.language.title")}
+        description={t("settings.language.description")}
       >
-        <p className="settings-note">
-          Language selection is a Phase 1 placeholder.
-        </p>
+        <p className="settings-note">{t("settings.language.note")}</p>
         <label className="settings-field">
-          <span>Language</span>
-          <select disabled defaultValue="en" aria-disabled="true">
-            <option value="en">English</option>
-            <option value="zh-Hans">简体中文</option>
+          <span>{t("settings.language.label")}</span>
+          <select
+            value={locale}
+            aria-label={t("settings.language.aria")}
+            onChange={(event) => handleLanguageChange(event.target.value)}
+          >
+            {LANGUAGE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
           </select>
         </label>
       </SettingsGroup>
 
       <SettingsGroup
-        title="Editor"
-        description="Markdown editor and autosave preferences."
+        title={t("settings.editor.title")}
+        description={t("settings.editor.description")}
       >
-        <p className="settings-note">
-          Editor options will connect after the writing module ships.
-        </p>
+        <p className="settings-note">{t("settings.editor.note")}</p>
         <label className="settings-field">
-          <span>Autosave delay (ms)</span>
+          <span>{t("settings.editor.autosaveDelay")}</span>
           <input
             type="number"
             disabled
@@ -186,63 +204,63 @@ export function SettingsPage({
       </SettingsGroup>
 
       <SettingsGroup
-        title="AI Provider"
-        description="OpenAI-compatible provider metadata and API keys."
+        title={t("settings.ai.sectionTitle")}
+        description={t("settings.ai.sectionDescription")}
       >
         <AiProviderSettingsSection />
       </SettingsGroup>
 
       <SettingsGroup
-        title="Data"
-        description="Local database, backup, and diagnostics."
+        title={t("settings.data.title")}
+        description={t("settings.data.description")}
       >
-        <p className="settings-note">
-          Backup copies the live database to a file you choose. Restore replaces
-          the live database from a backup after confirmation.
-        </p>
+        <p className="settings-note">{t("settings.data.note")}</p>
         <div className="settings-actions">
           <button
             type="button"
             disabled={dataBusy}
             onClick={() => void runBackup()}
           >
-            Backup
+            {t("settings.data.backup")}
           </button>
           <button
             type="button"
             disabled={dataBusy}
             onClick={() => void runRestore()}
           >
-            Restore
+            {t("settings.data.restore")}
           </button>
         </div>
         <DataOpView status={dataOp} />
 
-        <p className="settings-note">Phase 0 health probes remain available here.</p>
+        <p className="settings-note">{t("settings.data.probeNote")}</p>
         <div className="settings-actions">
           <button type="button" onClick={() => void runPing()}>
-            Ping Rust
+            {t("settings.data.ping")}
           </button>
           <button type="button" onClick={() => void runDbHealth()}>
-            Test SQLite
+            {t("settings.data.testSqlite")}
           </button>
         </div>
         <ProbeView status={probe} />
       </SettingsGroup>
 
-      <SettingsGroup title="About" description="Application identity.">
+      <SettingsGroup
+        title={t("settings.about.title")}
+        description={t("settings.about.description")}
+      >
         <dl className="settings-about">
           <div>
-            <dt>Name</dt>
+            <dt>{t("settings.about.name")}</dt>
             <dd>Mnemo</dd>
           </div>
           <div>
-            <dt>Version</dt>
+            <dt>{t("settings.about.version")}</dt>
             <dd>0.1.0</dd>
           </div>
           <div>
-            <dt>Focus</dt>
-            <dd>Local-first novel writing and knowledge workspace</dd>
+            <dt>{t("settings.about.focus")}</dt>
+            <dd>{t("settings.about.focusValue")}</dd>
           </div>
         </dl>
       </SettingsGroup>
@@ -268,19 +286,36 @@ function SettingsGroup({
 }
 
 function ProbeView({ status }: { status: ProbeStatus }) {
+  const t = useT();
+
   if (status.kind === "idle") {
-    return <p className="status">Diagnostics idle.</p>;
+    return <p className="status">{t("settings.data.probeIdle")}</p>;
   }
   if (status.kind === "loading") {
-    return <p className="status">Running {status.action}…</p>;
+    const actionLabel =
+      status.action === "ping"
+        ? t("settings.data.probeAction.ping")
+        : t("settings.data.probeAction.database");
+    return (
+      <p className="status">
+        {t("settings.data.probeRunning", { action: actionLabel })}
+      </p>
+    );
   }
   if (status.kind === "error") {
-    return <p className="status status--error">{status.message}</p>;
+    return (
+      <p className="status status--error">
+        {t("settings.data.probeError")}
+      </p>
+    );
   }
   if (status.kind === "ping") {
     return (
       <p className="status status--ok">
-        {status.value.ok ? "OK" : "Failed"} — {status.value.message}
+        {status.value.ok
+          ? t("settings.data.probeOk")
+          : t("settings.data.probeFailed")}{" "}
+        — {status.value.message}
       </p>
     );
   }
@@ -290,40 +325,51 @@ function ProbeView({ status }: { status: ProbeStatus }) {
     >
       <p>
         {status.value.ok
-          ? "SQLite round-trip succeeded."
-          : "SQLite round-trip mismatch."}
+          ? t("settings.data.sqliteOk")
+          : t("settings.data.sqliteMismatch")}
       </p>
-      <p>Path: {status.value.db_path}</p>
+      <p>{t("settings.data.probePath", { path: status.value.db_path })}</p>
       <p>
-        Wrote {status.value.written_value}, read {status.value.read_value}
+        {t("settings.data.probeValues", {
+          written: status.value.written_value,
+          read: status.value.read_value,
+        })}
       </p>
     </div>
   );
 }
 
 function DataOpView({ status }: { status: DataOpStatus }) {
+  const t = useT();
+  const { locale } = useLocale();
+
   if (status.kind === "idle") {
-    return <p className="status">Backup / Restore idle.</p>;
+    return <p className="status">{t("settings.data.idle")}</p>;
   }
   if (status.kind === "loading") {
     return (
       <p className="status">
-        {status.action === "backup" ? "Backing up…" : "Restoring…"}
+        {status.action === "backup"
+          ? t("settings.data.backingUp")
+          : t("settings.data.restoring")}
       </p>
     );
   }
   if (status.kind === "error") {
-    return <p className="status status--error">{status.message}</p>;
+    return (
+      <p className="status status--error">
+        {formatDataOpError(status.error, status.op, locale)}
+      </p>
+    );
   }
-  return <p className="status status--ok">{status.message}</p>;
-}
-
-function formatProbeError(error: unknown): string {
-  if (error instanceof AppError) {
-    return `${error.code}: ${error.message}`;
+  if (status.action === "backup") {
+    return (
+      <p className="status status--ok">{t("settings.data.backupSuccess")}</p>
+    );
   }
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return "Unknown error";
+  return (
+    <p className="status status--ok">
+      {formatRestoreSuccess(status.report, locale)}
+    </p>
+  );
 }

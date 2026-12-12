@@ -1,18 +1,20 @@
 import { useEffect, useState } from "react";
 import { DialogBackdrop } from "../../components/DialogBackdrop";
+import { useLocale } from "../../i18n";
 import {
   isLeaveBusy,
   resolveLeavePrompt,
   subscribeLeaveBusy,
   subscribeLeavePrompt,
-  type LeavePromptKind,
   type LeavePromptView,
 } from "./editorSession";
+import { leaveDialogCopy } from "./writingLabels";
 
 /**
  * Host for the shared leave / quit prompt. Mount once near the app root.
  */
 export function EditorLeaveDialog() {
+  const { locale } = useLocale();
   const [view, setView] = useState<LeavePromptView>({
     open: false,
     kind: "leave",
@@ -26,7 +28,7 @@ export function EditorLeaveDialog() {
     return null;
   }
 
-  const copy = copyForKind(view.kind);
+  const copy = leaveDialogCopy(view.kind, locale);
 
   return (
     <DialogBackdrop
@@ -42,9 +44,10 @@ export function EditorLeaveDialog() {
         aria-labelledby="leave-workspace-title"
       >
         <h2 id="leave-workspace-title" className="dialog__title">
-          Unsaved changes
+          {copy.title}
         </h2>
         <p>{copy.description}</p>
+        {busy ? <p className="status">{copy.busy}</p> : null}
         <div className="dialog__actions">
           <button
             type="button"
@@ -65,31 +68,10 @@ export function EditorLeaveDialog() {
             disabled={busy}
             onClick={() => resolveLeavePrompt("stay")}
           >
-            Stay
+            {copy.stay}
           </button>
         </div>
       </div>
     </DialogBackdrop>
   );
-}
-
-function copyForKind(kind: LeavePromptKind): {
-  description: string;
-  save: string;
-  discard: string;
-} {
-  if (kind === "quit") {
-    return {
-      description:
-        "You have unsaved edits. Save before quitting, discard the draft, or stay in the app.",
-      save: "Save and quit",
-      discard: "Discard and quit",
-    };
-  }
-  return {
-    description:
-      "You have unsaved edits. Save before leaving, discard the draft, or stay.",
-    save: "Save and leave",
-    discard: "Discard and leave",
-  };
 }

@@ -3,8 +3,8 @@ use rusqlite::Connection;
 use crate::db;
 use crate::error::AppError;
 use crate::models::{
-    BUILTIN_CHARACTER_ID, CreateKnowledgeEntryInput, CreateProjectInput, CreateTagInput,
-    ProjectStatus,
+    CreateKnowledgeEntryInput, CreateProjectInput, CreateTagInput, ProjectStatus,
+    BUILTIN_CHARACTER_ID,
 };
 use crate::repositories::{knowledge_entry_tag_repository, tag_repository};
 use crate::services::{knowledge_entry_service, project_service, tag_service};
@@ -117,14 +117,12 @@ fn missing_entry_or_tag_returns_not_found() {
     let list_err = tag_service::list_entry_tags(&connection, "missing-entry").expect_err("list");
     assert!(matches!(list_err, AppError::NotFound(_)));
 
-    let attach_entry_err =
-        tag_service::attach_tag_to_entry(&connection, "missing-entry", &tag_id)
-            .expect_err("attach missing entry");
+    let attach_entry_err = tag_service::attach_tag_to_entry(&connection, "missing-entry", &tag_id)
+        .expect_err("attach missing entry");
     assert!(matches!(attach_entry_err, AppError::NotFound(_)));
 
-    let attach_tag_err =
-        tag_service::attach_tag_to_entry(&connection, &entry_id, "missing-tag")
-            .expect_err("attach missing tag");
+    let attach_tag_err = tag_service::attach_tag_to_entry(&connection, &entry_id, "missing-tag")
+        .expect_err("attach missing tag");
     assert!(matches!(attach_tag_err, AppError::NotFound(_)));
 
     let detach_entry_err =
@@ -132,9 +130,8 @@ fn missing_entry_or_tag_returns_not_found() {
             .expect_err("detach missing entry");
     assert!(matches!(detach_entry_err, AppError::NotFound(_)));
 
-    let detach_tag_err =
-        tag_service::detach_tag_from_entry(&connection, &entry_id, "missing-tag")
-            .expect_err("detach missing tag");
+    let detach_tag_err = tag_service::detach_tag_from_entry(&connection, &entry_id, "missing-tag")
+        .expect_err("detach missing tag");
     assert!(matches!(detach_tag_err, AppError::NotFound(_)));
 }
 
@@ -151,8 +148,8 @@ fn cross_project_attach_and_detach_rejected() {
     assert!(matches!(attach_err, AppError::Validation(_)));
     assert_eq!(count_links_for_entry(&connection, &entry_a), 0);
 
-    let detach_err =
-        tag_service::detach_tag_from_entry(&connection, &entry_a, &tag_b).expect_err("cross detach");
+    let detach_err = tag_service::detach_tag_from_entry(&connection, &entry_a, &tag_b)
+        .expect_err("cross detach");
     assert!(matches!(detach_err, AppError::Validation(_)));
 }
 
@@ -178,7 +175,8 @@ fn archived_project_allows_list_but_rejects_attach_and_detach() {
     assert!(matches!(detach_err, AppError::Validation(_)));
 
     assert!(
-        knowledge_entry_tag_repository::link_exists(&connection, &entry_id, &tag_id).expect("exists")
+        knowledge_entry_tag_repository::link_exists(&connection, &entry_id, &tag_id)
+            .expect("exists")
     );
 }
 

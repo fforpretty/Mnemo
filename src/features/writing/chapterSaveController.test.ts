@@ -40,8 +40,8 @@ function createHarness(options?: {
     onStatusChange: (status) => {
       statuses.push(status);
     },
-    onError: (message) => {
-      errors.push(message);
+    onError: (error) => {
+      errors.push(error);
     },
     onBaselineCommit: (snapshot) => {
       baseline = snapshot;

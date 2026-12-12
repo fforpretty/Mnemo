@@ -2,9 +2,7 @@ use rusqlite::Connection;
 use uuid::Uuid;
 
 use crate::error::AppError;
-use crate::models::{
-    CreateVolumeInput, DeletePreview, MoveDirection, UpdateVolumeInput, Volume,
-};
+use crate::models::{CreateVolumeInput, DeletePreview, MoveDirection, UpdateVolumeInput, Volume};
 use crate::repositories::{relationship_repository, volume_repository};
 use crate::services::project_guard;
 use crate::time_util::utc_now_iso;
@@ -20,11 +18,7 @@ pub fn create_volume(
 ) -> Result<Volume, AppError> {
     project_guard::require_writable_project(connection, &input.project_id)?;
     let title = normalize_title(&input.title)?;
-    let description = input
-        .description
-        .unwrap_or_default()
-        .trim()
-        .to_string();
+    let description = input.description.unwrap_or_default().trim().to_string();
     let now = utc_now_iso();
 
     let tx = connection.unchecked_transaction()?;
@@ -64,10 +58,7 @@ pub fn update_volume(
     Ok(volume)
 }
 
-pub fn preview_delete_volume(
-    connection: &Connection,
-    id: &str,
-) -> Result<DeletePreview, AppError> {
+pub fn preview_delete_volume(connection: &Connection, id: &str) -> Result<DeletePreview, AppError> {
     let volume = volume_repository::get_by_id(connection, id)?
         .ok_or_else(|| AppError::NotFound(format!("volume not found: {id}")))?;
     project_guard::require_existing_project(connection, &volume.project_id)?;
@@ -92,11 +83,7 @@ pub fn delete_volume(connection: &Connection, id: &str) -> Result<(), AppError> 
         .ok_or_else(|| AppError::NotFound(format!("volume not found: {id}")))?;
     project_guard::require_writable_project(&tx, &still_there.project_id)?;
     // Polymorphic relationship endpoints have no FK CASCADE; clean volume chapter links in-tx.
-    relationship_repository::delete_for_volume_chapters(
-        &tx,
-        &still_there.project_id,
-        id,
-    )?;
+    relationship_repository::delete_for_volume_chapters(&tx, &still_there.project_id, id)?;
     volume_repository::delete(&tx, id)?;
     tx.commit()?;
     Ok(())

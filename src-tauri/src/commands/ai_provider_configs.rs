@@ -23,11 +23,7 @@ pub fn get_ai_provider_config(
     credentials: State<'_, CredentialStore>,
     id: String,
 ) -> Result<AiProviderConfigDto, CommandError> {
-    Ok(get_ai_provider_config_inner(
-        &db,
-        credentials.inner(),
-        &id,
-    )?)
+    Ok(get_ai_provider_config_inner(&db, credentials.inner(), &id)?)
 }
 
 #[tauri::command]
@@ -285,8 +281,8 @@ mod tests {
         let credentials = MemoryCredentialStore::new();
         let secret = "sk-command-test-secret";
 
-        let created =
-            create_ai_provider_config_inner(&db, &credentials, sample_input("One")).expect("create");
+        let created = create_ai_provider_config_inner(&db, &credentials, sample_input("One"))
+            .expect("create");
         assert!(!created.has_credential);
 
         let with_key =
@@ -310,8 +306,8 @@ mod tests {
     fn delete_credential_failure_keeps_row_and_credential() {
         let db = test_db();
         let credentials = MemoryCredentialStore::new();
-        let created =
-            create_ai_provider_config_inner(&db, &credentials, sample_input("Keep")).expect("create");
+        let created = create_ai_provider_config_inner(&db, &credentials, sample_input("Keep"))
+            .expect("create");
         set_ai_provider_api_key_inner(&db, &credentials, &created.id, "sk-keep").expect("set");
         credentials.set_fail_delete(true);
 
@@ -333,9 +329,8 @@ mod tests {
     fn delete_credential_ok_db_delete_fail_leaves_row_without_key() {
         let db = test_db();
         let credentials = MemoryCredentialStore::new();
-        let created =
-            create_ai_provider_config_inner(&db, &credentials, sample_input("Partial"))
-                .expect("create");
+        let created = create_ai_provider_config_inner(&db, &credentials, sample_input("Partial"))
+            .expect("create");
         set_ai_provider_api_key_inner(&db, &credentials, &created.id, "sk-partial").expect("set");
 
         {
@@ -366,8 +361,8 @@ mod tests {
     fn delete_both_succeeds() {
         let db = test_db();
         let credentials = MemoryCredentialStore::new();
-        let created =
-            create_ai_provider_config_inner(&db, &credentials, sample_input("Gone")).expect("create");
+        let created = create_ai_provider_config_inner(&db, &credentials, sample_input("Gone"))
+            .expect("create");
         set_ai_provider_api_key_inner(&db, &credentials, &created.id, "sk-gone").expect("set");
 
         delete_ai_provider_config_inner(&db, &credentials, &created.id).expect("delete");
@@ -411,11 +406,12 @@ mod tests {
         // Runtime check: returned DTO JSON never contains api_key.
         let db = test_db();
         let credentials = MemoryCredentialStore::new();
-        let created =
-            create_ai_provider_config_inner(&db, &credentials, sample_input("Safe")).expect("create");
+        let created = create_ai_provider_config_inner(&db, &credentials, sample_input("Safe"))
+            .expect("create");
         set_ai_provider_api_key_inner(&db, &credentials, &created.id, "sk-safe").expect("set");
         let dto = get_ai_provider_config_inner(&db, &credentials, &created.id).expect("get");
-        let keys: serde_json::Value = serde_json::from_str(&serde_json::to_string(&dto).unwrap()).unwrap();
+        let keys: serde_json::Value =
+            serde_json::from_str(&serde_json::to_string(&dto).unwrap()).unwrap();
         assert!(keys.get("api_key").is_none());
         assert!(keys.get("secret").is_none());
         assert_eq!(keys.get("has_credential"), Some(&serde_json::json!(true)));
@@ -428,8 +424,9 @@ mod tests {
 
         let db = Arc::new(test_db());
         let credentials = Arc::new(MemoryCredentialStore::new());
-        let created = create_ai_provider_config_inner(&db, credentials.as_ref(), sample_input("Race"))
-            .expect("create");
+        let created =
+            create_ai_provider_config_inner(&db, credentials.as_ref(), sample_input("Race"))
+                .expect("create");
         let id = created.id.clone();
         set_ai_provider_api_key_inner(&db, credentials.as_ref(), &id, "sk-before-delete")
             .expect("set");
@@ -452,11 +449,18 @@ mod tests {
 
         // Wait until delete has removed the OS credential, then attempt set.
         mid_delete.wait();
-        let set_result =
-            set_ai_provider_api_key_inner(db.as_ref(), credentials.as_ref(), &id, "sk-orphan-attempt");
+        let set_result = set_ai_provider_api_key_inner(
+            db.as_ref(),
+            credentials.as_ref(),
+            &id,
+            "sk-orphan-attempt",
+        );
 
         let delete_result = delete_handle.join().expect("delete thread");
-        assert!(delete_result.is_ok(), "delete must succeed: {delete_result:?}");
+        assert!(
+            delete_result.is_ok(),
+            "delete must succeed: {delete_result:?}"
+        );
         assert!(
             matches!(set_result, Err(AppError::NotFound(_))),
             "set after delete must fail with NotFound, got {set_result:?}"

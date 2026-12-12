@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { AppError } from "../services/errors";
+import { setLocaleState } from "../i18n";
 import type { AiProviderConfig } from "../types/aiProvider";
 import {
-  CLEAR_API_KEY_CONFIRM_MESSAGE,
-  DELETE_PROVIDER_CONFIRM_MESSAGE,
+  clearApiKeyConfirmMessage,
   credentialStatusLabel,
+  deleteProviderConfirmMessage,
   enabledStatusLabel,
   formatAiProviderError,
   isStaleLoadGeneration,
@@ -20,6 +21,10 @@ const sample: AiProviderConfig = {
   updated_at: "t",
   has_credential: true,
 };
+
+beforeEach(() => {
+  setLocaleState("en-US");
+});
 
 describe("formatAiProviderError", () => {
   it("maps credential codes to safe user messages", () => {
@@ -44,10 +49,22 @@ describe("formatAiProviderError", () => {
     expect(message.toLowerCase()).not.toContain("has_credential");
   });
 
-  it("keeps validation messages from the backend", () => {
+  it("does not echo backend VALIDATION messages", () => {
+    const message = formatAiProviderError(
+      new AppError("VALIDATION", "base_url must not end with /v1"),
+    );
+    expect(message).toBe("Check the provider settings and try again.");
+    expect(message).not.toContain("base_url");
+    expect(message).not.toContain("/v1");
+  });
+
+  it("uses generic fallback for unknown codes and non-AppError", () => {
     expect(
-      formatAiProviderError(new AppError("VALIDATION", "base_url must not end with /v1")),
-    ).toBe("base_url must not end with /v1");
+      formatAiProviderError(new AppError("WEIRD", "secret detail")),
+    ).toBe("Something went wrong. Please try again.");
+    expect(formatAiProviderError(new Error("raw boom"))).toBe(
+      "Something went wrong. Please try again.",
+    );
   });
 });
 
@@ -69,10 +86,15 @@ describe("status labels and confirms", () => {
   });
 
   it("delete and clear confirms mention credential store without key material", () => {
-    expect(DELETE_PROVIDER_CONFIRM_MESSAGE.toLowerCase()).toContain(
+    expect(deleteProviderConfirmMessage().toLowerCase()).toContain(
       "credential store",
     );
-    expect(DELETE_PROVIDER_CONFIRM_MESSAGE.toLowerCase()).not.toContain("sk-");
-    expect(CLEAR_API_KEY_CONFIRM_MESSAGE.toLowerCase()).toContain("clear");
+    expect(deleteProviderConfirmMessage().toLowerCase()).not.toContain("sk-");
+    expect(clearApiKeyConfirmMessage().toLowerCase()).toContain("clear");
+  });
+
+  it("returns zh-Hans labels when locale is zh-Hans", () => {
+    expect(credentialStatusLabel(sample, "zh-Hans")).toBe("已保存 API 密钥");
+    expect(enabledStatusLabel(sample, "zh-Hans")).toBe("已启用");
   });
 });

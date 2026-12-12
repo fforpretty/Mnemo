@@ -1,9 +1,12 @@
+import { getLocale, t, type Locale } from "../../i18n";
 import {
   parseKnowledgeSchema,
   serializeKnowledgeSchema,
   type KnowledgeField,
   type KnowledgeFieldType,
+  type KnowledgeSchemaFailureKind,
 } from "./knowledgeSchema";
+import { formatKnowledgeSchemaFailure } from "./knowledgeSchemaMessages";
 
 export type EditableKnowledgeField = {
   /** Stable React list key for this dialog session. */
@@ -14,6 +17,11 @@ export type EditableKnowledgeField = {
   /** True when the field came from an existing saved schema (key cannot change). */
   keyLocked: boolean;
 };
+
+export type FieldValidationIssue =
+  | { kind: "keyRequired"; index: number }
+  | { kind: "labelRequired"; index: number }
+  | { kind: "duplicateKey"; key: string };
 
 let clientIdCounter = 0;
 
@@ -40,10 +48,10 @@ export function loadEditableFieldsFromSchema(
   schema: string,
 ):
   | { ok: true; fields: EditableKnowledgeField[] }
-  | { ok: false; error: string } {
+  | { ok: false; kind: KnowledgeSchemaFailureKind } {
   const parsed = parseKnowledgeSchema(schema);
   if (!parsed.ok) {
-    return parsed;
+    return { ok: false, kind: parsed.kind };
   }
   return {
     ok: true,
@@ -60,32 +68,53 @@ export function loadEditableFieldsFromSchema(
 
 export function validateEditableFields(
   fields: readonly EditableKnowledgeField[],
-): string | null {
+): FieldValidationIssue | null {
   const seen = new Set<string>();
   for (let index = 0; index < fields.length; index += 1) {
     const field = fields[index];
     const key = field.key.trim();
     const label = field.label.trim();
     if (!key) {
-      return `Field ${index + 1}: key is required.`;
+      return { kind: "keyRequired", index: index + 1 };
     }
     if (!label) {
-      return `Field ${index + 1}: label is required.`;
+      return { kind: "labelRequired", index: index + 1 };
     }
     if (seen.has(key)) {
-      return `Duplicate field key: ${key}`;
+      return { kind: "duplicateKey", key };
     }
     seen.add(key);
   }
   return null;
 }
 
+export function formatFieldValidationIssue(
+  issue: FieldValidationIssue,
+  locale: Locale = getLocale(),
+): string {
+  switch (issue.kind) {
+    case "keyRequired":
+      return t("knowledge.fields.keyRequired", locale, { index: issue.index });
+    case "labelRequired":
+      return t("knowledge.fields.labelRequired", locale, {
+        index: issue.index,
+      });
+    case "duplicateKey":
+      return t("knowledge.fields.duplicateKey", locale, { key: issue.key });
+  }
+}
+
+export type SerializeEditableFieldsResult =
+  | { ok: true; schema: string }
+  | { ok: false; fieldIssue: FieldValidationIssue }
+  | { ok: false; schemaKind: KnowledgeSchemaFailureKind };
+
 export function serializeEditableFields(
   fields: readonly EditableKnowledgeField[],
-): { ok: true; schema: string } | { ok: false; error: string } {
-  const validationError = validateEditableFields(fields);
-  if (validationError) {
-    return { ok: false, error: validationError };
+): SerializeEditableFieldsResult {
+  const issue = validateEditableFields(fields);
+  if (issue) {
+    return { ok: false, fieldIssue: issue };
   }
   const payload: KnowledgeField[] = fields.map((field) => ({
     key: field.key.trim(),
@@ -94,9 +123,20 @@ export function serializeEditableFields(
   }));
   const serialized = serializeKnowledgeSchema(payload);
   if (!serialized.ok) {
-    return { ok: false, error: serialized.error };
+    return { ok: false, schemaKind: serialized.kind };
   }
   return { ok: true, schema: serialized.json };
+}
+
+/** Format serializeEditableFields failure using the current locale. */
+export function formatSerializeEditableFieldsError(
+  result: Exclude<SerializeEditableFieldsResult, { ok: true }>,
+  locale: Locale = getLocale(),
+): string {
+  if ("fieldIssue" in result) {
+    return formatFieldValidationIssue(result.fieldIssue, locale);
+  }
+  return formatKnowledgeSchemaFailure(result.schemaKind, locale);
 }
 
 export function moveEditableField(

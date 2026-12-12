@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppError } from "../../services/errors";
+import { getLocale, t, useT } from "../../i18n";
 import { listKnowledgeEntries } from "../../services/knowledgeEntries";
 import { listKnowledgeTypes } from "../../services/knowledgeTypes";
 import {
@@ -35,17 +35,14 @@ type RelDialogState =
   | { kind: "edit"; relationship: ChapterEntryRelationshipView };
 
 function directionLabel(direction: RelationshipDirection): string {
-  return direction === "outgoing" ? "Outgoing" : "Incoming";
+  const locale = getLocale();
+  return direction === "outgoing"
+    ? t("writing.related.outgoing", locale)
+    : t("writing.related.incoming", locale);
 }
 
-function formatError(error: unknown): string {
-  if (error instanceof AppError) {
-    return `${error.code}: ${error.message}`;
-  }
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return "Unknown error";
+function formatPanelError(): string {
+  return t("errors.generic", getLocale());
 }
 
 function clearDialogTempState(setters: {
@@ -73,6 +70,7 @@ export function ChapterRelatedKnowledgePanel({
   editorFrozen,
   onOpenEntry,
 }: ChapterRelatedKnowledgePanelProps) {
+  const translate = useT();
   const [relationships, setRelationships] = useState<
     ChapterEntryRelationshipView[]
   >([]);
@@ -102,8 +100,9 @@ export function ChapterRelatedKnowledgePanel({
 
   const typeNameById = useCallback(
     (typeId: string) =>
-      types.find((type) => type.id === typeId)?.name ?? "Unknown type",
-    [types],
+      types.find((type) => type.id === typeId)?.name ??
+      translate("writing.related.unknownType"),
+    [types, translate],
   );
 
   const refreshRelationships = useCallback(async (id: string) => {
@@ -127,7 +126,7 @@ export function ChapterRelatedKnowledgePanel({
       ) {
         return;
       }
-      setError(formatError(err));
+      setError(formatPanelError());
       setRelationships([]);
     } finally {
       if (
@@ -153,7 +152,7 @@ export function ChapterRelatedKnowledgePanel({
         if (token !== typesTokenRef.current) {
           return;
         }
-        setTypesError(formatError(err));
+        setTypesError(formatPanelError());
         setTypes([]);
       }
     })();
@@ -218,7 +217,7 @@ export function ChapterRelatedKnowledgePanel({
         ) {
           return;
         }
-        setDialogEntriesError(formatError(err));
+        setDialogEntriesError(formatPanelError());
         setDialogEntries([]);
       } finally {
         if (
@@ -262,7 +261,7 @@ export function ChapterRelatedKnowledgePanel({
       if (!gate.matchesChapter(id)) {
         return;
       }
-      setRelDialogError(formatError(err));
+      setRelDialogError(formatPanelError());
     } finally {
       if (gate.matchesChapter(id)) {
         setRelDialogBusy(false);
@@ -294,7 +293,7 @@ export function ChapterRelatedKnowledgePanel({
       if (!gate.matchesChapter(id)) {
         return;
       }
-      setRelDialogError(formatError(err));
+      setRelDialogError(formatPanelError());
     } finally {
       if (gate.matchesChapter(id)) {
         setRelDialogBusy(false);
@@ -309,7 +308,11 @@ export function ChapterRelatedKnowledgePanel({
       return;
     }
     const confirmed = window.confirm(
-      `Delete ${relationship.direction} relationship “${relationship.relationship_type}” with entry “${relationship.entry.name}”?`,
+      t("writing.related.deleteConfirm", getLocale(), {
+        direction: directionLabel(relationship.direction),
+        type: relationship.relationship_type,
+        name: relationship.entry.name,
+      }),
     );
     if (!confirmed) {
       return;
@@ -322,11 +325,11 @@ export function ChapterRelatedKnowledgePanel({
         return;
       }
       await refreshRelationships(id);
-    } catch (err) {
+    } catch {
       if (!gate.matchesChapter(id)) {
         return;
       }
-      setError(formatError(err));
+      setError(formatPanelError());
     } finally {
       if (gate.matchesChapter(id)) {
         setBusy(false);
@@ -338,7 +341,7 @@ export function ChapterRelatedKnowledgePanel({
     return (
       <div className="chapter-related-knowledge">
         <p className="tree-empty">
-          Select a chapter to manage related knowledge.
+          {translate("writing.related.selectChapter")}
         </p>
       </div>
     );
@@ -348,20 +351,24 @@ export function ChapterRelatedKnowledgePanel({
     <div className="chapter-related-knowledge">
       <div
         className="knowledge-entry-relationships"
-        aria-label="Related knowledge"
+        aria-label={translate("writing.related.aria")}
       >
         <div className="knowledge-entry-relationships__header">
-          <span className="field__label">Related Knowledge</span>
+          <span className="field__label">
+            {translate("writing.related.title")}
+          </span>
         </div>
 
         {typesError ? (
           <p className="status status--error">{typesError}</p>
         ) : null}
-        {loading ? <p className="status">Loading relationships…</p> : null}
+        {loading ? (
+          <p className="status">{translate("writing.related.loading")}</p>
+        ) : null}
         {error ? <p className="status status--error">{error}</p> : null}
 
         {!loading && relationships.length === 0 ? (
-          <p className="tree-empty">No related knowledge entries.</p>
+          <p className="tree-empty">{translate("writing.related.empty")}</p>
         ) : null}
 
         {!loading && relationships.length > 0 ? (
@@ -398,14 +405,14 @@ export function ChapterRelatedKnowledgePanel({
                       disabled={busy}
                       onClick={() => openEdit(rel)}
                     >
-                      Edit
+                      {translate("common.edit")}
                     </button>
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => void handleDelete(rel)}
                     >
-                      Delete
+                      {translate("common.delete")}
                     </button>
                   </div>
                 ) : null}
@@ -417,7 +424,7 @@ export function ChapterRelatedKnowledgePanel({
         {!readOnly ? (
           <div className="knowledge-entry-relationships__add">
             <button type="button" disabled={busy} onClick={openCreate}>
-              Add related entry…
+              {translate("writing.related.add")}
             </button>
           </div>
         ) : null}

@@ -41,9 +41,7 @@ impl Deref for DbConnectionGuard<'_> {
     }
 }
 
-fn map_poison(
-    error: PoisonError<MutexGuard<'_, Option<Connection>>>,
-) -> AppError {
+fn map_poison(error: PoisonError<MutexGuard<'_, Option<Connection>>>) -> AppError {
     AppError::Database(format!("database lock poisoned: {error}"))
 }
 

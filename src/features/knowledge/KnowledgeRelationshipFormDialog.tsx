@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { DialogBackdrop } from "../../components/DialogBackdrop";
+import { useT } from "../../i18n";
 import type { ChapterSummary } from "../../types/chapter";
 import type { KnowledgeEntrySummary } from "../../types/knowledgeEntry";
 
@@ -90,6 +91,7 @@ type KnowledgeRelationshipFormDialogProps =
 export function KnowledgeRelationshipFormDialog(
   props: KnowledgeRelationshipFormDialogProps,
 ) {
+  const translate = useT();
   const titleId = useId();
   const busy = props.busy ?? false;
   const error = props.error ?? null;
@@ -169,7 +171,7 @@ export function KnowledgeRelationshipFormDialog(
     event.preventDefault();
     const trimmedType = relationshipType.trim();
     if (!trimmedType) {
-      setLocalError("Relationship type is required.");
+      setLocalError(translate("writing.relationship.typeRequired"));
       return;
     }
     setLocalError(null);
@@ -184,7 +186,7 @@ export function KnowledgeRelationshipFormDialog(
 
     if (props.mode === "create-entry") {
       if (!counterpartEntryId) {
-        setLocalError("Select a knowledge entry.");
+        setLocalError(translate("writing.relationship.selectEntry"));
         return;
       }
       await props.onSubmit({
@@ -198,7 +200,7 @@ export function KnowledgeRelationshipFormDialog(
 
     if (props.mode === "create-from-chapter") {
       if (!fromChapterEntryId) {
-        setLocalError("Select a knowledge entry.");
+        setLocalError(translate("writing.relationship.selectEntry"));
         return;
       }
       await props.onSubmit({
@@ -211,7 +213,7 @@ export function KnowledgeRelationshipFormDialog(
     }
 
     if (!chapterId) {
-      setLocalError("Select a chapter.");
+      setLocalError(translate("writing.relationship.selectChapter"));
       return;
     }
     await props.onSubmit({
@@ -224,12 +226,12 @@ export function KnowledgeRelationshipFormDialog(
 
   const title =
     props.mode === "create-entry"
-      ? "Add entry relationship"
+      ? translate("writing.relationship.createEntry")
       : props.mode === "create-chapter"
-        ? "Add chapter relationship"
+        ? translate("writing.relationship.createChapter")
         : props.mode === "create-from-chapter"
-          ? "Add related knowledge"
-          : "Edit relationship";
+          ? translate("writing.relationship.createFromChapter")
+          : translate("writing.relationship.edit");
 
   return (
     <DialogBackdrop
@@ -252,7 +254,7 @@ export function KnowledgeRelationshipFormDialog(
           {props.mode === "create-entry" ? (
             <>
               <label className="field">
-                <span>Related entry</span>
+                <span>{translate("writing.relationship.relatedEntry")}</span>
                 <select
                   value={counterpartEntryId}
                   onChange={(event) => setCounterpartEntryId(event.target.value)}
@@ -264,9 +266,13 @@ export function KnowledgeRelationshipFormDialog(
                   autoFocus
                 >
                   {props.entriesLoading ? (
-                    <option value="">Loading entries…</option>
+                    <option value="">
+                      {translate("writing.relationship.loadingEntries")}
+                    </option>
                   ) : props.counterpartEntries.length === 0 ? (
-                    <option value="">No other entries</option>
+                    <option value="">
+                      {translate("writing.relationship.noOtherEntries")}
+                    </option>
                   ) : (
                     props.counterpartEntries.map((entry) => (
                       <option key={entry.id} value={entry.id}>
@@ -280,7 +286,7 @@ export function KnowledgeRelationshipFormDialog(
                 <p className="status status--error">{props.entriesError}</p>
               ) : null}
               <label className="field">
-                <span>Direction</span>
+                <span>{translate("writing.relationship.direction")}</span>
                 <select
                   value={currentIsSource ? "outgoing" : "incoming"}
                   onChange={(event) =>
@@ -288,8 +294,12 @@ export function KnowledgeRelationshipFormDialog(
                   }
                   disabled={busy}
                 >
-                  <option value="outgoing">This entry → related entry</option>
-                  <option value="incoming">Related entry → this entry</option>
+                  <option value="outgoing">
+                    {translate("writing.relationship.dir.entryToEntry")}
+                  </option>
+                  <option value="incoming">
+                    {translate("writing.relationship.dir.entryFromEntry")}
+                  </option>
                 </select>
               </label>
             </>
@@ -298,7 +308,7 @@ export function KnowledgeRelationshipFormDialog(
           {props.mode === "create-chapter" ? (
             <>
               <label className="field">
-                <span>Chapter</span>
+                <span>{translate("writing.relationship.chapter")}</span>
                 <select
                   value={chapterId}
                   onChange={(event) => setChapterId(event.target.value)}
@@ -308,9 +318,13 @@ export function KnowledgeRelationshipFormDialog(
                   autoFocus
                 >
                   {props.chaptersLoading ? (
-                    <option value="">Loading chapters…</option>
+                    <option value="">
+                      {translate("writing.relationship.loadingChapters")}
+                    </option>
                   ) : props.chapters.length === 0 ? (
-                    <option value="">No chapters in this project</option>
+                    <option value="">
+                      {translate("writing.relationship.noChapters")}
+                    </option>
                   ) : (
                     props.chapters.map((chapter) => (
                       <option key={chapter.id} value={chapter.id}>
@@ -324,7 +338,7 @@ export function KnowledgeRelationshipFormDialog(
                 <p className="status status--error">{props.chaptersError}</p>
               ) : null}
               <label className="field">
-                <span>Direction</span>
+                <span>{translate("writing.relationship.direction")}</span>
                 <select
                   value={currentIsSource ? "outgoing" : "incoming"}
                   onChange={(event) =>
@@ -332,8 +346,12 @@ export function KnowledgeRelationshipFormDialog(
                   }
                   disabled={busy}
                 >
-                  <option value="outgoing">This entry → chapter</option>
-                  <option value="incoming">Chapter → this entry</option>
+                  <option value="outgoing">
+                    {translate("writing.relationship.dir.entryToChapterAlt")}
+                  </option>
+                  <option value="incoming">
+                    {translate("writing.relationship.dir.chapterToEntryAlt")}
+                  </option>
                 </select>
               </label>
             </>
@@ -342,7 +360,7 @@ export function KnowledgeRelationshipFormDialog(
           {props.mode === "create-from-chapter" ? (
             <>
               <label className="field">
-                <span>Knowledge entry</span>
+                <span>{translate("writing.relationship.entry")}</span>
                 <select
                   value={fromChapterEntryId}
                   onChange={(event) =>
@@ -356,9 +374,13 @@ export function KnowledgeRelationshipFormDialog(
                   autoFocus
                 >
                   {props.entriesLoading ? (
-                    <option value="">Loading entries…</option>
+                    <option value="">
+                      {translate("writing.relationship.loadingEntries")}
+                    </option>
                   ) : props.entries.length === 0 ? (
-                    <option value="">No entries in this project</option>
+                    <option value="">
+                      {translate("writing.relationship.noEntries")}
+                    </option>
                   ) : (
                     props.entries.map((entry) => (
                       <option key={entry.id} value={entry.id}>
@@ -372,7 +394,7 @@ export function KnowledgeRelationshipFormDialog(
                 <p className="status status--error">{props.entriesError}</p>
               ) : null}
               <label className="field">
-                <span>Direction</span>
+                <span>{translate("writing.relationship.direction")}</span>
                 <select
                   value={chapterIsSource ? "outgoing" : "incoming"}
                   onChange={(event) =>
@@ -380,25 +402,29 @@ export function KnowledgeRelationshipFormDialog(
                   }
                   disabled={busy}
                 >
-                  <option value="outgoing">Chapter → entry</option>
-                  <option value="incoming">Entry → chapter</option>
+                  <option value="outgoing">
+                    {translate("writing.relationship.dir.chapterToEntry")}
+                  </option>
+                  <option value="incoming">
+                    {translate("writing.relationship.dir.entryToChapter")}
+                  </option>
                 </select>
               </label>
             </>
           ) : null}
 
           <label className="field">
-            <span>Relationship type</span>
+            <span>{translate("writing.relationship.type")}</span>
             <input
               value={relationshipType}
               onChange={(event) => setRelationshipType(event.target.value)}
               disabled={busy}
               autoFocus={props.mode === "edit"}
-              placeholder="e.g. related_to, mentions"
+              placeholder={translate("writing.relationship.typePlaceholder")}
             />
           </label>
           <label className="field">
-            <span>Description</span>
+            <span>{translate("common.description")}</span>
             <input
               value={description}
               onChange={(event) => setDescription(event.target.value)}
@@ -424,10 +450,12 @@ export function KnowledgeRelationshipFormDialog(
                   (!!props.entriesLoading || props.entries.length === 0))
               }
             >
-              {props.mode === "edit" ? "Save" : "Create"}
+              {props.mode === "edit"
+                ? translate("common.save")
+                : translate("common.create")}
             </button>
             <button type="button" onClick={props.onClose} disabled={busy}>
-              Cancel
+              {translate("common.cancel")}
             </button>
           </div>
         </form>

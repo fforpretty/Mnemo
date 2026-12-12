@@ -1,4 +1,5 @@
 import { PageHeader } from "../../components/PageHeader";
+import { useT } from "../../i18n";
 import type { Tag } from "../../types/tag";
 
 export type TagFilterId = "all" | string;
@@ -28,26 +29,31 @@ export function KnowledgeTagList({
   onDelete,
   onRetry,
 }: KnowledgeTagListProps) {
+  const t = useT();
+
   return (
-    <section className="panel knowledge-tag-panel" aria-label="Knowledge tags">
+    <section
+      className="panel knowledge-tag-panel"
+      aria-label={t("knowledge.workspace.aria.tags")}
+    >
       <div className="panel-toolbar">
-        <PageHeader title="Tags" />
+        <PageHeader title={t("knowledge.tags.title")} />
         <button
           type="button"
           className="button--secondary"
           disabled={!projectWritable}
           onClick={onCreate}
         >
-          New tag
+          {t("knowledge.tags.new")}
         </button>
       </div>
 
-      {loading ? <p className="status">Loading tags…</p> : null}
+      {loading ? <p className="status">{t("knowledge.tags.loading")}</p> : null}
       {error ? (
         <div className="knowledge-tag-panel__error">
           <p className="status status--error">{error}</p>
           <button type="button" onClick={onRetry}>
-            Retry
+            {t("common.retry")}
           </button>
         </div>
       ) : null}
@@ -65,13 +71,13 @@ export function KnowledgeTagList({
                 }
                 onClick={() => onSelect("all")}
               >
-                All tags
+                {t("knowledge.tags.all")}
               </button>
             </li>
           </ul>
 
           {tags.length === 0 ? (
-            <p className="tree-empty">No tags yet.</p>
+            <p className="tree-empty">{t("knowledge.tags.empty")}</p>
           ) : (
             <ul className="knowledge-type-list">
               {tags.map((tag) => (
@@ -91,14 +97,14 @@ export function KnowledgeTagList({
                     <div className="knowledge-type-list__actions">
                       <button
                         type="button"
-                        title="Rename"
+                        title={t("knowledge.tags.renameTitle")}
                         onClick={() => onRename(tag)}
                       >
                         ✎
                       </button>
                       <button
                         type="button"
-                        title="Delete"
+                        title={t("common.delete")}
                         onClick={() => onDelete(tag)}
                       >
                         ×

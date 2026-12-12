@@ -2,6 +2,12 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { DialogBackdrop } from "../components/DialogBackdrop";
 import { EmptyState } from "../components/EmptyState";
 import {
+  getLocale,
+  useT,
+  type MessageKey,
+  type TParams,
+} from "../i18n";
+import {
   clearAiProviderApiKey,
   createAiProviderConfig,
   deleteAiProviderConfig,
@@ -13,9 +19,9 @@ import {
 } from "../services/aiProviders";
 import type { AiProviderConfig } from "../types/aiProvider";
 import {
-  CLEAR_API_KEY_CONFIRM_MESSAGE,
-  DELETE_PROVIDER_CONFIRM_MESSAGE,
+  clearApiKeyConfirmMessage,
   credentialStatusLabel,
+  deleteProviderConfirmMessage,
   enabledStatusLabel,
   formatAiProviderError,
   isStaleLoadGeneration,
@@ -24,7 +30,7 @@ import {
 type ListStatus =
   | { kind: "loading" }
   | { kind: "ready"; configs: AiProviderConfig[] }
-  | { kind: "error"; message: string };
+  | { kind: "error"; error: unknown };
 
 type EditorMode =
   | { kind: "closed" }
@@ -37,21 +43,18 @@ type KeyDialog =
 
 type ConfirmDialogState =
   | { kind: "closed" }
-  | {
-      kind: "open";
-      title: string;
-      message: string;
-      confirmLabel: string;
-      onConfirm: () => void | Promise<void>;
-    };
+  | { kind: "enableWithoutKey"; config: AiProviderConfig }
+  | { kind: "clearKey"; config: AiProviderConfig }
+  | { kind: "delete"; config: AiProviderConfig };
 
 type ActionStatus =
   | { kind: "idle" }
   | { kind: "busy" }
-  | { kind: "ok"; message: string }
-  | { kind: "error"; message: string };
+  | { kind: "ok"; key: MessageKey; params?: TParams }
+  | { kind: "error"; error: unknown };
 
 export function AiProviderSettingsSection() {
+  const t = useT();
   const [list, setList] = useState<ListStatus>({ kind: "loading" });
   const [editor, setEditor] = useState<EditorMode>({ kind: "closed" });
   const [keyDialog, setKeyDialog] = useState<KeyDialog>({ kind: "closed" });
@@ -75,7 +78,7 @@ export function AiProviderSettingsSection() {
       if (isStaleLoadGeneration(generation, loadGenerationRef.current)) {
         return;
       }
-      setList({ kind: "error", message: formatAiProviderError(error) });
+      setList({ kind: "error", error });
     }
   }
 
@@ -95,26 +98,11 @@ export function AiProviderSettingsSection() {
     try {
       await work();
     } catch (error) {
-      setAction({ kind: "error", message: formatAiProviderError(error) });
+      setAction({ kind: "error", error });
       throw error;
     } finally {
       busyRef.current = false;
     }
-  }
-
-  function openConfirm(options: {
-    title: string;
-    message: string;
-    confirmLabel: string;
-    onConfirm: () => void | Promise<void>;
-  }) {
-    setConfirmDialog({
-      kind: "open",
-      title: options.title,
-      message: options.message,
-      confirmLabel: options.confirmLabel,
-      onConfirm: options.onConfirm,
-    });
   }
 
   async function runConfirmedExclusive(work: () => Promise<void>) {
@@ -131,17 +119,15 @@ export function AiProviderSettingsSection() {
       runConfirmedExclusive(async () => {
         await enableAiProviderConfig(config.id);
         await reload();
-        setAction({ kind: "ok", message: `Enabled “${config.display_name}”.` });
+        setAction({
+          kind: "ok",
+          key: "settings.ai.enabledNamed",
+          params: { name: config.display_name },
+        });
       });
 
     if (!config.has_credential) {
-      openConfirm({
-        title: "Enable without API key",
-        message:
-          "This provider has no saved API key. Enable it anyway? AI requests will fail until a key is set.",
-        confirmLabel: "Enable",
-        onConfirm: () => void enable(),
-      });
+      setConfirmDialog({ kind: "enableWithoutKey", config });
       return;
     }
     void enable();
@@ -152,7 +138,11 @@ export function AiProviderSettingsSection() {
       await runExclusive(async () => {
         await disableAiProviderConfig(config.id);
         await reload();
-        setAction({ kind: "ok", message: `Disabled “${config.display_name}”.` });
+        setAction({
+          kind: "ok",
+          key: "settings.ai.disabledNamed",
+          params: { name: config.display_name },
+        });
       });
     } catch {
       // Surfaced in action status.
@@ -160,45 +150,66 @@ export function AiProviderSettingsSection() {
   }
 
   function handleClearKey(config: AiProviderConfig) {
-    openConfirm({
-      title: "Clear API key",
-      message: CLEAR_API_KEY_CONFIRM_MESSAGE,
-      confirmLabel: "Clear key",
-      onConfirm: () =>
-        void runConfirmedExclusive(async () => {
-          await clearAiProviderApiKey(config.id);
-          await reload();
-          setAction({ kind: "ok", message: "API key cleared." });
-        }),
-    });
+    setConfirmDialog({ kind: "clearKey", config });
   }
 
   function handleDelete(config: AiProviderConfig) {
-    openConfirm({
-      title: "Delete AI provider",
-      message: DELETE_PROVIDER_CONFIRM_MESSAGE,
-      confirmLabel: "Delete",
-      onConfirm: () =>
-        void runConfirmedExclusive(async () => {
-          await deleteAiProviderConfig(config.id);
-          await reload();
-          setAction({
-            kind: "ok",
-            message: `Deleted “${config.display_name}”.`,
-          });
-        }),
-    });
+    setConfirmDialog({ kind: "delete", config });
   }
 
   const busy = action.kind === "busy";
+  const locale = getLocale();
+
+  let confirmTitle = "";
+  let confirmMessage = "";
+  let confirmLabel = "";
+  let confirmAction: (() => void) | null = null;
+  if (confirmDialog.kind === "enableWithoutKey") {
+    const config = confirmDialog.config;
+    confirmTitle = t("settings.ai.enableWithoutKeyTitle");
+    confirmMessage = t("settings.ai.enableWithoutKeyMessage");
+    confirmLabel = t("settings.ai.enable");
+    confirmAction = () =>
+      void runConfirmedExclusive(async () => {
+        await enableAiProviderConfig(config.id);
+        await reload();
+        setAction({
+          kind: "ok",
+          key: "settings.ai.enabledNamed",
+          params: { name: config.display_name },
+        });
+      });
+  } else if (confirmDialog.kind === "clearKey") {
+    const config = confirmDialog.config;
+    confirmTitle = t("settings.ai.clearKeyTitle");
+    confirmMessage = clearApiKeyConfirmMessage(locale);
+    confirmLabel = t("settings.ai.clearKey");
+    confirmAction = () =>
+      void runConfirmedExclusive(async () => {
+        await clearAiProviderApiKey(config.id);
+        await reload();
+        setAction({ kind: "ok", key: "settings.ai.keyCleared" });
+      });
+  } else if (confirmDialog.kind === "delete") {
+    const config = confirmDialog.config;
+    confirmTitle = t("settings.ai.deleteTitle");
+    confirmMessage = deleteProviderConfirmMessage(locale);
+    confirmLabel = t("common.delete");
+    confirmAction = () =>
+      void runConfirmedExclusive(async () => {
+        await deleteAiProviderConfig(config.id);
+        await reload();
+        setAction({
+          kind: "ok",
+          key: "settings.ai.deletedNamed",
+          params: { name: config.display_name },
+        });
+      });
+  }
 
   return (
     <div className="ai-provider-settings">
-      <p className="settings-note">
-        Configure OpenAI-compatible providers for project Q&amp;A. API keys are
-        stored in the system credential store, never in the local database or
-        this UI.
-      </p>
+      <p className="settings-note">{t("settings.ai.note")}</p>
 
       <div className="settings-actions">
         <button
@@ -206,29 +217,31 @@ export function AiProviderSettingsSection() {
           disabled={busy || list.kind === "loading"}
           onClick={() => setEditor({ kind: "create" })}
         >
-          Add provider
+          {t("settings.ai.addProvider")}
         </button>
         <button
           type="button"
           disabled={busy || list.kind === "loading"}
           onClick={() => void reload()}
         >
-          Refresh
+          {t("settings.ai.refresh")}
         </button>
       </div>
 
       <ActionStatusView status={action} />
 
       {list.kind === "loading" ? (
-        <p className="status">Loading providers…</p>
+        <p className="status">{t("settings.ai.loading")}</p>
       ) : null}
       {list.kind === "error" ? (
-        <p className="status status--error">{list.message}</p>
+        <p className="status status--error">
+          {formatAiProviderError(list.error, locale)}
+        </p>
       ) : null}
       {list.kind === "ready" && list.configs.length === 0 ? (
         <EmptyState
-          title="No AI providers yet"
-          description="Add a provider with a base URL and model, then save an API key."
+          title={t("settings.ai.empty.title")}
+          description={t("settings.ai.empty.description")}
         />
       ) : null}
       {list.kind === "ready" && list.configs.length > 0 ? (
@@ -243,9 +256,9 @@ export function AiProviderSettingsSection() {
                   {config.model}
                 </p>
                 <p className="ai-provider-list__flags">
-                  {enabledStatusLabel(config)}
+                  {enabledStatusLabel(config, locale)}
                   <span aria-hidden="true"> · </span>
-                  {credentialStatusLabel(config)}
+                  {credentialStatusLabel(config, locale)}
                 </p>
               </div>
               <div className="ai-provider-list__actions">
@@ -254,21 +267,21 @@ export function AiProviderSettingsSection() {
                   disabled={busy}
                   onClick={() => setEditor({ kind: "edit", config })}
                 >
-                  Edit
+                  {t("common.edit")}
                 </button>
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => setKeyDialog({ kind: "set", config })}
                 >
-                  Set API key
+                  {t("settings.ai.setApiKey")}
                 </button>
                 <button
                   type="button"
                   disabled={busy || !config.has_credential}
                   onClick={() => void handleClearKey(config)}
                 >
-                  Clear key
+                  {t("settings.ai.clearKey")}
                 </button>
                 {config.enabled ? (
                   <button
@@ -276,7 +289,7 @@ export function AiProviderSettingsSection() {
                     disabled={busy}
                     onClick={() => void handleDisable(config)}
                   >
-                    Disable
+                    {t("settings.ai.disable")}
                   </button>
                 ) : (
                   <button
@@ -284,7 +297,7 @@ export function AiProviderSettingsSection() {
                     disabled={busy}
                     onClick={() => void handleEnable(config)}
                   >
-                    Enable
+                    {t("settings.ai.enable")}
                   </button>
                 )}
                 <button
@@ -292,7 +305,7 @@ export function AiProviderSettingsSection() {
                   disabled={busy}
                   onClick={() => void handleDelete(config)}
                 >
-                  Delete
+                  {t("common.delete")}
                 </button>
               </div>
             </li>
@@ -311,19 +324,18 @@ export function AiProviderSettingsSection() {
               await runExclusive(async () => {
                 if (editor.kind === "create") {
                   await createAiProviderConfig(values);
-                  setAction({ kind: "ok", message: "Provider created." });
+                  setAction({ kind: "ok", key: "settings.ai.created" });
                 } else if (editor.kind === "edit") {
                   await updateAiProviderConfig({
                     id: editor.config.id,
                     ...values,
                   });
-                  setAction({ kind: "ok", message: "Provider updated." });
+                  setAction({ kind: "ok", key: "settings.ai.updated" });
                 }
                 setEditor({ kind: "closed" });
                 await reload();
               });
             } catch (error) {
-              // Keep the form open; show the message inside the dialog, not only below.
               setAction({ kind: "idle" });
               throw error;
             }
@@ -343,7 +355,7 @@ export function AiProviderSettingsSection() {
                 await setAiProviderApiKey(id, apiKey);
                 setKeyDialog({ kind: "closed" });
                 await reload();
-                setAction({ kind: "ok", message: "API key saved." });
+                setAction({ kind: "ok", key: "settings.ai.keySaved" });
               });
             } catch (error) {
               setAction({ kind: "idle" });
@@ -353,14 +365,14 @@ export function AiProviderSettingsSection() {
         />
       ) : null}
 
-      {confirmDialog.kind === "open" ? (
+      {confirmDialog.kind !== "closed" && confirmAction ? (
         <ConfirmDialog
-          title={confirmDialog.title}
-          message={confirmDialog.message}
-          confirmLabel={confirmDialog.confirmLabel}
+          title={confirmTitle}
+          message={confirmMessage}
+          confirmLabel={confirmLabel}
           busy={busy}
           onCancel={() => setConfirmDialog({ kind: "closed" })}
-          onConfirm={() => void confirmDialog.onConfirm()}
+          onConfirm={confirmAction}
         />
       ) : null}
     </div>
@@ -382,6 +394,7 @@ function ConfirmDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const t = useT();
   const titleId = useId();
 
   return (
@@ -401,7 +414,7 @@ function ConfirmDialog({
         <p className="settings-note">{message}</p>
         <div className="dialog__actions">
           <button type="button" disabled={busy} onClick={onCancel}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="button" disabled={busy} onClick={onConfirm}>
             {confirmLabel}
@@ -413,16 +426,25 @@ function ConfirmDialog({
 }
 
 function ActionStatusView({ status }: { status: ActionStatus }) {
+  const t = useT();
+  const locale = getLocale();
+
   if (status.kind === "idle") {
-    return <p className="status">Provider actions idle.</p>;
+    return <p className="status">{t("settings.ai.actionsIdle")}</p>;
   }
   if (status.kind === "busy") {
-    return <p className="status">Working…</p>;
+    return <p className="status">{t("settings.ai.working")}</p>;
   }
   if (status.kind === "error") {
-    return <p className="status status--error">{status.message}</p>;
+    return (
+      <p className="status status--error">
+        {formatAiProviderError(status.error, locale)}
+      </p>
+    );
   }
-  return <p className="status status--ok">{status.message}</p>;
+  return (
+    <p className="status status--ok">{t(status.key, status.params)}</p>
+  );
 }
 
 function ProviderFormDialog({
@@ -442,11 +464,14 @@ function ProviderFormDialog({
     model: string;
   }) => void | Promise<void>;
 }) {
+  const t = useT();
   const titleId = useId();
   const [displayName, setDisplayName] = useState(initial?.display_name ?? "");
   const [baseUrl, setBaseUrl] = useState(initial?.base_url ?? "");
   const [model, setModel] = useState(initial?.model ?? "");
-  const [localError, setLocalError] = useState<string | null>(null);
+  const [localError, setLocalError] = useState<
+    { kind: "fieldsRequired" } | { kind: "invoke"; error: unknown } | null
+  >(null);
 
   useEffect(() => {
     setDisplayName(initial?.display_name ?? "");
@@ -461,7 +486,7 @@ function ProviderFormDialog({
     const trimmedUrl = baseUrl.trim();
     const trimmedModel = model.trim();
     if (!trimmedName || !trimmedUrl || !trimmedModel) {
-      setLocalError("Display name, base URL, and model are required.");
+      setLocalError({ kind: "fieldsRequired" });
       return;
     }
     setLocalError(null);
@@ -472,8 +497,15 @@ function ProviderFormDialog({
         model: trimmedModel,
       });
     } catch (error) {
-      setLocalError(formatAiProviderError(error));
+      setLocalError({ kind: "invoke", error });
     }
+  }
+
+  let localErrorText: string | null = null;
+  if (localError?.kind === "fieldsRequired") {
+    localErrorText = t("settings.ai.fieldsRequired");
+  } else if (localError?.kind === "invoke") {
+    localErrorText = formatAiProviderError(localError.error, getLocale());
   }
 
   return (
@@ -488,14 +520,16 @@ function ProviderFormDialog({
         aria-labelledby={titleId}
       >
         <h2 id={titleId} className="dialog__title">
-          {mode === "create" ? "Add AI provider" : "Edit AI provider"}
+          {mode === "create"
+            ? t("settings.ai.createTitle")
+            : t("settings.ai.editTitle")}
         </h2>
         <form
           className="dialog__form"
           onSubmit={(event) => void handleSubmit(event)}
         >
           <label className="settings-field">
-            <span>Display name</span>
+            <span>{t("settings.ai.displayName")}</span>
             <input
               autoFocus
               value={displayName}
@@ -504,21 +538,17 @@ function ProviderFormDialog({
             />
           </label>
           <label className="settings-field">
-            <span>Base URL</span>
+            <span>{t("settings.ai.baseUrl")}</span>
             <input
               value={baseUrl}
               disabled={busy}
-              placeholder="https://api.openai.com"
+              placeholder={t("settings.ai.baseUrlPlaceholder")}
               onChange={(event) => setBaseUrl(event.target.value)}
             />
           </label>
-          <p className="settings-note">
-            Use the API root only (no <code>/v1</code> or{" "}
-            <code>/chat/completions</code>). HTTPS required except loopback
-            HTTP.
-          </p>
+          <p className="settings-note">{t("settings.ai.baseUrlNote")}</p>
           <label className="settings-field">
-            <span>Model</span>
+            <span>{t("settings.ai.model")}</span>
             <input
               value={model}
               disabled={busy}
@@ -526,25 +556,21 @@ function ProviderFormDialog({
             />
           </label>
           {mode === "edit" ? (
-            <p className="settings-note">
-              Editing metadata does not change or reveal the saved API key.
-            </p>
+            <p className="settings-note">{t("settings.ai.editMetaNote")}</p>
           ) : (
-            <p className="settings-note">
-              New providers start disabled. Set an API key after creating.
-            </p>
+            <p className="settings-note">{t("settings.ai.createMetaNote")}</p>
           )}
-          {localError ? (
+          {localErrorText ? (
             <p className="status status--error" role="alert">
-              {localError}
+              {localErrorText}
             </p>
           ) : null}
           <div className="dialog__actions">
             <button type="button" disabled={busy} onClick={onClose}>
-              Cancel
+              {t("common.cancel")}
             </button>
             <button type="submit" disabled={busy}>
-              {mode === "create" ? "Create" : "Save"}
+              {mode === "create" ? t("common.create") : t("common.save")}
             </button>
           </div>
         </form>
@@ -564,15 +590,18 @@ function ApiKeyDialog({
   onClose: () => void;
   onSubmit: (apiKey: string) => void | Promise<void>;
 }) {
+  const t = useT();
   const titleId = useId();
   const [apiKey, setApiKey] = useState("");
-  const [localError, setLocalError] = useState<string | null>(null);
+  const [localError, setLocalError] = useState<
+    { kind: "required" } | { kind: "invoke"; error: unknown } | null
+  >(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = apiKey.trim();
     if (!trimmed) {
-      setLocalError("API key is required.");
+      setLocalError({ kind: "required" });
       return;
     }
     setLocalError(null);
@@ -580,9 +609,15 @@ function ApiKeyDialog({
       await onSubmit(trimmed);
       setApiKey("");
     } catch (error) {
-      // Keep the typed value so the user can retry; show error in this dialog.
-      setLocalError(formatAiProviderError(error));
+      setLocalError({ kind: "invoke", error });
     }
+  }
+
+  let localErrorText: string | null = null;
+  if (localError?.kind === "required") {
+    localErrorText = t("settings.ai.apiKeyRequired");
+  } else if (localError?.kind === "invoke") {
+    localErrorText = formatAiProviderError(localError.error, getLocale());
   }
 
   return (
@@ -597,14 +632,14 @@ function ApiKeyDialog({
         aria-labelledby={titleId}
       >
         <h2 id={titleId} className="dialog__title">
-          Set API key — {providerName}
+          {t("settings.ai.setApiKeyTitle", { name: providerName })}
         </h2>
         <form
           className="dialog__form"
           onSubmit={(event) => void handleSubmit(event)}
         >
           <label className="settings-field">
-            <span>API key</span>
+            <span>{t("settings.ai.apiKey")}</span>
             <input
               autoFocus
               type="password"
@@ -614,13 +649,10 @@ function ApiKeyDialog({
               onChange={(event) => setApiKey(event.target.value)}
             />
           </label>
-          <p className="settings-note">
-            The key is sent to the backend once and stored in the system
-            credential store. It is never shown again in this app.
-          </p>
-          {localError ? (
+          <p className="settings-note">{t("settings.ai.apiKeyNote")}</p>
+          {localErrorText ? (
             <p className="status status--error" role="alert">
-              {localError}
+              {localErrorText}
             </p>
           ) : null}
           <div className="dialog__actions">
@@ -632,10 +664,10 @@ function ApiKeyDialog({
                 onClose();
               }}
             >
-              Cancel
+              {t("common.cancel")}
             </button>
             <button type="submit" disabled={busy}>
-              Save key
+              {t("settings.ai.saveKey")}
             </button>
           </div>
         </form>

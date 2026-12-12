@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { PageHeader } from "../../components/PageHeader";
-import { AppError } from "../../services/errors";
+import { getLocale, t, useT } from "../../i18n";
 import {
   createChapter,
   deleteChapter,
@@ -29,6 +29,10 @@ import {
   VolumeFormDialog,
   type VolumeFormValues,
 } from "./VolumeFormDialog";
+import {
+  chapterDeleteConfirmMessage,
+  volumeDeleteConfirmMessage,
+} from "./writingLabels";
 
 type VolumeChapterTreeProps = {
   projectId: string;
@@ -45,7 +49,14 @@ type VolumeDialog =
 
 type ChapterDialog =
   | { kind: "closed" }
-  | { kind: "create"; volumeId: string; parentId: string | null; label: string }
+  | {
+      kind: "create";
+      volumeId: string;
+      parentId: string | null;
+      context:
+        | { type: "child"; title: string }
+        | { type: "root"; volumeTitle: string };
+    }
   | { kind: "edit"; chapter: ChapterSummary };
 
 export function VolumeChapterTree({
@@ -54,6 +65,7 @@ export function VolumeChapterTree({
   onSelectChapter,
   onClearSelection,
 }: VolumeChapterTreeProps) {
+  const translate = useT();
   const [volumes, setVolumes] = useState<Volume[]>([]);
   const [chapters, setChapters] = useState<ChapterSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,8 +87,8 @@ export function VolumeChapterTree({
       ]);
       setVolumes(nextVolumes);
       setChapters(nextChapters);
-    } catch (err) {
-      setError(formatError(err));
+    } catch {
+      setError(t("errors.generic", getLocale()));
     } finally {
       setLoading(false);
     }
@@ -119,8 +131,8 @@ export function VolumeChapterTree({
       }
       setVolumeDialog({ kind: "closed" });
       await refresh();
-    } catch (err) {
-      setDialogError(formatError(err));
+    } catch {
+      setDialogError(t("errors.generic", getLocale()));
     } finally {
       setDialogBusy(false);
     }
@@ -146,8 +158,8 @@ export function VolumeChapterTree({
       }
       setChapterDialog({ kind: "closed" });
       await refresh();
-    } catch (err) {
-      setDialogError(formatError(err));
+    } catch {
+      setDialogError(t("errors.generic", getLocale()));
     } finally {
       setDialogBusy(false);
     }
@@ -164,10 +176,12 @@ export function VolumeChapterTree({
         );
       const losesUnsavedDraft = clearsSelection && isEditorDirty();
       const confirmed = window.confirm(
-        `Delete volume “${volume.title}”? This will permanently remove ${preview.chapter_count} chapter(s) in this volume.` +
-          (losesUnsavedDraft
-            ? "\n\nThe current chapter has unsaved Markdown. Confirming will discard that draft (already-saved content in SQLite for other chapters is unaffected; this volume’s chapters will be deleted)."
-            : ""),
+        volumeDeleteConfirmMessage(
+          volume.title,
+          preview.chapter_count,
+          losesUnsavedDraft,
+          getLocale(),
+        ),
       );
       if (!confirmed) {
         return;
@@ -177,8 +191,8 @@ export function VolumeChapterTree({
         onClearSelection();
       }
       await refresh();
-    } catch (err) {
-      setError(formatError(err));
+    } catch {
+      setError(t("errors.generic", getLocale()));
     }
   }
 
@@ -192,10 +206,12 @@ export function VolumeChapterTree({
       );
       const losesUnsavedDraft = clearsSelection && isEditorDirty();
       const confirmed = window.confirm(
-        `Delete chapter “${chapter.title}”? This will permanently remove ${preview.chapter_count} chapter(s) including nested children.` +
-          (losesUnsavedDraft
-            ? "\n\nThe current chapter has unsaved Markdown. Confirming will discard that draft (content already saved in SQLite for chapters outside this delete is unaffected)."
-            : ""),
+        chapterDeleteConfirmMessage(
+          chapter.title,
+          preview.chapter_count,
+          losesUnsavedDraft,
+          getLocale(),
+        ),
       );
       if (!confirmed) {
         return;
@@ -205,8 +221,8 @@ export function VolumeChapterTree({
         onClearSelection();
       }
       await refresh();
-    } catch (err) {
-      setError(formatError(err));
+    } catch {
+      setError(t("errors.generic", getLocale()));
     }
   }
 
@@ -224,7 +240,11 @@ export function VolumeChapterTree({
             <button
               type="button"
               className="tree-toggle"
-              aria-label={collapsed ? "Expand" : "Collapse"}
+              aria-label={
+                collapsed
+                  ? translate("writing.tree.expand")
+                  : translate("writing.tree.collapse")
+              }
               disabled={!hasChildren}
               onClick={() =>
                 setCollapsedChapters((current) => ({
@@ -233,7 +253,7 @@ export function VolumeChapterTree({
                 }))
               }
             >
-              {hasChildren ? (collapsed ? "▸" : "▾") : "·"}
+              {hasChildren ? (collapsed ? "\u25B8" : "\u25BE") : "\u00B7"}
             </button>
             <button
               type="button"
@@ -245,28 +265,36 @@ export function VolumeChapterTree({
             <div className="tree-actions">
               <button
                 type="button"
-                title="Move up"
-                onClick={() => void moveChapter(chapter.id, "up").then(refresh).catch((err) => setError(formatError(err)))}
+                title={translate("writing.tree.moveUp")}
+                onClick={() =>
+                  void moveChapter(chapter.id, "up")
+                    .then(refresh)
+                    .catch(() => setError(t("errors.generic", getLocale())))
+                }
               >
                 ↑
               </button>
               <button
                 type="button"
-                title="Move down"
-                onClick={() => void moveChapter(chapter.id, "down").then(refresh).catch((err) => setError(formatError(err)))}
+                title={translate("writing.tree.moveDown")}
+                onClick={() =>
+                  void moveChapter(chapter.id, "down")
+                    .then(refresh)
+                    .catch(() => setError(t("errors.generic", getLocale())))
+                }
               >
                 ↓
               </button>
               <button
                 type="button"
-                title="Add child"
+                title={translate("writing.tree.addChild")}
                 onClick={() => {
                   setDialogError(null);
                   setChapterDialog({
                     kind: "create",
                     volumeId,
                     parentId: chapter.id,
-                    label: `Child of “${chapter.title}”`,
+                    context: { type: "child", title: chapter.title },
                   });
                 }}
               >
@@ -274,7 +302,7 @@ export function VolumeChapterTree({
               </button>
               <button
                 type="button"
-                title="Rename"
+                title={translate("writing.tree.rename")}
                 onClick={() => {
                   setDialogError(null);
                   setChapterDialog({ kind: "edit", chapter });
@@ -284,23 +312,43 @@ export function VolumeChapterTree({
               </button>
               <button
                 type="button"
-                title="Delete"
+                title={translate("common.delete")}
                 onClick={() => void handleDeleteChapter(chapter)}
               >
                 ×
               </button>
             </div>
           </div>
-          {hasChildren && !collapsed ? renderChapterNodes(volumeId, chapter.id, depth + 1) : null}
+          {hasChildren && !collapsed
+            ? renderChapterNodes(volumeId, chapter.id, depth + 1)
+            : null}
         </div>
       );
     });
   }
 
+  const chapterContextLabel =
+    chapterDialog.kind === "create"
+      ? chapterDialog.context.type === "child"
+        ? translate("writing.tree.childOf", {
+            title: chapterDialog.context.title,
+          })
+        : translate("writing.tree.rootIn", {
+            title: chapterDialog.context.volumeTitle,
+          })
+      : chapterDialog.kind === "edit"
+        ? translate("writing.tree.editing", {
+            title: chapterDialog.chapter.title,
+          })
+        : "";
+
   return (
-    <aside className="panel panel--rail volume-chapter-tree" aria-label="Volumes and chapters">
+    <aside
+      className="panel panel--rail volume-chapter-tree"
+      aria-label={translate("writing.tree.aria")}
+    >
       <div className="panel-toolbar">
-        <PageHeader title="Volumes & chapters" />
+        <PageHeader title={translate("writing.tree.title")} />
         <button
           type="button"
           onClick={() => {
@@ -308,17 +356,19 @@ export function VolumeChapterTree({
             setVolumeDialog({ kind: "create" });
           }}
         >
-          New volume
+          {translate("writing.tree.newVolume")}
         </button>
       </div>
 
-      {loading ? <p className="status">Loading structure…</p> : null}
+      {loading ? (
+        <p className="status">{translate("writing.tree.loading")}</p>
+      ) : null}
       {error ? <p className="status status--error">{error}</p> : null}
 
       {!loading && volumes.length === 0 ? (
         <EmptyState
-          title="No volumes yet"
-          description="Create a volume, then add nested chapters underneath it."
+          title={translate("writing.tree.empty.title")}
+          description={translate("writing.tree.empty.description")}
         />
       ) : null}
 
@@ -338,34 +388,48 @@ export function VolumeChapterTree({
                     }))
                   }
                 >
-                  {collapsed ? "▸" : "▾"}
+                  {collapsed ? "\u25B8" : "\u25BE"}
                 </button>
-                <span className="tree-label tree-label--volume">{volume.title}</span>
+                <span className="tree-label tree-label--volume">
+                  {volume.title}
+                </span>
                 <div className="tree-actions">
                   <button
                     type="button"
-                    title="Move up"
-                    onClick={() => void moveVolume(volume.id, "up").then(refresh).catch((err) => setError(formatError(err)))}
+                    title={translate("writing.tree.moveUp")}
+                    onClick={() =>
+                      void moveVolume(volume.id, "up")
+                        .then(refresh)
+                        .catch(() =>
+                          setError(t("errors.generic", getLocale())),
+                        )
+                    }
                   >
                     ↑
                   </button>
                   <button
                     type="button"
-                    title="Move down"
-                    onClick={() => void moveVolume(volume.id, "down").then(refresh).catch((err) => setError(formatError(err)))}
+                    title={translate("writing.tree.moveDown")}
+                    onClick={() =>
+                      void moveVolume(volume.id, "down")
+                        .then(refresh)
+                        .catch(() =>
+                          setError(t("errors.generic", getLocale())),
+                        )
+                    }
                   >
                     ↓
                   </button>
                   <button
                     type="button"
-                    title="Add chapter"
+                    title={translate("writing.tree.addChapter")}
                     onClick={() => {
                       setDialogError(null);
                       setChapterDialog({
                         kind: "create",
                         volumeId: volume.id,
                         parentId: null,
-                        label: `Root chapter in “${volume.title}”`,
+                        context: { type: "root", volumeTitle: volume.title },
                       });
                     }}
                   >
@@ -373,7 +437,7 @@ export function VolumeChapterTree({
                   </button>
                   <button
                     type="button"
-                    title="Edit"
+                    title={translate("common.edit")}
                     onClick={() => {
                       setDialogError(null);
                       setVolumeDialog({ kind: "edit", volume });
@@ -383,7 +447,7 @@ export function VolumeChapterTree({
                   </button>
                   <button
                     type="button"
-                    title="Delete"
+                    title={translate("common.delete")}
                     onClick={() => void handleDeleteVolume(volume)}
                   >
                     ×
@@ -392,8 +456,11 @@ export function VolumeChapterTree({
               </div>
               {!collapsed ? (
                 <div className="tree-children">
-                  {(chaptersByParent.get(`${volume.id}::root`) ?? []).length === 0 ? (
-                    <p className="tree-empty">No chapters in this volume.</p>
+                  {(chaptersByParent.get(`${volume.id}::root`) ?? []).length ===
+                  0 ? (
+                    <p className="tree-empty">
+                      {translate("writing.tree.noChapters")}
+                    </p>
                   ) : (
                     renderChapterNodes(volume.id, null, 1)
                   )}
@@ -422,12 +489,10 @@ export function VolumeChapterTree({
       {chapterDialog.kind !== "closed" ? (
         <ChapterFormDialog
           mode={chapterDialog.kind === "create" ? "create" : "edit"}
-          initial={chapterDialog.kind === "edit" ? chapterDialog.chapter : null}
-          contextLabel={
-            chapterDialog.kind === "create"
-              ? chapterDialog.label
-              : `Editing “${chapterDialog.chapter.title}”`
+          initial={
+            chapterDialog.kind === "edit" ? chapterDialog.chapter : null
           }
+          contextLabel={chapterContextLabel}
           busy={dialogBusy}
           error={dialogError}
           onClose={() => {
@@ -467,14 +532,4 @@ function isChapterInSubtree(
     current = byId.get(current.parent_id);
   }
   return false;
-}
-
-function formatError(error: unknown): string {
-  if (error instanceof AppError) {
-    return `${error.code}: ${error.message}`;
-  }
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return "Unknown error";
 }

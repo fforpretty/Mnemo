@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { DialogBackdrop } from "../../components/DialogBackdrop";
+import { useT } from "../../i18n";
 import type { Volume } from "../../types/volume";
 
 export type VolumeFormValues = {
@@ -24,6 +25,7 @@ export function VolumeFormDialog({
   onClose,
   onSubmit,
 }: VolumeFormDialogProps) {
+  const t = useT();
   const titleId = useId();
   const [title, setTitle] = useState(initial?.title ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
@@ -39,7 +41,7 @@ export function VolumeFormDialog({
     event.preventDefault();
     const trimmed = title.trim();
     if (!trimmed) {
-      setLocalError("Volume title is required.");
+      setLocalError(t("writing.volume.titleRequired"));
       return;
     }
     setLocalError(null);
@@ -55,11 +57,13 @@ export function VolumeFormDialog({
         aria-labelledby={titleId}
       >
         <h2 id={titleId} className="dialog__title">
-          {mode === "create" ? "Create volume" : "Edit volume"}
+          {mode === "create"
+            ? t("writing.volume.create")
+            : t("writing.volume.edit")}
         </h2>
         <form className="dialog__form" onSubmit={(event) => void handleSubmit(event)}>
           <label className="settings-field">
-            <span>Title</span>
+            <span>{t("common.title")}</span>
             <input
               autoFocus
               value={title}
@@ -69,7 +73,7 @@ export function VolumeFormDialog({
             />
           </label>
           <label className="settings-field">
-            <span>Description</span>
+            <span>{t("common.description")}</span>
             <textarea
               rows={3}
               value={description}
@@ -82,10 +86,14 @@ export function VolumeFormDialog({
           )}
           <div className="dialog__actions">
             <button type="button" onClick={onClose} disabled={busy}>
-              Cancel
+              {t("common.cancel")}
             </button>
             <button type="submit" disabled={busy}>
-              {busy ? "Saving…" : mode === "create" ? "Create" : "Save"}
+              {busy
+                ? t("common.saving")
+                : mode === "create"
+                  ? t("common.create")
+                  : t("common.save")}
             </button>
           </div>
         </form>

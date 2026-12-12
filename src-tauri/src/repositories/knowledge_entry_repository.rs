@@ -132,7 +132,10 @@ pub fn delete(connection: &Connection, id: &str) -> Result<(), AppError> {
 }
 
 fn collect_summaries(
-    rows: rusqlite::MappedRows<'_, impl FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<KnowledgeEntrySummary>>,
+    rows: rusqlite::MappedRows<
+        '_,
+        impl FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<KnowledgeEntrySummary>,
+    >,
 ) -> Result<Vec<KnowledgeEntrySummary>, AppError> {
     let mut entries = Vec::new();
     for row in rows {

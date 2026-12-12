@@ -74,7 +74,8 @@ fn restore_database_with_faults_inner(
     let live_dir = live_parent_dir(db)?;
 
     // S1: prepare candidate staging in the live DB directory (no live mutex yet).
-    let prepared = prepare_restore_candidate(candidate_path, &live_dir).map_err(map_validation_error)?;
+    let prepared =
+        prepare_restore_candidate(candidate_path, &live_dir).map_err(map_validation_error)?;
     assert_same_dir(prepared.staging_path(), &db.path)?;
 
     let report_snapshot = prepared.report().clone();
@@ -113,9 +114,9 @@ fn restore_database_with_faults_inner(
     }
 
     // S4: take + fallible close.
-    let old = state.take().ok_or_else(|| {
-        AppError::Unavailable("live connection missing before close".to_string())
-    })?;
+    let old = state
+        .take()
+        .ok_or_else(|| AppError::Unavailable("live connection missing before close".to_string()))?;
 
     if let Some(hook) = faults.during_exclusive.as_ref() {
         hook();
@@ -311,8 +312,12 @@ fn recover_after_pre_install_failure(
     safety_guard: &mut TempDbFileGuard,
     message: &str,
 ) -> Result<RestoreReport, AppError> {
-    match reopen_into_state(state, &db.path, &RestoreFaults::default(), OpenPhase::RecoverOriginal)
-    {
+    match reopen_into_state(
+        state,
+        &db.path,
+        &RestoreFaults::default(),
+        OpenPhase::RecoverOriginal,
+    ) {
         Ok(()) => {
             let _ = safety_guard.cleanup_now();
             Err(AppError::RestoreAborted(message.to_string()))
@@ -570,11 +575,7 @@ fn remove_live_sidecars(db_path: &Path, faults: &RestoreFaults) -> Result<(), Ap
 
 fn remove_sqlite_tree(path: &Path) -> Result<(), AppError> {
     let mut first_error: Option<AppError> = None;
-    for target in [
-        path.to_path_buf(),
-        wal_sidecar(path),
-        shm_sidecar(path),
-    ] {
+    for target in [path.to_path_buf(), wal_sidecar(path), shm_sidecar(path)] {
         if !target.exists() {
             continue;
         }
@@ -749,11 +750,9 @@ mod tests {
     fn read_meta(db: &Db, key: &str) -> String {
         let guard = lock_db(db).expect("lock");
         guard
-            .query_row(
-                "SELECT value FROM app_meta WHERE key = ?1",
-                [key],
-                |row| row.get(0),
-            )
+            .query_row("SELECT value FROM app_meta WHERE key = ?1", [key], |row| {
+                row.get(0)
+            })
             .expect("meta")
     }
 
@@ -798,10 +797,11 @@ mod tests {
             };
             // Skip live main / live sidecars (already recorded).
             if path == live
-                || name == format!(
-                    "{}-wal",
-                    live.file_name().and_then(|n| n.to_str()).unwrap_or("")
-                )
+                || name
+                    == format!(
+                        "{}-wal",
+                        live.file_name().and_then(|n| n.to_str()).unwrap_or("")
+                    )
                 || name
                     == format!(
                         "{}-shm",
@@ -929,8 +929,8 @@ mod tests {
         let db = make_db(&dir, "k", "v");
         let candidate = make_candidate(&dir, "c.sqlite", "k", "cand");
 
-        let prepared = prepare_restore_candidate(&candidate, db.path.parent().unwrap())
-            .expect("prepare");
+        let prepared =
+            prepare_restore_candidate(&candidate, db.path.parent().unwrap()).expect("prepare");
         assert_eq!(
             prepared.staging_path().parent(),
             db.path.parent(),
@@ -950,7 +950,10 @@ mod tests {
         fs::write(&bad, b"not-sqlite").expect("write");
 
         let err = restore_database(&db, &bad).expect_err("validation");
-        assert!(matches!(err, AppError::RestoreValidationFailed(_)), "{err:?}");
+        assert!(
+            matches!(err, AppError::RestoreValidationFailed(_)),
+            "{err:?}"
+        );
         assert_eq!(
             CommandError::from(AppError::RestoreValidationFailed("x".into())).code,
             "RESTORE_VALIDATION_FAILED"
@@ -1155,7 +1158,10 @@ mod tests {
         // branch does not call remove_path_best_effort). Live holds the safety snapshot.
         let inv = inventory_disk(&dir, &db.path);
         assert!(inv.live_exists, "safety copy must occupy live path");
-        assert!(inv.safety.is_empty(), "safety path consumed by rename to live");
+        assert!(
+            inv.safety.is_empty(),
+            "safety path consumed by rename to live"
+        );
         assert!(inv.staging.is_empty(), "staging installed then moved aside");
         assert_eq!(
             inv.failed.len(),
@@ -1413,7 +1419,10 @@ mod tests {
 
         diagnostics::capture::clear();
         let err = restore_database(&db, &bad).expect_err("validation");
-        assert!(matches!(err, AppError::RestoreValidationFailed(_)), "{err:?}");
+        assert!(
+            matches!(err, AppError::RestoreValidationFailed(_)),
+            "{err:?}"
+        );
 
         let lines = diagnostics::capture::snapshot();
         let joined = lines.join("\n");

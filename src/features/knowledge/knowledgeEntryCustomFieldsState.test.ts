@@ -96,7 +96,10 @@ describe("loadEntryCustomFieldsState", () => {
       return;
     }
     expect(loaded.rawCustomFields).toBe("{");
-    expect(loaded.error).toContain("custom_fields");
+    expect(loaded.reason).toEqual({
+      kind: "invalidCustomFields",
+      fieldsKind: "invalidJson",
+    });
   });
 
   it("rejects invalid schema without treating as empty", () => {
@@ -107,7 +110,10 @@ describe("loadEntryCustomFieldsState", () => {
     if (loaded.ok) {
       return;
     }
-    expect(loaded.error).toContain("schema");
+    expect(loaded.reason).toEqual({
+      kind: "invalidSchema",
+      schemaKind: "invalidJson",
+    });
   });
 });
 

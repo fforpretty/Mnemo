@@ -10,11 +10,16 @@ import {
   type ReactNode,
 } from "react";
 import { DialogBackdrop } from "../../components/DialogBackdrop";
-import { AppError } from "../../services/errors";
+import { useT } from "../../i18n";
 import {
   searchProject,
   type SearchHit,
 } from "../../services/search";
+import { formatSearchError } from "./searchError";
+import {
+  formatSearchMatchedFields,
+  searchKindLabel,
+} from "./searchLabels";
 import "./ProjectSearchDialog.css";
 
 const DEBOUNCE_MS = 300;
@@ -34,11 +39,12 @@ export const ProjectSearchDialog = forwardRef<
   ProjectSearchDialogHandle,
   ProjectSearchDialogProps
 >(function ProjectSearchDialog({ projectId, onClose, onSelect }, ref) {
+  const t = useT();
   const titleId = useId();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchHit[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
 
   const requestIdRef = useRef(0);
@@ -123,7 +129,7 @@ export const ProjectSearchDialog = forwardRef<
           return;
         }
         setResults([]);
-        setError(formatError(err));
+        setError(err);
         setLoading(false);
       }
     })();
@@ -162,14 +168,16 @@ export const ProjectSearchDialog = forwardRef<
   }
 
   let body: ReactNode;
-  if (error) {
-    body = <p className="status status--error">{error}</p>;
+  if (error != null) {
+    body = (
+      <p className="status status--error">{formatSearchError(error)}</p>
+    );
   } else if (loading) {
-    body = <p className="status">Searching…</p>;
+    body = <p className="status">{t("search.loading")}</p>;
   } else if (!query.trim()) {
-    body = <p className="status">Type a keyword to search this project.</p>;
+    body = <p className="status">{t("search.hint")}</p>;
   } else if (hasSearched && results.length === 0) {
-    body = <p className="status">No results.</p>;
+    body = <p className="status">{t("search.empty")}</p>;
   } else if (results.length > 0) {
     body = (
       <ul className="project-search-dialog__results">
@@ -181,7 +189,7 @@ export const ProjectSearchDialog = forwardRef<
               onClick={() => onSelect(hit)}
             >
               <span className="project-search-dialog__hit-kind">
-                {hit.kind === "chapter" ? "章节" : "知识"}
+                {searchKindLabel(hit.kind)}
               </span>
               <span className="project-search-dialog__hit-main">
                 <span className="project-search-dialog__hit-title">
@@ -195,7 +203,7 @@ export const ProjectSearchDialog = forwardRef<
               </span>
               {hit.matched_fields.length > 0 ? (
                 <span className="project-search-dialog__hit-fields">
-                  {hit.matched_fields.join(", ")}
+                  {formatSearchMatchedFields(hit.matched_fields)}
                 </span>
               ) : null}
             </button>
@@ -204,7 +212,7 @@ export const ProjectSearchDialog = forwardRef<
       </ul>
     );
   } else {
-    body = <p className="status">Type a keyword to search this project.</p>;
+    body = <p className="status">{t("search.hint")}</p>;
   }
 
   return (
@@ -216,11 +224,11 @@ export const ProjectSearchDialog = forwardRef<
         aria-labelledby={titleId}
       >
         <h2 id={titleId} className="dialog__title">
-          Search project
+          {t("search.title")}
         </h2>
 
         <label className="field project-search-dialog__query">
-          <span>Keyword</span>
+          <span>{t("search.keyword")}</span>
           <input
             ref={queryInputRef}
             autoFocus
@@ -228,8 +236,8 @@ export const ProjectSearchDialog = forwardRef<
             value={query}
             onChange={handleQueryChange}
             onKeyDown={handleKeyDown}
-            placeholder="Search chapters and knowledge…"
-            aria-label="Search keyword"
+            placeholder={t("search.placeholder")}
+            aria-label={t("search.aria.keyword")}
           />
         </label>
 
@@ -239,20 +247,10 @@ export const ProjectSearchDialog = forwardRef<
 
         <div className="dialog__actions">
           <button type="button" onClick={onClose}>
-            Close
+            {t("common.close")}
           </button>
         </div>
       </div>
     </DialogBackdrop>
   );
 });
-
-function formatError(error: unknown): string {
-  if (error instanceof AppError) {
-    return `${error.code}: ${error.message}`;
-  }
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return "Unknown error";
-}

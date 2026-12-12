@@ -3,9 +3,7 @@ use tauri::State;
 use crate::commands::db_lock::lock_db;
 use crate::db::Db;
 use crate::error::CommandError;
-use crate::models::{
-    CreateVolumeInput, DeletePreview, MoveDirection, UpdateVolumeInput, Volume,
-};
+use crate::models::{CreateVolumeInput, DeletePreview, MoveDirection, UpdateVolumeInput, Volume};
 use crate::services::volume_service;
 
 #[tauri::command]
@@ -51,10 +49,7 @@ pub fn update_volume(
 }
 
 #[tauri::command]
-pub fn preview_delete_volume(
-    db: State<'_, Db>,
-    id: String,
-) -> Result<DeletePreview, CommandError> {
+pub fn preview_delete_volume(db: State<'_, Db>, id: String) -> Result<DeletePreview, CommandError> {
     let connection = lock_db(&db)?;
     Ok(volume_service::preview_delete_volume(&connection, &id)?)
 }

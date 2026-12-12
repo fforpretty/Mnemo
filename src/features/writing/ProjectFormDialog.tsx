@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { DialogBackdrop } from "../../components/DialogBackdrop";
+import { useT } from "../../i18n";
 import {
   EDITABLE_PROJECT_STATUSES,
   formatProjectStatus,
@@ -30,6 +31,7 @@ export function ProjectFormDialog({
   onClose,
   onSubmit,
 }: ProjectFormDialogProps) {
+  const t = useT();
   const titleId = useId();
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
@@ -49,7 +51,7 @@ export function ProjectFormDialog({
     event.preventDefault();
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setLocalError("Project name is required.");
+      setLocalError(t("writing.projects.nameRequired"));
       return;
     }
     setLocalError(null);
@@ -69,11 +71,13 @@ export function ProjectFormDialog({
         aria-labelledby={titleId}
       >
         <h2 id={titleId} className="dialog__title">
-          {mode === "create" ? "Create project" : "Edit project"}
+          {mode === "create"
+            ? t("writing.projects.create")
+            : t("writing.projects.edit")}
         </h2>
         <form className="dialog__form" onSubmit={(event) => void handleSubmit(event)}>
           <label className="settings-field">
-            <span>Name</span>
+            <span>{t("common.name")}</span>
             <input
               autoFocus
               value={name}
@@ -83,7 +87,7 @@ export function ProjectFormDialog({
             />
           </label>
           <label className="settings-field">
-            <span>Description</span>
+            <span>{t("common.description")}</span>
             <textarea
               rows={4}
               value={description}
@@ -92,7 +96,7 @@ export function ProjectFormDialog({
             />
           </label>
           <label className="settings-field">
-            <span>Status</span>
+            <span>{t("common.status")}</span>
             <select
               value={status}
               onChange={(event) => setStatus(event.target.value as EditableProjectStatus)}
@@ -110,10 +114,14 @@ export function ProjectFormDialog({
           )}
           <div className="dialog__actions">
             <button type="button" onClick={onClose} disabled={busy}>
-              Cancel
+              {t("common.cancel")}
             </button>
             <button type="submit" disabled={busy}>
-              {busy ? "Saving…" : mode === "create" ? "Create" : "Save"}
+              {busy
+                ? t("common.saving")
+                : mode === "create"
+                  ? t("common.create")
+                  : t("common.save")}
             </button>
           </div>
         </form>

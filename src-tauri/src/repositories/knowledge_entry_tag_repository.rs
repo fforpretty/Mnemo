@@ -3,10 +3,7 @@ use rusqlite::{params, Connection};
 use crate::error::AppError;
 use crate::models::Tag;
 
-pub fn list_tags_for_entry(
-    connection: &Connection,
-    entry_id: &str,
-) -> Result<Vec<Tag>, AppError> {
+pub fn list_tags_for_entry(connection: &Connection, entry_id: &str) -> Result<Vec<Tag>, AppError> {
     let mut statement = connection.prepare(
         "SELECT t.id, t.project_id, t.name, t.created_at
          FROM tags t
@@ -60,11 +57,7 @@ pub fn insert_link(
     Ok(())
 }
 
-pub fn delete_link(
-    connection: &Connection,
-    entry_id: &str,
-    tag_id: &str,
-) -> Result<(), AppError> {
+pub fn delete_link(connection: &Connection, entry_id: &str, tag_id: &str) -> Result<(), AppError> {
     connection.execute(
         "DELETE FROM knowledge_entry_tags WHERE entry_id = ?1 AND tag_id = ?2",
         params![entry_id, tag_id],

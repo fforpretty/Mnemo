@@ -1,13 +1,20 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { DialogBackdrop } from "../../components/DialogBackdrop";
+import { useT } from "../../i18n";
 import type { KnowledgeType } from "../../types/knowledgeType";
-import type { KnowledgeFieldType } from "./knowledgeSchema";
+import type {
+  KnowledgeFieldType,
+  KnowledgeSchemaFailureKind,
+} from "./knowledgeSchema";
+import { formatKnowledgeSchemaFailure } from "./knowledgeSchemaMessages";
 import {
   createEditableField,
+  formatFieldValidationIssue,
   loadEditableFieldsFromSchema,
   moveEditableField,
   serializeEditableFields,
   type EditableKnowledgeField,
+  type FieldValidationIssue,
 } from "./knowledgeTypeFormFields";
 
 export type KnowledgeTypeFormValues = {
@@ -25,11 +32,11 @@ type KnowledgeTypeFormDialogProps = {
   onSubmit: (values: KnowledgeTypeFormValues) => void | Promise<void>;
 };
 
-const FIELD_TYPE_OPTIONS: { value: KnowledgeFieldType; label: string }[] = [
-  { value: "text", label: "Text" },
-  { value: "textarea", label: "Long text" },
-  { value: "number", label: "Number" },
-  { value: "boolean", label: "Boolean" },
+const FIELD_TYPE_VALUES: KnowledgeFieldType[] = [
+  "text",
+  "textarea",
+  "number",
+  "boolean",
 ];
 
 function initialFieldsState(
@@ -37,17 +44,23 @@ function initialFieldsState(
   initial: KnowledgeType | null | undefined,
 ): {
   fields: EditableKnowledgeField[];
-  schemaError: string | null;
+  schemaErrorKind: KnowledgeSchemaFailureKind | null;
 } {
   if (mode === "create" || !initial) {
-    return { fields: [], schemaError: null };
+    return { fields: [], schemaErrorKind: null };
   }
   const loaded = loadEditableFieldsFromSchema(initial.schema);
   if (!loaded.ok) {
-    return { fields: [], schemaError: loaded.error };
+    return { fields: [], schemaErrorKind: loaded.kind };
   }
-  return { fields: loaded.fields, schemaError: null };
+  return { fields: loaded.fields, schemaErrorKind: null };
 }
+
+type TypeFormLocalError =
+  | { kind: "schemaBlocked" }
+  | { kind: "nameRequired" }
+  | { kind: "fieldIssue"; issue: FieldValidationIssue }
+  | { kind: "schemaKind"; schemaKind: KnowledgeSchemaFailureKind };
 
 export function KnowledgeTypeFormDialog({
   mode,
@@ -57,28 +70,42 @@ export function KnowledgeTypeFormDialog({
   onClose,
   onSubmit,
 }: KnowledgeTypeFormDialogProps) {
+  const t = useT();
   const titleId = useId();
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [fields, setFields] = useState<EditableKnowledgeField[]>(
     () => initialFieldsState(mode, initial).fields,
   );
-  const [schemaError, setSchemaError] = useState<string | null>(
-    () => initialFieldsState(mode, initial).schemaError,
-  );
-  const [localError, setLocalError] = useState<string | null>(null);
+  const [schemaErrorKind, setSchemaErrorKind] = useState<
+    KnowledgeSchemaFailureKind | null
+  >(() => initialFieldsState(mode, initial).schemaErrorKind);
+  const [localError, setLocalError] = useState<TypeFormLocalError | null>(null);
 
   useEffect(() => {
     setName(initial?.name ?? "");
     setDescription(initial?.description ?? "");
     const next = initialFieldsState(mode, initial);
     setFields(next.fields);
-    setSchemaError(next.schemaError);
+    setSchemaErrorKind(next.schemaErrorKind);
     setLocalError(null);
   }, [initial, mode]);
 
-  const schemaBlocked = schemaError !== null;
+  const schemaBlocked = schemaErrorKind !== null;
   const formLocked = busy || schemaBlocked;
+
+  function fieldTypeLabel(value: KnowledgeFieldType): string {
+    switch (value) {
+      case "text":
+        return t("knowledge.fields.type.text");
+      case "textarea":
+        return t("knowledge.fields.type.textarea");
+      case "number":
+        return t("knowledge.fields.type.number");
+      case "boolean":
+        return t("knowledge.fields.type.boolean");
+    }
+  }
 
   function updateField(
     clientId: string,
@@ -122,21 +149,23 @@ export function KnowledgeTypeFormDialog({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (schemaBlocked) {
-      setLocalError(
-        "This type’s field schema cannot be edited until the stored JSON is fixed. Saving is disabled so the schema is not overwritten.",
-      );
+      setLocalError({ kind: "schemaBlocked" });
       return;
     }
 
     const trimmed = name.trim();
     if (!trimmed) {
-      setLocalError("Type name is required.");
+      setLocalError({ kind: "nameRequired" });
       return;
     }
 
     const serialized = serializeEditableFields(fields);
     if (!serialized.ok) {
-      setLocalError(serialized.error);
+      if ("fieldIssue" in serialized) {
+        setLocalError({ kind: "fieldIssue", issue: serialized.fieldIssue });
+      } else {
+        setLocalError({ kind: "schemaKind", schemaKind: serialized.schemaKind });
+      }
       return;
     }
 
@@ -157,14 +186,16 @@ export function KnowledgeTypeFormDialog({
         aria-labelledby={titleId}
       >
         <h2 id={titleId} className="dialog__title">
-          {mode === "create" ? "Create custom type" : "Edit custom type"}
+          {mode === "create"
+            ? t("knowledge.types.create")
+            : t("knowledge.types.edit")}
         </h2>
         <form
           className="form-stack"
           onSubmit={(event) => void handleSubmit(event)}
         >
           <label className="field">
-            <span>Name</span>
+            <span>{t("common.name")}</span>
             <input
               value={name}
               onChange={(event) => setName(event.target.value)}
@@ -173,7 +204,7 @@ export function KnowledgeTypeFormDialog({
             />
           </label>
           <label className="field">
-            <span>Description</span>
+            <span>{t("common.description")}</span>
             <textarea
               value={description}
               onChange={(event) => setDescription(event.target.value)}
@@ -182,34 +213,35 @@ export function KnowledgeTypeFormDialog({
             />
           </label>
 
-          <div className="knowledge-type-fields" aria-label="Custom fields">
+          <div
+            className="knowledge-type-fields"
+            aria-label={t("knowledge.fields.aria")}
+          >
             <div className="knowledge-type-fields__header">
-              <span className="field__label">Custom fields</span>
+              <span className="field__label">{t("knowledge.fields.title")}</span>
               <button
                 type="button"
                 disabled={formLocked}
                 onClick={handleAddField}
               >
-                Add field
+                {t("knowledge.fields.add")}
               </button>
             </div>
-            <p className="settings-note">
-              Only entries of this custom type use these fields. Deleting a
-              field here does not erase existing entry values.
-            </p>
+            <p className="settings-note">{t("knowledge.fields.note")}</p>
 
-            {schemaError ? (
+            {schemaErrorKind ? (
               <p className="status status--error">
-                Stored schema is invalid and cannot be edited safely:{" "}
-                {schemaError}
+                {t("knowledge.types.schemaInvalid", {
+                  reason: formatKnowledgeSchemaFailure(schemaErrorKind),
+                })}
               </p>
             ) : null}
 
-            {!schemaError && fields.length === 0 ? (
-              <p className="tree-empty">No custom fields yet.</p>
+            {!schemaErrorKind && fields.length === 0 ? (
+              <p className="tree-empty">{t("knowledge.fields.empty")}</p>
             ) : null}
 
-            {!schemaError ? (
+            {!schemaErrorKind ? (
               <ul className="knowledge-type-fields__list">
                 {fields.map((field, index) => (
                   <li
@@ -217,13 +249,13 @@ export function KnowledgeTypeFormDialog({
                     className="knowledge-type-fields__row"
                   >
                     <label className="field knowledge-type-fields__cell">
-                      <span>Key</span>
+                      <span>{t("knowledge.fields.key")}</span>
                       <input
                         value={field.key}
                         disabled={formLocked || field.keyLocked}
                         title={
                           field.keyLocked
-                            ? "Existing field keys cannot be changed"
+                            ? t("knowledge.fields.keyLocked")
                             : undefined
                         }
                         onChange={(event) =>
@@ -234,7 +266,7 @@ export function KnowledgeTypeFormDialog({
                       />
                     </label>
                     <label className="field knowledge-type-fields__cell">
-                      <span>Label</span>
+                      <span>{t("knowledge.fields.label")}</span>
                       <input
                         value={field.label}
                         disabled={formLocked}
@@ -246,7 +278,7 @@ export function KnowledgeTypeFormDialog({
                       />
                     </label>
                     <label className="field knowledge-type-fields__cell">
-                      <span>Type</span>
+                      <span>{t("knowledge.fields.type")}</span>
                       <select
                         value={field.type}
                         disabled={formLocked}
@@ -256,9 +288,9 @@ export function KnowledgeTypeFormDialog({
                           })
                         }
                       >
-                        {FIELD_TYPE_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
+                        {FIELD_TYPE_VALUES.map((value) => (
+                          <option key={value} value={value}>
+                            {fieldTypeLabel(value)}
                           </option>
                         ))}
                       </select>
@@ -267,7 +299,7 @@ export function KnowledgeTypeFormDialog({
                       <button
                         type="button"
                         disabled={formLocked || index === 0}
-                        title="Move up"
+                        title={t("knowledge.fields.moveUp")}
                         onClick={() => handleMove(field.clientId, "up")}
                       >
                         ↑
@@ -275,7 +307,7 @@ export function KnowledgeTypeFormDialog({
                       <button
                         type="button"
                         disabled={formLocked || index === fields.length - 1}
-                        title="Move down"
+                        title={t("knowledge.fields.moveDown")}
                         onClick={() => handleMove(field.clientId, "down")}
                       >
                         ↓
@@ -283,10 +315,10 @@ export function KnowledgeTypeFormDialog({
                       <button
                         type="button"
                         disabled={formLocked}
-                        title="Remove field"
+                        title={t("knowledge.fields.removeTitle")}
                         onClick={() => handleRemoveField(field.clientId)}
                       >
-                        Remove
+                        {t("knowledge.fields.remove")}
                       </button>
                     </div>
                   </li>
@@ -296,14 +328,24 @@ export function KnowledgeTypeFormDialog({
           </div>
 
           {localError || error ? (
-            <p className="status status--error">{localError ?? error}</p>
+            <p className="status status--error">
+              {localError
+                ? localError.kind === "schemaBlocked"
+                  ? t("knowledge.types.schemaBlocked")
+                  : localError.kind === "nameRequired"
+                    ? t("knowledge.types.nameRequired")
+                    : localError.kind === "fieldIssue"
+                      ? formatFieldValidationIssue(localError.issue)
+                      : formatKnowledgeSchemaFailure(localError.schemaKind)
+                : error}
+            </p>
           ) : null}
           <div className="dialog__actions">
             <button type="submit" disabled={busy || schemaBlocked}>
-              {mode === "create" ? "Create" : "Save"}
+              {mode === "create" ? t("common.create") : t("common.save")}
             </button>
             <button type="button" onClick={onClose} disabled={busy}>
-              Cancel
+              {t("common.cancel")}
             </button>
           </div>
         </form>

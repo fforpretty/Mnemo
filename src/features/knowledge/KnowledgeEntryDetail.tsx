@@ -1,5 +1,10 @@
 import { EmptyState } from "../../components/EmptyState";
 import { PageHeader } from "../../components/PageHeader";
+import { useT } from "../../i18n";
+import {
+  formatCustomFieldsBlockReason,
+  type CustomFieldsBlockReason,
+} from "./knowledgeSchemaMessages";
 import type {
   ChapterEntryRelationshipView,
   EntryRelationshipView,
@@ -45,7 +50,7 @@ type KnowledgeEntryDetailProps = {
   saving: boolean;
   error: string | null;
   /** When set, Save is blocked so invalid schema/custom_fields JSON cannot be overwritten. */
-  customFieldsBlockedReason: string | null;
+  customFieldsBlockedReason: CustomFieldsBlockReason | null;
   /** Parsed schema fields for the entry’s type (empty when builtin / none / unsafe). */
   customFieldDefinitions: KnowledgeField[];
   /** True when the entry’s knowledge type is built-in (no custom-field panel). */
@@ -72,11 +77,19 @@ type KnowledgeEntryDetailProps = {
   onDeleteRelationship: (row: RelationshipRow) => void;
 };
 
-function directionLabel(direction: RelationshipDirection): string {
-  return direction === "outgoing" ? "Outgoing" : "Incoming";
+function directionLabel(
+  direction: RelationshipDirection,
+  outgoing: string,
+  incoming: string,
+): string {
+  return direction === "outgoing" ? outgoing : incoming;
 }
 
-function counterpartForRow(row: RelationshipRow): {
+function counterpartForRow(
+  row: RelationshipRow,
+  entryLabel: string,
+  chapterLabel: string,
+): {
   label: string;
   kindLabel: string;
 } {
@@ -84,11 +97,11 @@ function counterpartForRow(row: RelationshipRow): {
     const rel = row.relationship;
     const other =
       rel.direction === "outgoing" ? rel.target_entry : rel.source_entry;
-    return { label: other.name, kindLabel: "Entry" };
+    return { label: other.name, kindLabel: entryLabel };
   }
   return {
     label: row.relationship.chapter.title,
-    kindLabel: "Chapter",
+    kindLabel: chapterLabel,
   };
 }
 
@@ -123,6 +136,7 @@ export function KnowledgeEntryDetail({
   onEditRelationship,
   onDeleteRelationship,
 }: KnowledgeEntryDetailProps) {
+  const t = useT();
   const customFieldsBlocked = customFieldsBlockedReason !== null;
   // Body fields stay editable for viewing/copy; Save is blocked until JSON is safe.
   const fieldsLocked = !projectWritable || editorFrozen || saving;
@@ -150,15 +164,18 @@ export function KnowledgeEntryDetail({
   }
 
   return (
-    <section className="panel panel--detail" aria-label="Entry detail">
+    <section
+      className="panel panel--detail"
+      aria-label={t("knowledge.workspace.aria.detail")}
+    >
       <div className="panel-toolbar">
         <PageHeader
-          title="Detail"
+          title={t("knowledge.entries.detail")}
           description={
             hasSelection
               ? dirty
-                ? "Unsaved changes"
-                : "Saved in SQLite"
+                ? t("knowledge.entries.unsaved")
+                : t("knowledge.entries.saved")
               : undefined
           }
         />
@@ -170,7 +187,7 @@ export function KnowledgeEntryDetail({
               disabled={saveLocked || !dirty}
               onClick={onSave}
             >
-              {saving ? "Saving…" : "Save"}
+              {saving ? t("common.saving") : t("common.save")}
             </button>
             <button
               type="button"
@@ -178,35 +195,38 @@ export function KnowledgeEntryDetail({
               disabled={fieldsLocked}
               onClick={onDelete}
             >
-              Delete
+              {t("common.delete")}
             </button>
           </div>
         ) : null}
       </div>
 
       {!projectWritable && hasSelection ? (
-        <p className="status">This project is archived. Editing is disabled.</p>
+        <p className="status">{t("knowledge.workspace.archivedNotice")}</p>
       ) : null}
-      {loading ? <p className="status">Loading entry…</p> : null}
+      {loading ? (
+        <p className="status">{t("knowledge.entries.loadingOne")}</p>
+      ) : null}
       {error ? <p className="status status--error">{error}</p> : null}
       {customFieldsBlockedReason ? (
         <p className="status status--error">
-          Custom fields cannot be saved safely: {customFieldsBlockedReason}{" "}
-          Saving is disabled so the stored JSON is not overwritten.
+          {t("knowledge.entries.customFieldsBlocked", {
+            reason: formatCustomFieldsBlockReason(customFieldsBlockedReason),
+          })}
         </p>
       ) : null}
 
       {!hasSelection && !loading ? (
         <EmptyState
-          title="Nothing selected"
-          description="Select an entry to inspect and edit."
+          title={t("knowledge.entries.nothing.title")}
+          description={t("knowledge.entries.nothing.description")}
         />
       ) : null}
 
       {hasSelection && draft && !loading ? (
         <div className="form-stack knowledge-entry-detail">
           <label className="field">
-            <span>Name</span>
+            <span>{t("common.name")}</span>
             <input
               value={draft.name}
               disabled={fieldsLocked}
@@ -214,7 +234,7 @@ export function KnowledgeEntryDetail({
             />
           </label>
           <label className="field">
-            <span>Summary</span>
+            <span>{t("knowledge.entries.summary")}</span>
             <input
               value={draft.summary}
               disabled={fieldsLocked}
@@ -223,7 +243,7 @@ export function KnowledgeEntryDetail({
           </label>
 
           <label className="field">
-            <span>Content (Markdown)</span>
+            <span>{t("knowledge.entries.content")}</span>
             <textarea
               className="knowledge-entry-detail__content"
               value={draft.content}
@@ -236,10 +256,12 @@ export function KnowledgeEntryDetail({
           {showCustomFields ? (
             <div
               className="knowledge-entry-custom-fields"
-              aria-label="Custom fields"
+              aria-label={t("knowledge.fields.aria")}
             >
               <div className="knowledge-entry-custom-fields__header">
-                <span className="field__label">Custom fields</span>
+                <span className="field__label">
+                  {t("knowledge.fields.title")}
+                </span>
               </div>
               <div className="form-stack knowledge-entry-custom-fields__body">
                 {customFieldDefinitions.map((field) => {
@@ -322,20 +344,23 @@ export function KnowledgeEntryDetail({
             </div>
           ) : null}
 
-          <div className="knowledge-entry-tags" aria-label="Entry tags">
+          <div
+            className="knowledge-entry-tags"
+            aria-label={t("knowledge.tags.onEntry.aria")}
+          >
             <div className="knowledge-entry-tags__header">
-              <span className="field__label">Tags</span>
+              <span className="field__label">{t("knowledge.tags.title")}</span>
             </div>
 
             {entryTagsLoading ? (
-              <p className="status">Loading tags…</p>
+              <p className="status">{t("knowledge.tags.loading")}</p>
             ) : null}
             {entryTagsError ? (
               <p className="status status--error">{entryTagsError}</p>
             ) : null}
 
             {!entryTagsLoading && entryTags.length === 0 ? (
-              <p className="tree-empty">No tags on this entry.</p>
+              <p className="tree-empty">{t("knowledge.tags.onEntry.empty")}</p>
             ) : null}
 
             {!entryTagsLoading && entryTags.length > 0 ? (
@@ -346,7 +371,7 @@ export function KnowledgeEntryDetail({
                     {projectWritable ? (
                       <button
                         type="button"
-                        title={`Remove ${tag.name}`}
+                        title={t("knowledge.tags.remove", { name: tag.name })}
                         disabled={tagsLocked}
                         onClick={() => onDetachTag(tag.id)}
                       >
@@ -361,7 +386,9 @@ export function KnowledgeEntryDetail({
             {projectWritable ? (
               <div className="knowledge-entry-tags__add">
                 <label className="field knowledge-entry-tags__add-field">
-                  <span className="visually-hidden">Add tag</span>
+                  <span className="visually-hidden">
+                    {t("knowledge.tags.add")}
+                  </span>
                   <select
                     disabled={tagsLocked || availableTags.length === 0}
                     defaultValue=""
@@ -377,8 +404,8 @@ export function KnowledgeEntryDetail({
                   >
                     <option value="" disabled>
                       {availableTags.length === 0
-                        ? "No more tags to add"
-                        : "Add tag…"}
+                        ? t("knowledge.tags.noMore")
+                        : t("knowledge.tags.addPlaceholder")}
                     </option>
                     {availableTags.map((tag) => (
                       <option key={tag.id} value={tag.id}>
@@ -393,27 +420,35 @@ export function KnowledgeEntryDetail({
 
           <div
             className="knowledge-entry-relationships"
-            aria-label="Entry relationships"
+            aria-label={t("knowledge.relationships.aria")}
           >
             <div className="knowledge-entry-relationships__header">
-              <span className="field__label">Relationships</span>
+              <span className="field__label">
+                {t("knowledge.relationships.title")}
+              </span>
             </div>
 
             {relationshipsLoading ? (
-              <p className="status">Loading relationships…</p>
+              <p className="status">{t("knowledge.relationships.loading")}</p>
             ) : null}
             {relationshipsError ? (
               <p className="status status--error">{relationshipsError}</p>
             ) : null}
 
             {!relationshipsLoading && relationshipRows.length === 0 ? (
-              <p className="tree-empty">No relationships on this entry.</p>
+              <p className="tree-empty">
+                {t("knowledge.relationships.empty")}
+              </p>
             ) : null}
 
             {!relationshipsLoading && relationshipRows.length > 0 ? (
               <ul className="knowledge-entry-relationships__list">
                 {relationshipRows.map((row) => {
-                  const counterpart = counterpartForRow(row);
+                  const counterpart = counterpartForRow(
+                    row,
+                    t("knowledge.relationships.kind.entry"),
+                    t("knowledge.relationships.kind.chapter"),
+                  );
                   const rel = row.relationship;
                   return (
                     <li
@@ -422,7 +457,11 @@ export function KnowledgeEntryDetail({
                     >
                       <div className="knowledge-entry-relationships__meta">
                         <span className="knowledge-entry-relationships__direction">
-                          {directionLabel(rel.direction)}
+                          {directionLabel(
+                            rel.direction,
+                            t("knowledge.relationships.outgoing"),
+                            t("knowledge.relationships.incoming"),
+                          )}
                         </span>
                         <span className="knowledge-entry-relationships__counterpart">
                           {counterpart.kindLabel}: {counterpart.label}
@@ -443,14 +482,14 @@ export function KnowledgeEntryDetail({
                             disabled={relationshipsLocked}
                             onClick={() => onEditRelationship(row)}
                           >
-                            Edit
+                            {t("common.edit")}
                           </button>
                           <button
                             type="button"
                             disabled={relationshipsLocked}
                             onClick={() => onDeleteRelationship(row)}
                           >
-                            Delete
+                            {t("common.delete")}
                           </button>
                         </div>
                       ) : null}
@@ -468,7 +507,7 @@ export function KnowledgeEntryDetail({
                   disabled={relationshipsLocked}
                   onClick={onAddEntryRelationship}
                 >
-                  Add entry relationship…
+                  {t("knowledge.relationships.addEntry")}
                 </button>
                 <button
                   type="button"
@@ -476,7 +515,7 @@ export function KnowledgeEntryDetail({
                   disabled={relationshipsLocked}
                   onClick={onAddChapterRelationship}
                 >
-                  Add chapter relationship…
+                  {t("knowledge.relationships.addChapter")}
                 </button>
               </div>
             ) : null}

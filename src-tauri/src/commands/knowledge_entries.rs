@@ -4,8 +4,8 @@ use crate::commands::db_lock::lock_db;
 use crate::db::Db;
 use crate::error::CommandError;
 use crate::models::{
-    CreateKnowledgeEntryInput, KnowledgeEntry, KnowledgeEntryDeletePreview,
-    KnowledgeEntrySummary, UpdateKnowledgeEntryInput,
+    CreateKnowledgeEntryInput, KnowledgeEntry, KnowledgeEntryDeletePreview, KnowledgeEntrySummary,
+    UpdateKnowledgeEntryInput,
 };
 use crate::services::knowledge_entry_service;
 
@@ -26,12 +26,12 @@ pub fn list_knowledge_entries(
 }
 
 #[tauri::command]
-pub fn get_knowledge_entry(
-    db: State<'_, Db>,
-    id: String,
-) -> Result<KnowledgeEntry, CommandError> {
+pub fn get_knowledge_entry(db: State<'_, Db>, id: String) -> Result<KnowledgeEntry, CommandError> {
     let connection = lock_db(&db)?;
-    Ok(knowledge_entry_service::get_knowledge_entry(&connection, &id)?)
+    Ok(knowledge_entry_service::get_knowledge_entry(
+        &connection,
+        &id,
+    )?)
 }
 
 #[tauri::command]

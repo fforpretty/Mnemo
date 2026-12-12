@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { DialogBackdrop } from "../../components/DialogBackdrop";
+import { useT } from "../../i18n";
 import type { ChapterSummary } from "../../types/chapter";
 
 export type ChapterFormValues = {
@@ -25,6 +26,7 @@ export function ChapterFormDialog({
   onClose,
   onSubmit,
 }: ChapterFormDialogProps) {
+  const t = useT();
   const titleId = useId();
   const [title, setTitle] = useState(initial?.title ?? "");
   const [localError, setLocalError] = useState<string | null>(null);
@@ -38,7 +40,7 @@ export function ChapterFormDialog({
     event.preventDefault();
     const trimmed = title.trim();
     if (!trimmed) {
-      setLocalError("Chapter title is required.");
+      setLocalError(t("writing.chapter.titleRequired"));
       return;
     }
     setLocalError(null);
@@ -54,12 +56,14 @@ export function ChapterFormDialog({
         aria-labelledby={titleId}
       >
         <h2 id={titleId} className="dialog__title">
-          {mode === "create" ? "Create chapter" : "Rename chapter"}
+          {mode === "create"
+            ? t("writing.chapter.create")
+            : t("writing.chapter.rename")}
         </h2>
         <p className="settings-note">{contextLabel}</p>
         <form className="dialog__form" onSubmit={(event) => void handleSubmit(event)}>
           <label className="settings-field">
-            <span>Title</span>
+            <span>{t("common.title")}</span>
             <input
               autoFocus
               value={title}
@@ -73,10 +77,14 @@ export function ChapterFormDialog({
           )}
           <div className="dialog__actions">
             <button type="button" onClick={onClose} disabled={busy}>
-              Cancel
+              {t("common.cancel")}
             </button>
             <button type="submit" disabled={busy}>
-              {busy ? "Saving…" : mode === "create" ? "Create" : "Save"}
+              {busy
+                ? t("common.saving")
+                : mode === "create"
+                  ? t("common.create")
+                  : t("common.save")}
             </button>
           </div>
         </form>

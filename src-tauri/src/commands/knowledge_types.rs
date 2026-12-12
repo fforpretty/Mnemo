@@ -67,17 +67,11 @@ pub fn preview_delete_custom_knowledge_type(
     id: String,
 ) -> Result<KnowledgeTypeDeletePreview, CommandError> {
     let connection = lock_db(&db)?;
-    Ok(knowledge_type_service::preview_delete_custom_knowledge_type(
-        &connection,
-        &id,
-    )?)
+    Ok(knowledge_type_service::preview_delete_custom_knowledge_type(&connection, &id)?)
 }
 
 #[tauri::command]
-pub fn delete_custom_knowledge_type(
-    db: State<'_, Db>,
-    id: String,
-) -> Result<(), CommandError> {
+pub fn delete_custom_knowledge_type(db: State<'_, Db>, id: String) -> Result<(), CommandError> {
     let connection = lock_db(&db)?;
     Ok(knowledge_type_service::delete_custom_knowledge_type(
         &connection,

@@ -25,11 +25,7 @@ pub fn create_custom_knowledge_type(
 ) -> Result<KnowledgeType, AppError> {
     project_guard::require_writable_project(connection, &input.project_id)?;
     let name = normalize_name(&input.name)?;
-    let description = input
-        .description
-        .unwrap_or_default()
-        .trim()
-        .to_string();
+    let description = input.description.unwrap_or_default().trim().to_string();
     let schema = knowledge_field_json::normalize_schema(input.schema.as_deref())?;
 
     let knowledge_type = KnowledgeType {

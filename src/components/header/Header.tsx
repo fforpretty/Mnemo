@@ -1,3 +1,4 @@
+import { useT } from "../../i18n";
 import type { NavItem } from "../../navigation/types";
 
 type HeaderProps = {
@@ -15,6 +16,7 @@ export function Header({
   askAiAvailable = false,
   onOpenAskAi,
 }: HeaderProps) {
+  const t = useT();
   const showActions = searchAvailable || askAiAvailable;
 
   return (
@@ -27,12 +29,12 @@ export function Header({
         <div className="app-header__actions">
           {searchAvailable ? (
             <button type="button" onClick={onOpenSearch}>
-              Search
+              {t("header.search")}
             </button>
           ) : null}
           {askAiAvailable ? (
             <button type="button" onClick={onOpenAskAi}>
-              Ask AI
+              {t("header.askAi")}
             </button>
           ) : null}
         </div>

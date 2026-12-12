@@ -3,10 +3,10 @@ use rusqlite::Connection;
 use crate::db;
 use crate::error::AppError;
 use crate::models::{
-    BUILTIN_CHARACTER_ID, CreateChapterEntryRelationshipInput, CreateChapterInput,
-    CreateEntryRelationshipInput, CreateKnowledgeEntryInput, CreateProjectInput, CreateTagInput,
-    CreateVolumeInput, ProjectStatus, RELATIONSHIP_DIRECTION_INCOMING,
-    RELATIONSHIP_DIRECTION_OUTGOING, UpdateRelationshipInput,
+    CreateChapterEntryRelationshipInput, CreateChapterInput, CreateEntryRelationshipInput,
+    CreateKnowledgeEntryInput, CreateProjectInput, CreateTagInput, CreateVolumeInput,
+    ProjectStatus, UpdateRelationshipInput, BUILTIN_CHARACTER_ID, RELATIONSHIP_DIRECTION_INCOMING,
+    RELATIONSHIP_DIRECTION_OUTGOING,
 };
 use crate::repositories::{
     chapter_repository, knowledge_entry_repository, knowledge_entry_tag_repository,
@@ -123,8 +123,12 @@ fn entry_relationship_crud_and_directions() {
     let both =
         relationship_service::list_entry_relationships(&connection, &alice).expect("both dirs");
     assert_eq!(both.len(), 2);
-    assert!(both.iter().any(|row| row.direction == RELATIONSHIP_DIRECTION_OUTGOING));
-    assert!(both.iter().any(|row| row.direction == RELATIONSHIP_DIRECTION_INCOMING));
+    assert!(both
+        .iter()
+        .any(|row| row.direction == RELATIONSHIP_DIRECTION_OUTGOING));
+    assert!(both
+        .iter()
+        .any(|row| row.direction == RELATIONSHIP_DIRECTION_INCOMING));
 
     let updated = relationship_service::update_relationship(
         &connection,
@@ -299,8 +303,7 @@ fn archived_project_allows_read_but_rejects_writes() {
 
     project_service::archive_project(&connection, &project_id).expect("archive");
 
-    let listed =
-        relationship_service::list_entry_relationships(&connection, &alice).expect("list");
+    let listed = relationship_service::list_entry_relationships(&connection, &alice).expect("list");
     assert_eq!(listed.len(), 1);
 
     let create_err = relationship_service::create_entry_relationship(
@@ -433,15 +436,16 @@ fn entry_delete_preview_and_cleanup_relationships() {
     .expect("tag");
     tag_service::attach_tag_to_entry(&connection, &alice, &tag.id).expect("attach");
 
-    let preview =
-        knowledge_entry_service::preview_delete_knowledge_entry(&connection, &alice).expect("preview");
+    let preview = knowledge_entry_service::preview_delete_knowledge_entry(&connection, &alice)
+        .expect("preview");
     assert_eq!(preview.name, "Alice");
     assert_eq!(preview.relationship_count, 2);
 
     knowledge_entry_service::delete_knowledge_entry(&connection, &alice).expect("delete");
 
     assert_eq!(
-        relationship_repository::count_for_knowledge_entry(&connection, &alice).expect("alice rels"),
+        relationship_repository::count_for_knowledge_entry(&connection, &alice)
+            .expect("alice rels"),
         0
     );
     assert_eq!(
@@ -449,14 +453,13 @@ fn entry_delete_preview_and_cleanup_relationships() {
         1
     );
     assert!(
-        !knowledge_entry_tag_repository::link_exists(&connection, &alice, &tag.id).expect("tag link")
+        !knowledge_entry_tag_repository::link_exists(&connection, &alice, &tag.id)
+            .expect("tag link")
     );
-    assert!(
-        tag_service::list_tags(&connection, &project_id)
-            .expect("tags")
-            .iter()
-            .any(|row| row.id == tag.id)
-    );
+    assert!(tag_service::list_tags(&connection, &project_id)
+        .expect("tags")
+        .iter()
+        .any(|row| row.id == tag.id));
 }
 
 #[test]
@@ -534,9 +537,8 @@ fn list_entry_chapter_relationships_directions_and_empty() {
     )
     .expect("entry-entry");
 
-    let listed =
-        relationship_service::list_entry_chapter_relationships(&connection, &entry_id)
-            .expect("list");
+    let listed = relationship_service::list_entry_chapter_relationships(&connection, &entry_id)
+        .expect("list");
     assert_eq!(listed.len(), 2);
     let outgoing = listed
         .iter()
@@ -579,9 +581,8 @@ fn list_entry_chapter_relationships_archived_readable() {
     .expect("create");
 
     project_service::archive_project(&connection, &project_id).expect("archive");
-    let listed =
-        relationship_service::list_entry_chapter_relationships(&connection, &entry_id)
-            .expect("archived read");
+    let listed = relationship_service::list_entry_chapter_relationships(&connection, &entry_id)
+        .expect("archived read");
     assert_eq!(listed.len(), 1);
 }
 
@@ -911,25 +912,18 @@ fn delete_chapter_subtree_cleans_relationships_and_preview_matches() {
     )
     .expect("sibling outside");
 
-    let preview =
-        chapter_service::preview_delete_chapter(&connection, &child.id).expect("preview");
+    let preview = chapter_service::preview_delete_chapter(&connection, &child.id).expect("preview");
     assert_eq!(preview.chapter_count, 2);
     assert_eq!(preview.relationship_count, 2);
     assert_eq!(
-        relationship_repository::count_for_chapter_subtree(
-            &connection,
-            &project_id,
-            &child.id
-        )
-        .expect("count"),
+        relationship_repository::count_for_chapter_subtree(&connection, &project_id, &child.id)
+            .expect("count"),
         preview.relationship_count
     );
 
     chapter_service::delete_chapter(&connection, &child.id).expect("delete");
 
-    assert!(
-        relationship_service::list_chapter_relationships(&connection, &child.id).is_err()
-    );
+    assert!(relationship_service::list_chapter_relationships(&connection, &child.id).is_err());
     assert_eq!(
         relationship_repository::count_for_chapter_subtree(&connection, &project_id, &root.id)
             .expect("root leftover"),
@@ -1035,24 +1029,16 @@ fn delete_volume_cleans_chapter_relationships_and_preview_matches() {
     assert_eq!(preview.chapter_count, 2);
     assert_eq!(preview.relationship_count, 2);
     assert_eq!(
-        relationship_repository::count_for_volume_chapters(
-            &connection,
-            &project_id,
-            &volume_a.id
-        )
-        .expect("count"),
+        relationship_repository::count_for_volume_chapters(&connection, &project_id, &volume_a.id)
+            .expect("count"),
         preview.relationship_count
     );
 
     volume_service::delete_volume(&connection, &volume_a.id).expect("delete");
 
     assert_eq!(
-        relationship_repository::count_for_volume_chapters(
-            &connection,
-            &project_id,
-            &volume_a.id
-        )
-        .expect("gone"),
+        relationship_repository::count_for_volume_chapters(&connection, &project_id, &volume_a.id)
+            .expect("gone"),
         0
     );
     let kept =
@@ -1083,12 +1069,8 @@ fn chapter_delete_rejected_when_archived_keeps_relationships() {
     let err = chapter_service::delete_chapter(&connection, &chapter_id).expect_err("archived");
     assert!(matches!(err, AppError::Validation(_)));
     assert_eq!(
-        relationship_repository::count_for_chapter_subtree(
-            &connection,
-            &project_id,
-            &chapter_id
-        )
-        .expect("kept"),
+        relationship_repository::count_for_chapter_subtree(&connection, &project_id, &chapter_id)
+            .expect("kept"),
         1
     );
 }
@@ -1124,12 +1106,8 @@ fn relationship_cleanup_rolls_back_when_transaction_not_committed() {
     }
 
     assert_eq!(
-        relationship_repository::count_for_chapter_subtree(
-            &connection,
-            &project_id,
-            &chapter_id
-        )
-        .expect("restored"),
+        relationship_repository::count_for_chapter_subtree(&connection, &project_id, &chapter_id)
+            .expect("restored"),
         1
     );
 }
@@ -1224,12 +1202,11 @@ fn entry_delete_rolls_back_relationship_cleanup_when_entity_delete_fails() {
     );
 
     drop_temp_trigger(&connection, "trg_abort_entry_delete");
-    knowledge_entry_service::delete_knowledge_entry(&connection, &alice).expect("delete after drop");
-    assert!(
-        knowledge_entry_repository::get_by_id(&connection, &alice)
-            .expect("gone")
-            .is_none()
-    );
+    knowledge_entry_service::delete_knowledge_entry(&connection, &alice)
+        .expect("delete after drop");
+    assert!(knowledge_entry_repository::get_by_id(&connection, &alice)
+        .expect("gone")
+        .is_none());
     assert_eq!(
         relationship_repository::count_for_knowledge_entry(&connection, &alice).expect("cleaned"),
         0
@@ -1254,7 +1231,12 @@ fn chapter_delete_rolls_back_relationship_cleanup_when_entity_delete_fails() {
     )
     .expect("create");
 
-    install_abort_on_entity_delete(&connection, "chapters", "trg_abort_chapter_delete", &chapter_id);
+    install_abort_on_entity_delete(
+        &connection,
+        "chapters",
+        "trg_abort_chapter_delete",
+        &chapter_id,
+    );
     let err = chapter_service::delete_chapter(&connection, &chapter_id).expect_err("must fail");
     assert!(
         matches!(err, AppError::Database(_)),
@@ -1267,34 +1249,22 @@ fn chapter_delete_rolls_back_relationship_cleanup_when_entity_delete_fails() {
         "chapter must remain"
     );
     assert_eq!(
-        relationship_repository::count_for_chapter_subtree(
-            &connection,
-            &project_id,
-            &chapter_id
-        )
-        .expect("count"),
+        relationship_repository::count_for_chapter_subtree(&connection, &project_id, &chapter_id)
+            .expect("count"),
         1
     );
-    assert!(
-        relationship_repository::get_by_id(&connection, &rel.id)
-            .expect("rel")
-            .is_some()
-    );
+    assert!(relationship_repository::get_by_id(&connection, &rel.id)
+        .expect("rel")
+        .is_some());
 
     drop_temp_trigger(&connection, "trg_abort_chapter_delete");
     chapter_service::delete_chapter(&connection, &chapter_id).expect("delete after drop");
-    assert!(
-        chapter_repository::get_by_id(&connection, &chapter_id)
-            .expect("gone")
-            .is_none()
-    );
+    assert!(chapter_repository::get_by_id(&connection, &chapter_id)
+        .expect("gone")
+        .is_none());
     assert_eq!(
-        relationship_repository::count_for_chapter_subtree(
-            &connection,
-            &project_id,
-            &chapter_id
-        )
-        .expect("cleaned"),
+        relationship_repository::count_for_chapter_subtree(&connection, &project_id, &chapter_id)
+            .expect("cleaned"),
         0
     );
 }
@@ -1335,7 +1305,12 @@ fn volume_delete_rolls_back_relationship_cleanup_when_entity_delete_fails() {
     )
     .expect("create");
 
-    install_abort_on_entity_delete(&connection, "volumes", "trg_abort_volume_delete", &volume.id);
+    install_abort_on_entity_delete(
+        &connection,
+        "volumes",
+        "trg_abort_volume_delete",
+        &volume.id,
+    );
     let err = volume_service::delete_volume(&connection, &volume.id).expect_err("must fail");
     assert!(
         matches!(err, AppError::Database(_)),
@@ -1354,39 +1329,25 @@ fn volume_delete_rolls_back_relationship_cleanup_when_entity_delete_fails() {
         "cascaded chapter delete must also roll back"
     );
     assert_eq!(
-        relationship_repository::count_for_volume_chapters(
-            &connection,
-            &project_id,
-            &volume.id
-        )
-        .expect("count"),
+        relationship_repository::count_for_volume_chapters(&connection, &project_id, &volume.id)
+            .expect("count"),
         1
     );
-    assert!(
-        relationship_repository::get_by_id(&connection, &rel.id)
-            .expect("rel")
-            .is_some()
-    );
+    assert!(relationship_repository::get_by_id(&connection, &rel.id)
+        .expect("rel")
+        .is_some());
 
     drop_temp_trigger(&connection, "trg_abort_volume_delete");
     volume_service::delete_volume(&connection, &volume.id).expect("delete after drop");
-    assert!(
-        volume_repository::get_by_id(&connection, &volume.id)
-            .expect("gone")
-            .is_none()
-    );
-    assert!(
-        chapter_repository::get_by_id(&connection, &chapter.id)
-            .expect("chapter cascaded")
-            .is_none()
-    );
+    assert!(volume_repository::get_by_id(&connection, &volume.id)
+        .expect("gone")
+        .is_none());
+    assert!(chapter_repository::get_by_id(&connection, &chapter.id)
+        .expect("chapter cascaded")
+        .is_none());
     assert_eq!(
-        relationship_repository::count_for_volume_chapters(
-            &connection,
-            &project_id,
-            &volume.id
-        )
-        .expect("cleaned"),
+        relationship_repository::count_for_volume_chapters(&connection, &project_id, &volume.id)
+            .expect("cleaned"),
         0
     );
 }
@@ -1471,24 +1432,23 @@ fn relationship_list_apis_never_mix_relationships_across_projects() {
     .expect("entry→chapter b");
 
     // Entry↔Entry list for Alice A must not surface B's relationship.
-    let entry_list_a =
-        relationship_service::list_entry_relationships(&connection, &alice_a).expect("list entry a");
+    let entry_list_a = relationship_service::list_entry_relationships(&connection, &alice_a)
+        .expect("list entry a");
     assert_eq!(entry_list_a.len(), 1);
     assert_eq!(entry_list_a[0].id, entry_rel_a.id);
     assert_eq!(entry_list_a[0].project_id, project_a);
     assert!(!entry_list_a.iter().any(|row| row.id == entry_rel_b.id));
 
-    let entry_list_b =
-        relationship_service::list_entry_relationships(&connection, &alice_b).expect("list entry b");
+    let entry_list_b = relationship_service::list_entry_relationships(&connection, &alice_b)
+        .expect("list entry b");
     assert_eq!(entry_list_b.len(), 1);
     assert_eq!(entry_list_b[0].id, entry_rel_b.id);
     assert_eq!(entry_list_b[0].project_id, project_b);
     assert!(!entry_list_b.iter().any(|row| row.id == entry_rel_a.id));
 
     // Chapter-centric list.
-    let chapter_list_a =
-        relationship_service::list_chapter_relationships(&connection, &chapter_a)
-            .expect("list chapter a");
+    let chapter_list_a = relationship_service::list_chapter_relationships(&connection, &chapter_a)
+        .expect("list chapter a");
     let chapter_a_ids: Vec<String> = chapter_list_a.iter().map(|row| row.id.clone()).collect();
     assert!(chapter_a_ids.contains(&chapter_rel_a.id));
     assert!(chapter_a_ids.contains(&entry_to_chapter_a.id));
@@ -1496,9 +1456,8 @@ fn relationship_list_apis_never_mix_relationships_across_projects() {
     assert!(!chapter_a_ids.contains(&entry_to_chapter_b.id));
     assert!(chapter_list_a.iter().all(|row| row.project_id == project_a));
 
-    let chapter_list_b =
-        relationship_service::list_chapter_relationships(&connection, &chapter_b)
-            .expect("list chapter b");
+    let chapter_list_b = relationship_service::list_chapter_relationships(&connection, &chapter_b)
+        .expect("list chapter b");
     let chapter_b_ids: Vec<String> = chapter_list_b.iter().map(|row| row.id.clone()).collect();
     assert!(chapter_b_ids.contains(&chapter_rel_b.id));
     assert!(chapter_b_ids.contains(&entry_to_chapter_b.id));
@@ -1517,7 +1476,9 @@ fn relationship_list_apis_never_mix_relationships_across_projects() {
     assert!(entry_chapter_a_ids.contains(&entry_to_chapter_a.id));
     assert!(!entry_chapter_a_ids.contains(&chapter_rel_b.id));
     assert!(!entry_chapter_a_ids.contains(&entry_to_chapter_b.id));
-    assert!(entry_chapter_a.iter().all(|row| row.project_id == project_a));
+    assert!(entry_chapter_a
+        .iter()
+        .all(|row| row.project_id == project_a));
 
     let entry_chapter_b =
         relationship_service::list_entry_chapter_relationships(&connection, &alice_b)
@@ -1529,7 +1490,9 @@ fn relationship_list_apis_never_mix_relationships_across_projects() {
     assert!(entry_chapter_b_ids.contains(&entry_to_chapter_b.id));
     assert!(!entry_chapter_b_ids.contains(&chapter_rel_a.id));
     assert!(!entry_chapter_b_ids.contains(&entry_to_chapter_a.id));
-    assert!(entry_chapter_b.iter().all(|row| row.project_id == project_b));
+    assert!(entry_chapter_b
+        .iter()
+        .all(|row| row.project_id == project_b));
 
     // API derives project from the entity id: querying with B's entry returns B's rows
     // (not empty / not rejected). Isolation is "no mixing", not "foreign id ⇒ empty".
@@ -1539,28 +1502,19 @@ fn relationship_list_apis_never_mix_relationships_across_projects() {
     assert_eq!(via_b_entity[0].id, entry_rel_b.id);
 
     // Repository SQL also requires project_id: mismatched project + foreign entry ⇒ empty.
-    let mismatched = relationship_repository::list_for_knowledge_entry(
-        &connection,
-        &project_a,
-        &alice_b,
-    )
-    .expect("mismatched project/entry");
+    let mismatched =
+        relationship_repository::list_for_knowledge_entry(&connection, &project_a, &alice_b)
+            .expect("mismatched project/entry");
     assert!(
         mismatched.is_empty(),
         "list_for_knowledge_entry must constrain by project_id, not entry_id alone"
     );
-    let mismatched_chapter = relationship_repository::list_for_chapter(
-        &connection,
-        &project_a,
-        &chapter_b,
-    )
-    .expect("mismatched chapter");
+    let mismatched_chapter =
+        relationship_repository::list_for_chapter(&connection, &project_a, &chapter_b)
+            .expect("mismatched chapter");
     assert!(mismatched_chapter.is_empty());
-    let mismatched_entry_chapters = relationship_repository::list_for_entry_chapters(
-        &connection,
-        &project_a,
-        &alice_b,
-    )
-    .expect("mismatched entry chapters");
+    let mismatched_entry_chapters =
+        relationship_repository::list_for_entry_chapters(&connection, &project_a, &alice_b)
+            .expect("mismatched entry chapters");
     assert!(mismatched_entry_chapters.is_empty());
 }

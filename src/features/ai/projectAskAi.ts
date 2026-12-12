@@ -1,4 +1,5 @@
 import type { AiSourceType } from "../../types/aiAsk";
+import { getLocale, t, type Locale } from "../../i18n";
 import { formatAskAiNavigationError } from "./askAiError";
 
 export { formatAskAiError } from "./askAiError";
@@ -34,12 +35,15 @@ export function shouldApplyAskAiResult(input: {
   );
 }
 
-export function sourceTypeLabel(sourceType: AiSourceType): string {
+export function sourceTypeLabel(
+  sourceType: AiSourceType,
+  locale: Locale = getLocale(),
+): string {
   switch (sourceType) {
     case "chapter":
-      return "Chapter";
+      return t("askAi.sources.kind.chapter", locale);
     case "knowledge_entry":
-      return "Knowledge";
+      return t("askAi.sources.kind.knowledge", locale);
     default: {
       const _exhaustive: never = sourceType;
       return _exhaustive;
@@ -101,34 +105,47 @@ export function sourceNavigationKey(source: {
  * Opener contract (verified in App.tsx): `Promise<boolean>` —
  * `false` means blocked (busy / leave-guard cancel) or failed to start navigation.
  */
+export type AskAiNavErrorKind =
+  | "unknownSource"
+  | "chapter"
+  | "knowledge_entry";
+
+export function formatAskAiNavErrorKind(
+  kind: AskAiNavErrorKind,
+  locale: Locale = getLocale(),
+): string {
+  if (kind === "unknownSource") {
+    return t("errors.askAi.nav.unknownSource", locale);
+  }
+  return formatAskAiNavigationError(kind, locale);
+}
+
 export async function navigateAskAiSource(input: {
   source: { source_type: string; source_id: string };
   projectId: string;
   onOpenChapter: (projectId: string, chapterId: string) => Promise<boolean>;
   onOpenKnowledgeEntry: (projectId: string, entryId: string) => Promise<boolean>;
-}): Promise<{ ok: boolean; error: string | null }> {
+}): Promise<{ ok: true; errorKind: null } | { ok: false; errorKind: AskAiNavErrorKind }> {
   const resolved = resolveAskAiSourceNavigation(input.source);
   if (resolved.kind === "unknown") {
     return {
       ok: false,
-      error: "This source type cannot be opened.",
+      errorKind: "unknownSource",
     };
   }
 
   if (resolved.kind === "chapter") {
     const ok = await input.onOpenChapter(input.projectId, resolved.sourceId);
-    return {
-      ok,
-      error: ok ? null : formatAskAiNavigationError("chapter"),
-    };
+    return ok
+      ? { ok: true, errorKind: null }
+      : { ok: false, errorKind: "chapter" };
   }
 
   const ok = await input.onOpenKnowledgeEntry(
     input.projectId,
     resolved.sourceId,
   );
-  return {
-    ok,
-    error: ok ? null : formatAskAiNavigationError("knowledge_entry"),
-  };
+  return ok
+    ? { ok: true, errorKind: null }
+    : { ok: false, errorKind: "knowledge_entry" };
 }

@@ -98,9 +98,7 @@ impl CredentialStore {
         validate_secret(secret)?;
         let _guard = lock_store(&self.lock)?;
         let entry = Entry::new(SERVICE_NAME, credential_id).map_err(map_keyring_error)?;
-        entry
-            .set_password(secret)
-            .map_err(map_keyring_error)
+        entry.set_password(secret).map_err(map_keyring_error)
     }
 
     /// Delete a credential. Missing entries are treated as success (idempotent).
@@ -184,9 +182,9 @@ pub fn map_credential_error(error: CredentialError) -> crate::error::AppError {
     match error {
         CredentialError::Unavailable => AppError::CredentialUnavailable,
         CredentialError::InvalidInput => AppError::CredentialInvalid,
-        CredentialError::NotFound
-        | CredentialError::Ambiguous
-        | CredentialError::Internal => AppError::CredentialFailed,
+        CredentialError::NotFound | CredentialError::Ambiguous | CredentialError::Internal => {
+            AppError::CredentialFailed
+        }
     }
 }
 
@@ -246,7 +244,11 @@ impl Default for MemoryCredentialStore {
 impl CredentialPort for MemoryCredentialStore {
     fn get(&self, credential_id: &str) -> Result<Option<String>, CredentialError> {
         validate_credential_id(credential_id)?;
-        if *self.fail_get.lock().map_err(|_| CredentialError::Internal)? {
+        if *self
+            .fail_get
+            .lock()
+            .map_err(|_| CredentialError::Internal)?
+        {
             return Err(CredentialError::Unavailable);
         }
         Ok(self
@@ -269,7 +271,11 @@ impl CredentialPort for MemoryCredentialStore {
 
     fn delete(&self, credential_id: &str) -> Result<(), CredentialError> {
         validate_credential_id(credential_id)?;
-        if *self.fail_delete.lock().map_err(|_| CredentialError::Internal)? {
+        if *self
+            .fail_delete
+            .lock()
+            .map_err(|_| CredentialError::Internal)?
+        {
             return Err(CredentialError::Unavailable);
         }
         self.entries
@@ -374,10 +380,7 @@ mod tests {
             CredentialError::InvalidInput
         );
         assert_eq!(
-            map_keyring_error(keyring::Error::Invalid(
-                "user".into(),
-                "empty".into()
-            )),
+            map_keyring_error(keyring::Error::Invalid("user".into(), "empty".into())),
             CredentialError::InvalidInput
         );
         assert_eq!(
@@ -462,9 +465,7 @@ mod tests {
         let fictional_key = "mnemo-fictional-test-key-not-a-real-api-key";
         let store = CredentialStore::new();
 
-        store
-            .set(&id, fictional_key)
-            .expect("set test credential");
+        store.set(&id, fictional_key).expect("set test credential");
         let read = store.get(&id).expect("get test credential");
         assert_eq!(read.as_deref(), Some(fictional_key));
 

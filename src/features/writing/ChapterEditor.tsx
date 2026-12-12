@@ -8,7 +8,7 @@ import {
 } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { PageHeader } from "../../components/PageHeader";
-import { AppError } from "../../services/errors";
+import { getLocale, t, useT } from "../../i18n";
 import { getChapter, saveChapterContent } from "../../services/chapters";
 import type { ChapterSummary } from "../../types/chapter";
 import { resolveFirstMarkdownAccept } from "./chapterDirtyGate";
@@ -26,8 +26,15 @@ import {
   subscribeEditorFrozen,
 } from "./editorSession";
 import { MilkdownChapterEditor } from "./MilkdownChapterEditor";
+import { editorSaveStatusLabel } from "./writingLabels";
 
 type SaveStatus = "idle" | ChapterSaveStatus;
+
+type EditorErrorState =
+  | null
+  | { kind: "invoke"; error: unknown }
+  | { kind: "archived" }
+  | { kind: "mismatch" };
 
 export type ChapterEditorHandle = {
   /** Returns false if the switch was blocked or deferred to the unsaved dialog. */
@@ -50,12 +57,13 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
     { projectId, chapter, projectWritable, onSelectChapter },
     ref,
   ) {
+    const translate = useT();
     const [documentKey, setDocumentKey] = useState<string | null>(null);
     const [title, setTitle] = useState("");
     const [baseline, setBaseline] = useState("");
     const [draft, setDraft] = useState("");
     const [status, setStatus] = useState<SaveStatus>("idle");
-    const [error, setError] = useState<string | null>(null);
+    const [error, setError] = useState<EditorErrorState>(null);
     const [loading, setLoading] = useState(false);
     const [editorFrozen, setEditorFrozenState] = useState(isEditorFrozen);
 
@@ -151,7 +159,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       }
       if (!projectWritableRef.current) {
         setStatus("error");
-        setError("Archived projects cannot be edited.");
+        setError({ kind: "archived" });
         return false;
       }
       // Typing/IME may not have reached draft yet — do not pretend a flush succeeded.
@@ -205,14 +213,13 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
           }
           setStatus(next);
         },
-        onError: (message) => {
-          setError(message);
+        onError: (err) => {
+          setError(err == null ? null : { kind: "invoke", error: err });
         },
         onBaselineCommit: (snapshot) => {
           baselineRef.current = snapshot;
           setBaseline(snapshot);
         },
-        formatError,
       });
       controllerRef.current = controller;
       return () => {
@@ -344,7 +351,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
             return;
           }
           if (loaded.project_id !== projectId) {
-            setError("Chapter does not belong to this project.");
+            setError({ kind: "mismatch" });
             setLoading(false);
             return;
           }
@@ -353,7 +360,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
           if (token !== loadTokenRef.current) {
             return;
           }
-          setError(formatError(err));
+          setError({ kind: "invoke", error: err });
           setStatus("error");
         } finally {
           if (token !== loadTokenRef.current) {
@@ -455,7 +462,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       }
       if (!projectWritableRef.current) {
         setStatus("error");
-        setError("Archived projects cannot be edited.");
+        setError({ kind: "archived" });
         return;
       }
       await controllerRef.current?.saveNow();
@@ -467,26 +474,13 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       }
       if (!projectWritableRef.current) {
         setStatus("error");
-        setError("Archived projects cannot be edited.");
+        setError({ kind: "archived" });
         return;
       }
       await controllerRef.current?.saveNow();
     }
 
-    const statusLabel = (() => {
-      switch (status) {
-        case "clean":
-          return "Saved";
-        case "dirty":
-          return "Unsaved";
-        case "saving":
-          return "Saving…";
-        case "error":
-          return "Save failed";
-        default:
-          return "No chapter";
-      }
-    })();
+    const statusLabel = editorSaveStatusLabel(status);
 
     const editingLocked = editorFrozen || !projectWritable;
 
@@ -500,12 +494,21 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       status !== "idle";
 
     return (
-      <section className="panel panel--editor" aria-label="Editor">
+      <section
+        className="panel panel--editor"
+        aria-label={translate("writing.editor.aria")}
+      >
         <div className="panel-toolbar editor-header">
           <PageHeader
-            title={chapter ? title || chapter.title : "Editor"}
+            title={
+              chapter
+                ? title || chapter.title
+                : translate("writing.editor.title")
+            }
             description={
-              chapter ? undefined : "Select a chapter from the tree to edit."
+              chapter
+                ? undefined
+                : translate("writing.editor.selectHint")
             }
           />
           <div className="editor-header__actions">
@@ -521,7 +524,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
                 disabled={!chapter || editingLocked || loading}
                 onClick={() => void handleRetry()}
               >
-                Retry
+                {translate("common.retry")}
               </button>
             ) : null}
             <button
@@ -529,23 +532,33 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
               disabled={!canManualSave}
               onClick={() => void handleManualSave()}
             >
-              Save
+              {translate("common.save")}
             </button>
           </div>
         </div>
 
-        {error ? <p className="status status--error">{error}</p> : null}
-
-        {!projectWritable && chapter ? (
-          <p className="status">This project is archived. Editing is disabled.</p>
+        {error ? (
+          <p className="status status--error">
+            {error.kind === "archived"
+              ? translate("writing.editor.archivedError")
+              : error.kind === "mismatch"
+                ? translate("writing.editor.chapterMismatch")
+                : formatEditorError(error.error)}
+          </p>
         ) : null}
 
-        {loading ? <p className="status">Loading chapter…</p> : null}
+        {!projectWritable && chapter ? (
+          <p className="status">{translate("writing.editor.archivedNotice")}</p>
+        ) : null}
+
+        {loading ? (
+          <p className="status">{translate("writing.editor.loading")}</p>
+        ) : null}
 
         {!chapter ? (
           <EmptyState
-            title="Select a chapter"
-            description="Choose a chapter from the tree to edit Markdown here."
+            title={translate("writing.editor.empty.title")}
+            description={translate("writing.editor.empty.description")}
           />
         ) : documentKey && !loading ? (
           <MilkdownChapterEditor
@@ -562,12 +575,12 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
   },
 );
 
-function formatError(error: unknown): string {
-  if (error instanceof AppError) {
-    return `${error.code}: ${error.message}`;
-  }
+function formatEditorError(error: unknown): string {
+  const locale = getLocale();
   if (error instanceof Error) {
-    return error.message;
+    if (error.message === "Archived projects cannot be edited.") {
+      return t("writing.editor.archivedError", locale);
+    }
   }
-  return "Unknown error";
+  return t("errors.generic", locale);
 }

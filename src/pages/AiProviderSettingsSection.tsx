@@ -385,7 +385,10 @@ function ConfirmDialog({
   const titleId = useId();
 
   return (
-    <DialogBackdrop onClose={busy ? () => undefined : onCancel}>
+    <DialogBackdrop
+      onClose={busy ? () => undefined : onCancel}
+      escapeDismissible={!busy}
+    >
       <div
         className="dialog"
         role="dialog"
@@ -474,7 +477,10 @@ function ProviderFormDialog({
   }
 
   return (
-    <DialogBackdrop onClose={busy ? () => undefined : onClose}>
+    <DialogBackdrop
+      onClose={busy ? () => undefined : onClose}
+      escapeDismissible={!busy}
+    >
       <div
         className="dialog"
         role="dialog"
@@ -580,7 +586,10 @@ function ApiKeyDialog({
   }
 
   return (
-    <DialogBackdrop onClose={busy ? () => undefined : onClose}>
+    <DialogBackdrop
+      onClose={busy ? () => undefined : onClose}
+      escapeDismissible={!busy}
+    >
       <div
         className="dialog"
         role="dialog"

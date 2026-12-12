@@ -1,6 +1,8 @@
 import {
+  forwardRef,
   useEffect,
   useId,
+  useImperativeHandle,
   useRef,
   useState,
   type ChangeEvent,
@@ -17,17 +19,21 @@ import "./ProjectSearchDialog.css";
 
 const DEBOUNCE_MS = 300;
 
+export type ProjectSearchDialogHandle = {
+  /** Focus the keyword field without remounting or clearing query. */
+  focusQuery: () => void;
+};
+
 type ProjectSearchDialogProps = {
   projectId: string;
   onClose: () => void;
   onSelect: (hit: SearchHit) => void;
 };
 
-export function ProjectSearchDialog({
-  projectId,
-  onClose,
-  onSelect,
-}: ProjectSearchDialogProps) {
+export const ProjectSearchDialog = forwardRef<
+  ProjectSearchDialogHandle,
+  ProjectSearchDialogProps
+>(function ProjectSearchDialog({ projectId, onClose, onSelect }, ref) {
   const titleId = useId();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchHit[]>([]);
@@ -38,7 +44,14 @@ export function ProjectSearchDialog({
   const requestIdRef = useRef(0);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const projectIdRef = useRef(projectId);
+  const queryInputRef = useRef<HTMLInputElement>(null);
   projectIdRef.current = projectId;
+
+  useImperativeHandle(ref, () => ({
+    focusQuery() {
+      queryInputRef.current?.focus();
+    },
+  }));
 
   function clearDebounce() {
     if (debounceTimerRef.current !== null) {
@@ -209,7 +222,9 @@ export function ProjectSearchDialog({
         <label className="field project-search-dialog__query">
           <span>Keyword</span>
           <input
+            ref={queryInputRef}
             autoFocus
+            data-dialog-initial-focus
             value={query}
             onChange={handleQueryChange}
             onKeyDown={handleKeyDown}
@@ -230,7 +245,7 @@ export function ProjectSearchDialog({
       </div>
     </DialogBackdrop>
   );
-}
+});
 
 function formatError(error: unknown): string {
   if (error instanceof AppError) {

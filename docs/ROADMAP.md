@@ -63,64 +63,70 @@ A runnable desktop application with a basic interface, a live SQLite connection,
 
 **Goal:** Build the basic application layout and navigation.
 
+**Status:** Shell delivered. **AppSettings SQLite persistence remains open** (Settings UI exists; theme / language / autosave preferences are not yet stored in SQLite and do not survive restart). Not in Phase 6’s ten polish/release tasks; remains a Phase 1 gap / Deferred until scheduled.
+
 Tasks:
 
-- [ ] Design main application layout.
-- [ ] Implement sidebar navigation.
-- [ ] Implement workspace area.
-- [ ] Implement settings page.
+- [x] Design main application layout.
+- [x] Implement sidebar navigation.
+- [x] Implement workspace area.
+- [x] Implement settings page.
 - [ ] Persist AppSettings in SQLite (theme, language, editor/autosave preferences as needed).
-- [ ] Implement reusable dialogs and forms.
-- [ ] Establish global UI state (not a substitute for database state).
-- [ ] Create basic empty states and loading states.
+- [x] Implement reusable dialogs and forms.
+- [x] Establish global UI state (not a substitute for database state).
+- [x] Create basic empty states and loading states.
 
 Deliverable:
 
-A navigable desktop application with a UI shell and settings that survive restart.
+A navigable desktop application with a UI shell. Full “settings that survive restart” waits on the open AppSettings persistence task above.
 
 ## Phase 2 — Writing Management
 
 **Goal:** Implement the core writing workflow on SQLite.
 
+**Status:** Core writing workflow delivered. Still open: recalculate/persist `word_count` on save, editable chapter status, and project progress display.
+
 Tasks:
 
-- [ ] Add migrations for Project, Volume, and Chapter.
-- [ ] Create and manage projects in SQLite.
-- [ ] Create and manage volumes in SQLite.
-- [ ] Create and manage chapters in SQLite.
-- [ ] Support hierarchical chapter organization with cycle checks in Rust.
-- [ ] Integrate a Markdown editor.
-- [ ] Implement chapter autosave (debounce while typing; save on chapter switch and app close; transaction updates `content`, `word_count`, `updated_at`).
-- [ ] Implement word count.
-- [ ] Implement chapter status.
+- [x] Add migrations for Project, Volume, and Chapter.
+- [x] Create and manage projects in SQLite.
+- [x] Create and manage volumes in SQLite.
+- [x] Create and manage chapters in SQLite.
+- [x] Support hierarchical chapter organization with cycle checks in Rust.
+- [x] Integrate a Markdown editor.
+- [x] Implement chapter autosave (debounce while typing; save on chapter switch and app close; transaction updates `content` and `updated_at`). **Note:** `word_count` is not yet recalculated in that save path—see open word-count task.
+- [ ] Implement word count (column exists; not computed/updated on save or shown as a writing metric UI).
+- [ ] Implement chapter status (schema default + read-only display exist; no user-facing status edit API/UI yet).
 - [ ] Implement project progress display.
-- [ ] Implement writing content search with SQL `LIKE`.
+- [x] Implement writing content search with SQL `LIKE` (unified project search; also covered under Phase 4.2).
 
 Deliverable:
 
-Users can create a project, organize chapters, write Markdown, and reopen the app without losing data. All of that data lives in SQLite.
+Users can create a project, organize chapters, write Markdown, and reopen the app without losing chapter content. All of that data lives in SQLite.
 
 ## Phase 3 — Knowledge Base
 
 **Goal:** Build the structured knowledge management system on SQLite.
 
+**Status:** Complete for MVP knowledge workflow. Polymorphic `EntityTag` remains Deferred (ADR-014); entry tags ship as `knowledge_entry_tags`.
+
 Tasks:
 
-- [ ] Add migrations for KnowledgeType, KnowledgeEntry, Relationship, Tag, and EntityTag.
-- [ ] Seed built-in knowledge types as global read-only rows.
-- [ ] Implement custom knowledge types scoped to a project.
-- [ ] Create and edit knowledge entries (required `project_id`).
-- [ ] Phase 3.4 — Support custom fields (ADR-016, minimal dynamic form):
+- [x] Add migrations for KnowledgeType, KnowledgeEntry, Relationship, Tag, and entry–tag links (`knowledge_entry_tags`). Polymorphic `EntityTag` deferred (ADR-014).
+- [x] Seed built-in knowledge types as global read-only rows.
+- [x] Implement custom knowledge types scoped to a project.
+- [x] Create and edit knowledge entries (required `project_id`).
+- [x] Phase 3.4 — Support custom fields (ADR-016, minimal dynamic form):
   - Custom KnowledgeTypes only: edit `schema.fields` with types `text` | `textarea` | `number` | `boolean`.
   - Entry UI renders and saves `custom_fields` from the type schema using merge + orphan-key retention.
   - Built-in types stay read-only (no user-configurable schema); no new tables, migrations, or Tauri commands.
   - Done when a user can define fields on a custom type, edit values on entries of that type, reload without losing orphan keys, and never silently overwrite JSON with `{}` on parse failure.
-- [ ] Implement tags.
-- [ ] Implement knowledge search and filtering with SQL `LIKE`.
-- [ ] Implement knowledge entry details.
-- [ ] Implement relationships between knowledge entries.
-- [ ] Link chapters with knowledge entries.
-- [ ] Enforce polymorphic relationship (and tag) integrity in Rust inside write transactions.
+- [x] Implement tags.
+- [x] Implement knowledge search and filtering with SQL `LIKE`.
+- [x] Implement knowledge entry details.
+- [x] Implement relationships between knowledge entries.
+- [x] Link chapters with knowledge entries.
+- [x] Enforce polymorphic relationship (and tag) integrity in Rust inside write transactions.
 
 Deliverable:
 

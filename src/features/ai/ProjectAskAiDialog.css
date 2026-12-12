@@ -69,8 +69,11 @@
 }
 
 .project-ask-ai-dialog__source:disabled {
-  cursor: default;
-  opacity: 0.75;
+  color: var(--text-muted);
+  background: var(--surface);
+  border-color: transparent;
+  cursor: not-allowed;
+  opacity: 1;
 }
 
 .project-ask-ai-dialog__source-status {

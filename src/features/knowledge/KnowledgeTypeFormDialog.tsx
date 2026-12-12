@@ -149,7 +149,7 @@ export function KnowledgeTypeFormDialog({
   }
 
   return (
-    <DialogBackdrop onClose={onClose}>
+    <DialogBackdrop onClose={onClose} escapeDismissible={!busy}>
       <div
         className="dialog dialog--wide"
         role="dialog"

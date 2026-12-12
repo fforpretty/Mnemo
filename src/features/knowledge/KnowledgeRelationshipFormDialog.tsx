@@ -232,7 +232,10 @@ export function KnowledgeRelationshipFormDialog(
           : "Edit relationship";
 
   return (
-    <DialogBackdrop onClose={props.onClose}>
+    <DialogBackdrop
+      onClose={props.onClose}
+      escapeDismissible={!busy}
+    >
       <div
         className="dialog"
         role="dialog"

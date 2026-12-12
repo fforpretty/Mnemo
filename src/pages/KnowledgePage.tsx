@@ -172,8 +172,7 @@ export function KnowledgePage({
 
       {view.kind === "list" ? (
         <ProjectList
-          title="Knowledge projects"
-          description="Open a project to manage its knowledge types and entries. Selection is independent from Writing."
+          note="Open a project to manage its types and entries. This selection is independent from Writing."
           projects={projects}
           loading={loading}
           error={listError}

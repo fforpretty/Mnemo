@@ -133,12 +133,12 @@ It stores:
 - Knowledge types and knowledge entries
 - Relationships
 - Tags
-- Application settings (AppSettings table still **unimplemented**; Phase 1 gap)
+- Application settings (**AppSettings table still unimplemented**; Phase 1 gap—Settings UI exists, preferences not yet SQLite-backed)
 - AI provider **metadata** (`ai_provider_configs`—no API key plaintext; ADR-023/024; Migration `0007`)
 
 Markdown chapter content is stored in the chapter row (`content`) so saves, backups, and consistency stay in one database.
 
-AppSettings are persisted in SQLite from Phase 1. Chapter and project records are persisted from Phase 2. Knowledge records are persisted from Phase 3.
+AppSettings persistence remains a Phase 1 gap (not yet shipped). Chapter and project records are persisted from Phase 2. Knowledge records are persisted from Phase 3.
 
 ## 5. Chapter Autosave
 

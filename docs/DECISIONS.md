@@ -66,6 +66,8 @@ This file records choices that other documents depend on. Update it when a decis
 
 ## ADR-007 — AppSettings in SQLite from Phase 1
 
+**Status:** Accepted. **Not implemented in code yet** (Settings UI exists; no `app_settings` migration / SQLite persistence). Remains a Phase 1 gap; not absorbed into Phase 6 polish/release tasks unless separately scheduled.
+
 **Decision:** The settings page reads and writes SQLite. Do not use `localStorage` as the settings source of truth.
 
 **Why:** One database simplifies backup and restart behavior. Phase 1 needs persistence before writing features exist.

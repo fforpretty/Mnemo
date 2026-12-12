@@ -176,7 +176,7 @@ export function ProjectWorkspace({
               description={
                 selectedChapter
                   ? `Status: ${selectedChapter.status}`
-                  : "Select a chapter to inspect properties."
+                  : undefined
               }
             />
             {!projectWritable ? (
@@ -187,7 +187,6 @@ export function ProjectWorkspace({
             <ChapterRelatedKnowledgePanel
               projectId={project.id}
               chapterId={selectedChapter?.id ?? null}
-              chapterTitle={selectedChapter?.title ?? null}
               projectWritable={projectWritable}
               editorFrozen={editorFrozen}
               onOpenEntry={onOpenKnowledgeEntry}

@@ -289,6 +289,11 @@ export async function requestScopedLeave(
   return true;
 }
 
+/** Test-only freeze toggle for Vitest isolation. */
+export function setEditorFrozenForTests(next: boolean): void {
+  setEditorFrozen(next);
+}
+
 /** Test-only reset for Vitest isolation. */
 export function resetEditorSessionForTests(): void {
   dirtyChecker = null;

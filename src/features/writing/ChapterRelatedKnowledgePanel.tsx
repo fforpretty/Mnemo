@@ -24,7 +24,6 @@ import { createChapterRelatedKnowledgeGate } from "./chapterRelatedKnowledgeGate
 type ChapterRelatedKnowledgePanelProps = {
   projectId: string;
   chapterId: string | null;
-  chapterTitle: string | null;
   projectWritable: boolean;
   editorFrozen: boolean;
   onOpenEntry: (entryId: string) => void;
@@ -70,7 +69,6 @@ function clearDialogTempState(setters: {
 export function ChapterRelatedKnowledgePanel({
   projectId,
   chapterId,
-  chapterTitle,
   projectWritable,
   editorFrozen,
   onOpenEntry,
@@ -348,12 +346,6 @@ export function ChapterRelatedKnowledgePanel({
 
   return (
     <div className="chapter-related-knowledge">
-      <div className="chapter-related-knowledge__chapter">
-        <p className="chapter-related-knowledge__title">
-          {chapterTitle ?? "Chapter"}
-        </p>
-      </div>
-
       <div
         className="knowledge-entry-relationships"
         aria-label="Related knowledge"

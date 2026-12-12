@@ -44,7 +44,7 @@ export function KnowledgeTagFormDialog({
   }
 
   return (
-    <DialogBackdrop onClose={onClose}>
+    <DialogBackdrop onClose={onClose} escapeDismissible={!busy}>
       <div
         className="dialog"
         role="dialog"

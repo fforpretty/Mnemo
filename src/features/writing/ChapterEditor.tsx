@@ -17,6 +17,7 @@ import {
   type ChapterSaveController,
   type ChapterSaveStatus,
 } from "./chapterSaveController";
+import { registerWorkspaceSaveShortcut } from "../workspaceSaveShortcut";
 import {
   isEditorFrozen,
   registerLeaveSource,
@@ -68,10 +69,12 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
     const activityPendingRef = useRef(false);
     const switchInFlightRef = useRef(false);
     const projectWritableRef = useRef(projectWritable);
+    const loadingRef = useRef(loading);
     const controllerRef = useRef<ChapterSaveController | null>(null);
     const onSelectChapterRef = useRef(onSelectChapter);
     onSelectChapterRef.current = onSelectChapter;
     projectWritableRef.current = projectWritable;
+    loadingRef.current = loading;
 
     draftRef.current = draft;
     baselineRef.current = baseline;
@@ -227,9 +230,36 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
         flushSave,
         discard: discardAndClear,
       });
+      registerWorkspaceSaveShortcut("chapter", {
+        canSave: () => {
+          if (isEditorFrozen()) {
+            return false;
+          }
+          if (!projectWritableRef.current) {
+            return false;
+          }
+          if (!activeChapterIdRef.current || loadingRef.current) {
+            return false;
+          }
+          const current = statusRef.current;
+          return (
+            current === "dirty" ||
+            current === "error" ||
+            activityPendingRef.current ||
+            draftRef.current !== baselineRef.current
+          );
+        },
+        save: async () => {
+          if (isEditorFrozen() || !projectWritableRef.current) {
+            return;
+          }
+          await controllerRef.current?.saveNow();
+        },
+      });
       return () => {
         setEditorDirtyChecker(null);
         registerLeaveSource("chapter", null);
+        registerWorkspaceSaveShortcut("chapter", null);
       };
     }, [discardAndClear, flushSave, isDirtyStatus]);
 
@@ -470,9 +500,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
           <PageHeader
             title={chapter ? title || chapter.title : "Editor"}
             description={
-              chapter
-                ? "Markdown autosaves to SQLite after you pause typing. You can also save manually."
-                : "Select a chapter to edit its Markdown body."
+              chapter ? undefined : "Select a chapter from the tree to edit."
             }
           />
           <div className="editor-header__actions">

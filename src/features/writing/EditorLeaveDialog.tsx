@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DialogBackdrop } from "../../components/DialogBackdrop";
 import {
   isLeaveBusy,
   resolveLeavePrompt,
@@ -28,7 +29,12 @@ export function EditorLeaveDialog() {
   const copy = copyForKind(view.kind);
 
   return (
-    <div className="dialog-backdrop" role="presentation">
+    <DialogBackdrop
+      onClose={() => resolveLeavePrompt("stay")}
+      onEscape={() => resolveLeavePrompt("stay")}
+      escapeDismissible={!busy}
+      closeOnBackdropClick={false}
+    >
       <div
         className="dialog"
         role="dialog"
@@ -63,7 +69,7 @@ export function EditorLeaveDialog() {
           </button>
         </div>
       </div>
-    </div>
+    </DialogBackdrop>
   );
 }
 

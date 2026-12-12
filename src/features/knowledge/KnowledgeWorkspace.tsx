@@ -49,6 +49,7 @@ import type {
   EntryRelationshipView,
 } from "../../types/relationship";
 import type { Tag } from "../../types/tag";
+import { registerWorkspaceSaveShortcut } from "../workspaceSaveShortcut";
 import {
   isEditorFrozen,
   registerLeaveSource,
@@ -421,14 +422,43 @@ export function KnowledgeWorkspace({
     setEntryError(null);
   }, []);
 
+  const savingRef = useRef(false);
+  const projectWritableRef = useRef(projectWritable);
+  savingRef.current = saving;
+  projectWritableRef.current = projectWritable;
+
   useEffect(() => {
     registerLeaveSource("knowledge", {
       isDirty: () => dirtyRef.current,
       flushSave,
       discard: discardDraft,
     });
+    registerWorkspaceSaveShortcut("knowledge", {
+      canSave: () => {
+        if (isEditorFrozen()) {
+          return false;
+        }
+        if (!projectWritableRef.current) {
+          return false;
+        }
+        if (savingRef.current) {
+          return false;
+        }
+        if (!dirtyRef.current) {
+          return false;
+        }
+        if (customFieldsBlockedReasonRef.current !== null) {
+          return false;
+        }
+        return selectedEntryIdRef.current !== null && draftRef.current !== null;
+      },
+      save: async () => {
+        await flushSave();
+      },
+    });
     return () => {
       registerLeaveSource("knowledge", null);
+      registerWorkspaceSaveShortcut("knowledge", null);
     };
   }, [discardDraft, flushSave]);
 
@@ -1489,6 +1519,7 @@ export function KnowledgeWorkspace({
               ? () => undefined
               : () => setEntryDeleteConfirm({ kind: "closed" })
           }
+          escapeDismissible={!entryDeleteBusy}
         >
           <div
             className="dialog"

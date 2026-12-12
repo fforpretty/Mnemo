@@ -26,11 +26,13 @@ export function KnowledgeEntryList({
   return (
     <section className="panel" aria-label="Knowledge entries">
       <div className="panel-toolbar">
-        <PageHeader
-          title="Entries"
-          description={`Showing: ${filterLabel}`}
-        />
-        <button type="button" disabled={!projectWritable} onClick={onCreate}>
+        <PageHeader title="Entries" description={filterLabel} />
+        <button
+          type="button"
+          className="button--secondary"
+          disabled={!projectWritable}
+          onClick={onCreate}
+        >
           New entry
         </button>
       </div>

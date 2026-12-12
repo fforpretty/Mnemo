@@ -32,8 +32,13 @@ export function KnowledgeTypeList({
   return (
     <aside className="panel panel--rail" aria-label="Knowledge types">
       <div className="panel-toolbar">
-        <PageHeader title="Types" description="Built-in and custom types." />
-        <button type="button" disabled={!projectWritable} onClick={onCreate}>
+        <PageHeader title="Types" />
+        <button
+          type="button"
+          className="button--secondary"
+          disabled={!projectWritable}
+          onClick={onCreate}
+        >
           New type
         </button>
       </div>
@@ -72,8 +77,7 @@ export function KnowledgeTypeList({
                   }
                   onClick={() => onSelect(type.id)}
                 >
-                  <span>{type.name}</span>
-                  <span className="knowledge-type-list__badge">built-in</span>
+                  {type.name}
                 </button>
               </li>
             ))}

@@ -31,8 +31,13 @@ export function KnowledgeTagList({
   return (
     <section className="panel knowledge-tag-panel" aria-label="Knowledge tags">
       <div className="panel-toolbar">
-        <PageHeader title="Tags" description="Filter and manage labels." />
-        <button type="button" disabled={!projectWritable} onClick={onCreate}>
+        <PageHeader title="Tags" />
+        <button
+          type="button"
+          className="button--secondary"
+          disabled={!projectWritable}
+          onClick={onCreate}
+        >
           New tag
         </button>
       </div>

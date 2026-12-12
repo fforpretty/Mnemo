@@ -153,25 +153,31 @@ export function KnowledgeEntryDetail({
     <section className="panel panel--detail" aria-label="Entry detail">
       <div className="panel-toolbar">
         <PageHeader
-          title={draft?.name || "Detail"}
+          title="Detail"
           description={
-            !hasSelection
-              ? "Select an entry to inspect and edit."
-              : dirty
+            hasSelection
+              ? dirty
                 ? "Unsaved changes"
                 : "Saved in SQLite"
+              : undefined
           }
         />
         {hasSelection ? (
           <div className="editor-header__actions">
             <button
               type="button"
+              className={dirty ? "button--primary" : "button--secondary"}
               disabled={saveLocked || !dirty}
               onClick={onSave}
             >
               {saving ? "Saving…" : "Save"}
             </button>
-            <button type="button" disabled={fieldsLocked} onClick={onDelete}>
+            <button
+              type="button"
+              className="button--danger"
+              disabled={fieldsLocked}
+              onClick={onDelete}
+            >
               Delete
             </button>
           </div>
@@ -193,7 +199,7 @@ export function KnowledgeEntryDetail({
       {!hasSelection && !loading ? (
         <EmptyState
           title="Nothing selected"
-          description="Select an entry to inspect summary and Markdown content."
+          description="Select an entry to inspect and edit."
         />
       ) : null}
 
@@ -213,6 +219,17 @@ export function KnowledgeEntryDetail({
               value={draft.summary}
               disabled={fieldsLocked}
               onChange={(event) => onChange({ summary: event.target.value })}
+            />
+          </label>
+
+          <label className="field">
+            <span>Content (Markdown)</span>
+            <textarea
+              className="knowledge-entry-detail__content"
+              value={draft.content}
+              disabled={fieldsLocked}
+              rows={16}
+              onChange={(event) => onChange({ content: event.target.value })}
             />
           </label>
 
@@ -447,6 +464,7 @@ export function KnowledgeEntryDetail({
               <div className="knowledge-entry-relationships__add">
                 <button
                   type="button"
+                  className="button--secondary"
                   disabled={relationshipsLocked}
                   onClick={onAddEntryRelationship}
                 >
@@ -454,6 +472,7 @@ export function KnowledgeEntryDetail({
                 </button>
                 <button
                   type="button"
+                  className="button--secondary"
                   disabled={relationshipsLocked}
                   onClick={onAddChapterRelationship}
                 >
@@ -462,17 +481,6 @@ export function KnowledgeEntryDetail({
               </div>
             ) : null}
           </div>
-
-          <label className="field">
-            <span>Content (Markdown)</span>
-            <textarea
-              className="knowledge-entry-detail__content"
-              value={draft.content}
-              disabled={fieldsLocked}
-              rows={16}
-              onChange={(event) => onChange({ content: event.target.value })}
-            />
-          </label>
         </div>
       ) : null}
     </section>

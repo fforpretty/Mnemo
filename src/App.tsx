@@ -1,10 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ProjectAskAiDialog } from "./features/ai/ProjectAskAiDialog";
 import {
   exclusiveHeaderDialogState,
   isProjectWorkspaceActionAvailable,
 } from "./features/ai/projectAskAi";
-import { ProjectSearchDialog } from "./features/search/ProjectSearchDialog";
+import {
+  ProjectSearchDialog,
+  type ProjectSearchDialogHandle,
+} from "./features/search/ProjectSearchDialog";
+import { installWorkspaceSaveShortcut } from "./features/workspaceSaveShortcut";
+import { installWorkspaceSearchShortcut } from "./features/workspaceSearchShortcut";
 import { installAppCloseGuard } from "./features/writing/appCloseGuard";
 import { EditorLeaveDialog } from "./features/writing/EditorLeaveDialog";
 import { requestLeaveWorkspace } from "./features/writing/editorSession";
@@ -40,8 +45,13 @@ export function App() {
   );
   const [searchOpen, setSearchOpen] = useState(false);
   const [askAiOpen, setAskAiOpen] = useState(false);
+  const searchDialogRef = useRef<ProjectSearchDialogHandle>(null);
+  const searchAvailableRef = useRef(false);
+  const searchOpenRef = useRef(false);
+  const askAiOpenRef = useRef(false);
 
   useEffect(() => installAppCloseGuard(), []);
+  useEffect(() => installWorkspaceSaveShortcut(), []);
 
   useEffect(() => {
     setSearchOpen(false);
@@ -164,6 +174,30 @@ export function App() {
     workspaceProjectId,
   );
   const askAiAvailable = searchAvailable;
+  searchAvailableRef.current = searchAvailable;
+  searchOpenRef.current = searchOpen;
+  askAiOpenRef.current = askAiOpen;
+
+  function openSearchDialog() {
+    if (!searchAvailableRef.current) {
+      return;
+    }
+    const next = exclusiveHeaderDialogState("search");
+    setSearchOpen(next.searchOpen);
+    setAskAiOpen(next.askAiOpen);
+  }
+
+  useEffect(() => {
+    return installWorkspaceSearchShortcut(() => ({
+      searchAvailable: searchAvailableRef.current,
+      searchOpen: searchOpenRef.current,
+      askAiOpen: askAiOpenRef.current,
+      openSearch: openSearchDialog,
+      focusSearchInput: () => {
+        searchDialogRef.current?.focusQuery();
+      },
+    }));
+  }, []);
 
   return (
     <>
@@ -172,14 +206,7 @@ export function App() {
         onNavigate={(page) => void handleNavigate(page)}
         navigationLocked={restoreBusy}
         searchAvailable={searchAvailable}
-        onOpenSearch={() => {
-          if (!searchAvailable) {
-            return;
-          }
-          const next = exclusiveHeaderDialogState("search");
-          setSearchOpen(next.searchOpen);
-          setAskAiOpen(next.askAiOpen);
-        }}
+        onOpenSearch={openSearchDialog}
         askAiAvailable={askAiAvailable}
         onOpenAskAi={() => {
           if (!askAiAvailable) {
@@ -204,6 +231,7 @@ export function App() {
       </AppShell>
       {searchOpen && workspaceProjectId ? (
         <ProjectSearchDialog
+          ref={searchDialogRef}
           projectId={workspaceProjectId}
           onClose={() => setSearchOpen(false)}
           onSelect={(hit) => void handleSearchSelect(hit)}

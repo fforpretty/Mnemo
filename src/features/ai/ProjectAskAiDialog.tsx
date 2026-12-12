@@ -277,6 +277,7 @@ export function ProjectAskAiDialog({
             <span>Question</span>
             <textarea
               autoFocus
+              data-dialog-initial-focus
               rows={3}
               value={question}
               disabled={loading || navigatingSourceId !== null}

@@ -300,7 +300,7 @@ export function VolumeChapterTree({
   return (
     <aside className="panel panel--rail volume-chapter-tree" aria-label="Volumes and chapters">
       <div className="panel-toolbar">
-        <PageHeader title="Volumes & chapters" description="Structure for this project." />
+        <PageHeader title="Volumes & chapters" />
         <button
           type="button"
           onClick={() => {

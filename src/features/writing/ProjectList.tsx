@@ -12,8 +12,12 @@ type ProjectListProps = {
   onOpen: (project: Project) => void;
   onEdit: (project: Project) => void;
   onArchive: (project: Project) => void;
-  title?: string;
-  description?: string;
+  /** Omit when the shell page title already names the surface. */
+  title?: string | null;
+  /** Short operational note; prefer omitting if shell description covers it. */
+  description?: string | null;
+  /** Optional quiet note below the toolbar (e.g. Knowledge vs Writing scope). */
+  note?: string | null;
 };
 
 export function ProjectList({
@@ -26,27 +30,53 @@ export function ProjectList({
   onOpen,
   onEdit,
   onArchive,
-  title = "Projects",
-  description = "Create and open writing projects stored in the local database.",
+  title = null,
+  description = null,
+  note = null,
 }: ProjectListProps) {
+  const showHeading = Boolean(title);
+
+  const filterControl = (
+    <label className="project-list__filter">
+      <input
+        type="checkbox"
+        checked={showArchived}
+        onChange={(event) => onShowArchivedChange(event.target.checked)}
+      />
+      Show archived projects
+    </label>
+  );
+
+  const createButton = (
+    <button type="button" onClick={onCreate}>
+      New project
+    </button>
+  );
+
   return (
     <div className="page-stack project-list-page">
       <section className="panel">
-        <div className="panel-toolbar">
-          <PageHeader title={title} description={description} />
-          <button type="button" onClick={onCreate}>
-            New project
-          </button>
-        </div>
-
-        <label className="project-list__filter">
-          <input
-            type="checkbox"
-            checked={showArchived}
-            onChange={(event) => onShowArchivedChange(event.target.checked)}
-          />
-          Show archived projects
-        </label>
+        {showHeading ? (
+          <>
+            <div className="panel-toolbar">
+              <PageHeader
+                title={title as string}
+                description={description ?? undefined}
+              />
+              {createButton}
+            </div>
+            {note ? <p className="project-list-page__note">{note}</p> : null}
+            {filterControl}
+          </>
+        ) : (
+          <>
+            {note ? <p className="project-list-page__note">{note}</p> : null}
+            <div className="project-list-page__toolbar">
+              {filterControl}
+              {createButton}
+            </div>
+          </>
+        )}
 
         {loading ? <p className="status">Loading projects…</p> : null}
         {error ? <p className="status status--error">{error}</p> : null}
@@ -89,7 +119,11 @@ export function ProjectList({
                     </dl>
                   </div>
                   <div className="project-list__actions">
-                    <button type="button" onClick={() => onOpen(project)}>
+                    <button
+                      type="button"
+                      className="button--primary"
+                      onClick={() => onOpen(project)}
+                    >
                       Open
                     </button>
                     <button

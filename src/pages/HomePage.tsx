@@ -36,12 +36,12 @@ export function HomePage() {
   }, []);
 
   return (
-    <div className="page-stack">
+    <div className="page-stack home-page">
       <section className="panel panel--welcome">
-        <PageHeader
-          title="Welcome to Mnemo"
-          description="A local-first workspace for novel writing and project knowledge. Open Writing to create or continue a project."
-        />
+        <p className="home-page__lede">
+          Local-first writing and project knowledge. Open Writing to create or
+          continue a project.
+        </p>
       </section>
 
       <section className="panel">
@@ -72,11 +72,13 @@ export function HomePage() {
       </section>
 
       <section className="panel">
-        <PageHeader title="Recently edited" />
-        <EmptyState
-          title="Nothing edited yet"
-          description="Recent chapters and knowledge entries will show here once you start writing."
+        <PageHeader
+          title="Recently edited"
+          description="Chapters and knowledge entries you open will appear here."
         />
+        {!loading ? (
+          <p className="home-page__quiet-empty">Nothing edited yet.</p>
+        ) : null}
       </section>
     </div>
   );

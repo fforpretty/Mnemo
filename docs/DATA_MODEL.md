@@ -268,9 +268,9 @@ Deleting a tag or an entry cascades to remove association rows.
 
 ### 3.3 AppSettings
 
-Stores local application settings in SQLite from Phase 1.
+**Status:** Specified for Phase 1; **table not migrated yet.** Settings page UI exists with disabled theme / language / autosave controls. Preferences do not yet persist in SQLite or survive restart.
 
-Examples:
+Planned examples (when implemented):
 
 - Theme
 - Language
@@ -365,7 +365,7 @@ Cross-project knowledge sharing is not supported in the MVP.
 | Data | First persisted |
 |---|---|
 | SQLite file + migration runner | Phase 0 |
-| AppSettings | Phase 1 |
+| AppSettings | Phase 1 (**not migrated yet**; UI stub only) |
 | Project, Volume, Chapter | Phase 2 |
 | KnowledgeType, KnowledgeEntry, Relationship, Tag | Phase 3 |
 | Backup / restore; unified `LIKE` search | Phase 4 (complete; FTS5 deferred — ADR-017–022) |

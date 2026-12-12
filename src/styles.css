@@ -1,36 +1,80 @@
 :root,
 [data-theme="light"] {
-  --bg: #f3f1ec;
-  --surface: #fbfaf7;
-  --surface-raised: #ffffff;
-  --sidebar-bg: #ebe7df;
-  --text: #1c1b19;
-  --text-muted: #5c5852;
-  --border: #d8d2c6;
-  --accent: #2f4f4f;
-  --accent-soft: #d9e3e3;
-  --danger: #9b1c1c;
-  --ok: #1f6b3a;
+  /* Semantic tokens (DESIGN_SYSTEM.md). Values preserve current Light look. */
+  --color-bg: #f3f1ec;
+  --color-surface: #fbfaf7;
+  --color-surface-raised: #ffffff;
+  --color-surface-secondary: #ebe7df;
+  --color-ink: #1c1b19;
+  --color-ink-muted: #5c5852;
+  --color-border: #d8d2c6;
+  --color-accent: #2f4f4f;
+  --color-accent-soft: #d9e3e3;
+  --color-danger: #9b1c1c;
+  --color-success: #1f6b3a;
+  --color-focus: var(--color-accent);
+  --color-scrim: rgb(28 27 25 / 35%);
+  --font-ui: "Segoe UI", system-ui, sans-serif;
+  --font-prose: "Segoe UI", system-ui, sans-serif;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --shadow-float: 0 1px 2px rgb(28 27 25 / 6%);
+
+  /* Legacy aliases — existing rules keep using these names. */
+  --bg: var(--color-bg);
+  --surface: var(--color-surface);
+  --surface-raised: var(--color-surface-raised);
+  --sidebar-bg: var(--color-surface-secondary);
+  --text: var(--color-ink);
+  --text-muted: var(--color-ink-muted);
+  --border: var(--color-border);
+  --accent: var(--color-accent);
+  --accent-soft: var(--color-accent-soft);
+  --danger: var(--color-danger);
+  --ok: var(--color-success);
+  --radius: var(--radius-lg);
+  --shadow: var(--shadow-float);
   --sidebar-width: 220px;
   --header-height: 64px;
-  --radius: 8px;
-  --shadow: 0 1px 2px rgb(28 27 25 / 6%);
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  --bg: #161513;
-  --surface: #1e1c19;
-  --surface-raised: #26231f;
-  --sidebar-bg: #12110f;
-  --text: #f0ece4;
-  --text-muted: #a39e94;
-  --border: #3a3530;
-  --accent: #8fb8b8;
-  --accent-soft: #243333;
-  --danger: #f0a0a0;
-  --ok: #7dca9a;
-  --shadow: 0 1px 2px rgb(0 0 0 / 35%);
+  /* Same token set as Light; values from the prior dark palette. */
+  --color-bg: #161513;
+  --color-surface: #1e1c19;
+  --color-surface-raised: #26231f;
+  --color-surface-secondary: #12110f;
+  --color-ink: #f0ece4;
+  --color-ink-muted: #a39e94;
+  --color-border: #3a3530;
+  --color-accent: #8fb8b8;
+  --color-accent-soft: #243333;
+  --color-danger: #f0a0a0;
+  --color-success: #7dca9a;
+  --color-focus: var(--color-accent);
+  --color-scrim: rgb(0 0 0 / 55%);
+  --font-ui: "Segoe UI", system-ui, sans-serif;
+  --font-prose: "Segoe UI", system-ui, sans-serif;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --shadow-float: 0 1px 2px rgb(0 0 0 / 35%);
+
+  --bg: var(--color-bg);
+  --surface: var(--color-surface);
+  --surface-raised: var(--color-surface-raised);
+  --sidebar-bg: var(--color-surface-secondary);
+  --text: var(--color-ink);
+  --text-muted: var(--color-ink-muted);
+  --border: var(--color-border);
+  --accent: var(--color-accent);
+  --accent-soft: var(--color-accent-soft);
+  --danger: var(--color-danger);
+  --ok: var(--color-success);
+  --radius: var(--radius-lg);
+  --shadow: var(--shadow-float);
   color-scheme: dark;
 }
 
@@ -48,7 +92,7 @@ body,
 
 body {
   margin: 0;
-  font-family: "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-ui);
   color: var(--text);
   background: var(--bg);
   line-height: 1.45;
@@ -73,11 +117,31 @@ button:hover:not(:disabled) {
   border-color: var(--accent);
 }
 
+button:active:not(:disabled) {
+  background-color: var(--color-accent-soft);
+}
+
 button:disabled,
 select:disabled,
-input:disabled {
-  opacity: 0.55;
+input:disabled,
+textarea:disabled {
+  color: var(--color-ink-muted);
+  background-color: var(--color-surface);
+  border-color: var(--color-border);
   cursor: not-allowed;
+  opacity: 1;
+}
+
+/* Keyboard focus only; mouse clicks use :focus without this ring. */
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .writing-split__handle::after {
+    transition: none;
+  }
 }
 
 .app-shell {
@@ -110,7 +174,7 @@ input:disabled {
   justify-content: center;
   width: 1.75rem;
   height: 1.75rem;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--accent);
   color: var(--surface-raised);
   font-size: 0.85rem;
@@ -135,7 +199,7 @@ input:disabled {
   border: none;
   background: transparent;
   text-align: left;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: 0.55rem 0.7rem;
   color: var(--text-muted);
 }
@@ -190,7 +254,10 @@ input:disabled {
 }
 
 .app-header__actions {
+  display: flex;
+  align-items: center;
   flex-shrink: 0;
+  gap: 0.45rem;
 }
 
 .app-shell__content {
@@ -203,7 +270,27 @@ input:disabled {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  max-width: 56rem;
+  width: 100%;
+  max-width: 74rem;
+  min-width: 0;
+}
+
+.home-page__lede {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  line-height: 1.45;
+  max-width: 42rem;
+}
+
+.home-page__quiet-empty {
+  margin: 0.35rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.settings-page .settings-group .page-header__description {
+  font-size: 0.85rem;
 }
 
 .panel {
@@ -332,7 +419,7 @@ input:disabled {
 }
 
 .writing-split__handle:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
@@ -356,6 +443,51 @@ body.is-resizing-split textarea {
   gap: 1rem;
   height: 100%;
   min-height: 0;
+}
+
+/* Workbench lane: border over float shadow (scoped; leave global .panel alone). */
+.knowledge-workspace .panel {
+  box-shadow: none;
+}
+
+/* Knowledge-local button hierarchy — does not redefine global `button`. */
+.knowledge-workspace .button--secondary {
+  background: transparent;
+  font-size: 0.85rem;
+  padding: 0.35rem 0.65rem;
+}
+
+.knowledge-workspace .button--secondary:hover:not(:disabled) {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+}
+
+.knowledge-workspace .button--primary {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-surface-raised);
+}
+
+.knowledge-workspace .button--primary:hover:not(:disabled) {
+  border-color: var(--color-accent);
+  filter: brightness(1.06);
+}
+
+.knowledge-workspace .button--primary:active:not(:disabled) {
+  background-color: var(--color-accent);
+  filter: brightness(0.94);
+}
+
+.knowledge-workspace .button--danger {
+  color: var(--color-danger);
+  background: transparent;
+  font-size: 0.85rem;
+  padding: 0.35rem 0.65rem;
+}
+
+.knowledge-workspace .button--danger:hover:not(:disabled) {
+  border-color: var(--color-danger);
+  background: transparent;
 }
 
 .knowledge-workspace__header {
@@ -472,8 +604,8 @@ body.is-resizing-split textarea {
 .knowledge-entry-relationships__direction {
   font-size: 0.75rem;
   font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
+  letter-spacing: normal;
+  text-transform: none;
   color: var(--text-muted);
 }
 
@@ -544,8 +676,8 @@ body.is-resizing-split textarea {
   margin: 0 0 0.35rem;
   font-size: 0.78rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: normal;
+  text-transform: none;
   color: var(--text-muted);
 }
 
@@ -875,8 +1007,9 @@ body.is-resizing-split textarea {
   margin: 0;
   color: var(--text-muted);
   font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
 }
 
 .project-list__meta dd {
@@ -891,6 +1024,40 @@ body.is-resizing-split textarea {
   flex-shrink: 0;
 }
 
+/* Browse list primary action — scoped; does not redefine global buttons. */
+.project-list__actions .button--primary {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-surface-raised);
+}
+
+.project-list__actions .button--primary:hover:not(:disabled) {
+  border-color: var(--color-accent);
+  filter: brightness(1.06);
+}
+
+.project-list__actions .button--primary:active:not(:disabled) {
+  background-color: var(--color-accent);
+  filter: brightness(0.94);
+}
+
+.project-list-page__note {
+  margin: 0 0 0.65rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  line-height: 1.4;
+  max-width: 42rem;
+}
+
+.project-list-page__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 1rem;
+  margin-bottom: 0.35rem;
+}
+
 .project-list__filter {
   display: inline-flex;
   align-items: center;
@@ -902,6 +1069,10 @@ body.is-resizing-split textarea {
   user-select: none;
 }
 
+.project-list-page__toolbar .project-list__filter {
+  margin-bottom: 0;
+}
+
 .project-list--compact .project-list__item {
   padding-block: 0.55rem;
 }
@@ -909,9 +1080,26 @@ body.is-resizing-split textarea {
 .project-workspace {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.75rem;
   height: 100%;
   min-height: 0;
+}
+
+/* Workbench lane: border over float shadow (scoped; leave global .panel alone). */
+.project-workspace .panel {
+  box-shadow: none;
+}
+
+.project-workspace .editor-toolbar button {
+  border-color: var(--color-border);
+  background: transparent;
+  font-size: 0.75rem;
+  padding: 0.2rem 0.4rem;
+}
+
+.project-workspace .editor-toolbar button:hover:not(:disabled) {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
 }
 
 .project-workspace__header {
@@ -1133,7 +1321,11 @@ body.is-resizing-split textarea {
 }
 
 .tree-toggle:disabled {
-  opacity: 0.35;
+  color: var(--color-ink-muted);
+  background-color: transparent;
+  border-color: transparent;
+  cursor: not-allowed;
+  opacity: 1;
 }
 
 .tree-label {
@@ -1218,7 +1410,7 @@ body.is-resizing-split textarea {
 
 .editor-status--dirty,
 .editor-status--error {
-  color: var(--danger, #9b2c2c);
+  color: var(--danger);
 }
 
 .editor-status--saving {
@@ -1252,8 +1444,15 @@ body.is-resizing-split textarea {
 }
 
 .milkdown-chapter.is-disabled {
-  opacity: 0.72;
   pointer-events: none;
+  color: var(--color-ink-muted);
+  opacity: 1;
+}
+
+.milkdown-chapter.is-disabled .milkdown-chapter__surface {
+  background-color: var(--color-surface);
+  border-color: var(--color-border);
+  color: var(--color-ink-muted);
 }
 
 .milkdown-chapter__surface {
@@ -1266,6 +1465,24 @@ body.is-resizing-split textarea {
   padding: 0.75rem 0.9rem;
 }
 
+/* Writing editor: one frame — panel border only; keep focus ring. */
+.project-workspace .panel--editor .milkdown-chapter__surface {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 0.35rem 0.15rem 0.5rem;
+}
+
+/* Focus lands on ProseMirror; ring the surface so layout size does not change. */
+.milkdown-chapter__surface:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.project-workspace .panel--editor .milkdown-chapter__surface:focus-within {
+  outline-offset: 0;
+}
+
 .milkdown-chapter__surface .milkdown {
   outline: none;
 }
@@ -1275,7 +1492,8 @@ body.is-resizing-split textarea {
   line-height: 1.55;
 }
 
-.milkdown-chapter__surface .ProseMirror:focus {
+.milkdown-chapter__surface .ProseMirror:focus,
+.milkdown-chapter__surface .ProseMirror:focus-visible {
   outline: none;
 }
 

@@ -12,6 +12,7 @@ use rusqlite::Connection;
 
 use crate::commands::db_lock::lock_db_state;
 use crate::db::{self, Db};
+use crate::diagnostics::{self, restore_outcome_event, DiagEvent, TARGET_RESTORE};
 use crate::error::AppError;
 use crate::services::backup_service;
 use crate::services::restore_candidate_service::prepare_restore_candidate;
@@ -52,6 +53,24 @@ pub(crate) fn restore_database_with_faults(
     candidate_path: &Path,
     faults: &RestoreFaults,
 ) -> Result<RestoreReport, AppError> {
+    diagnostics::emit_info(TARGET_RESTORE, DiagEvent::RestoreStarted);
+    match restore_database_with_faults_inner(db, candidate_path, faults) {
+        Ok(report) => {
+            diagnostics::emit_info(TARGET_RESTORE, DiagEvent::RestoreSucceeded);
+            Ok(report)
+        }
+        Err(error) => {
+            diagnostics::emit_error_code(TARGET_RESTORE, restore_outcome_event(&error), &error);
+            Err(error)
+        }
+    }
+}
+
+fn restore_database_with_faults_inner(
+    db: &Db,
+    candidate_path: &Path,
+    faults: &RestoreFaults,
+) -> Result<RestoreReport, AppError> {
     let live_dir = live_parent_dir(db)?;
 
     // S1: prepare candidate staging in the live DB directory (no live mutex yet).
@@ -83,7 +102,8 @@ pub(crate) fn restore_database_with_faults(
         let live = state.as_ref().ok_or_else(|| {
             AppError::Unavailable("live connection missing before safety copy".to_string())
         })?;
-        backup_service::backup_database(live, &safety_path).map_err(|error| {
+        // Silent backup: restore emits its own terminal outcome event.
+        backup_service::backup_database_inner(live, &safety_path).map_err(|error| {
             AppError::RestoreAborted(format!("restore aborted: safety copy failed: {error}"))
         })?;
     }
@@ -1310,6 +1330,217 @@ mod tests {
         fs::rename(&live, &failed).expect("failed aside");
         fs::rename(&displaced, &live).expect("restore displaced");
         assert_eq!(fs::read(&live).expect("live"), b"live-bytes");
+
+        remove_tree(&dir);
+    }
+
+    fn assert_restore_lines_private(joined: &str, dir: &Path, paths: &[&Path]) {
+        use crate::diagnostics::message_contains_forbidden_substring;
+
+        let mut forbidden: Vec<String> = vec![
+            dir.to_string_lossy().into_owned(),
+            ".mnemo-restore-".into(),
+            "VACUUM".into(),
+            "injected".into(),
+        ];
+        for path in paths {
+            forbidden.push(path.to_string_lossy().into_owned());
+        }
+        let refs: Vec<&str> = forbidden.iter().map(String::as_str).collect();
+        assert!(
+            !message_contains_forbidden_substring(joined, &refs),
+            "restore diagnostics leaked sensitive text: {joined}"
+        );
+    }
+
+    fn count_restore_terminal(lines: &[String]) -> usize {
+        lines
+            .iter()
+            .filter(|line| {
+                line.contains("mnemo::restore|")
+                    && (line.contains("event=restore_succeeded")
+                        || line.contains("event=restore_validation_failed")
+                        || line.contains("event=restore_aborted")
+                        || line.contains("event=restore_rolled_back")
+                        || line.contains("event=restore_unavailable"))
+            })
+            .count()
+    }
+
+    #[test]
+    fn restore_success_emits_started_and_succeeded() {
+        use crate::diagnostics;
+
+        let dir = temp_dir("diag-ok");
+        let db = make_db(&dir, "restore_probe", "live-before");
+        let candidate = make_candidate(&dir, "c.sqlite", "restore_probe", "from-candidate");
+
+        diagnostics::capture::clear();
+        restore_database(&db, &candidate).expect("restore");
+        let lines = diagnostics::capture::snapshot();
+        let joined = lines.join("\n");
+
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.contains("mnemo::restore|INFO|event=restore_started")),
+            "{joined}"
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.contains("mnemo::restore|INFO|event=restore_succeeded")),
+            "{joined}"
+        );
+        assert_eq!(count_restore_terminal(&lines), 1, "{joined}");
+        assert!(
+            !lines.iter().any(|line| line.contains("event=backup_")),
+            "safety copy must not emit user backup events: {joined}"
+        );
+        assert_restore_lines_private(&joined, &dir, &[&db.path, &candidate]);
+
+        remove_tree(&dir);
+    }
+
+    #[test]
+    fn restore_validation_failure_emits_validation_failed() {
+        use crate::diagnostics;
+
+        let dir = temp_dir("diag-val");
+        let db = make_db(&dir, "restore_probe", "live-before");
+        let bad = dir.join("bad.sqlite");
+        fs::write(&bad, b"not-sqlite").expect("write");
+
+        diagnostics::capture::clear();
+        let err = restore_database(&db, &bad).expect_err("validation");
+        assert!(matches!(err, AppError::RestoreValidationFailed(_)), "{err:?}");
+
+        let lines = diagnostics::capture::snapshot();
+        let joined = lines.join("\n");
+        assert!(
+            lines.iter().any(|line| {
+                line.contains("mnemo::restore|ERROR|event=restore_validation_failed")
+                    && line.contains("code=RESTORE_VALIDATION_FAILED")
+            }),
+            "{joined}"
+        );
+        assert_eq!(count_restore_terminal(&lines), 1, "{joined}");
+        assert_restore_lines_private(&joined, &dir, &[&db.path, &bad]);
+
+        remove_tree(&dir);
+    }
+
+    #[test]
+    fn restore_abort_emits_restore_aborted() {
+        use crate::diagnostics;
+
+        let dir = temp_dir("diag-abort");
+        let db = make_db(&dir, "restore_probe", "live-before");
+        let candidate = make_candidate(&dir, "c.sqlite", "restore_probe", "cand");
+        let faults = RestoreFaults {
+            fail_safety_copy: true,
+            ..RestoreFaults::default()
+        };
+
+        diagnostics::capture::clear();
+        let err = restore_database_with_faults(&db, &candidate, &faults).expect_err("abort");
+        assert!(matches!(err, AppError::RestoreAborted(_)), "{err:?}");
+
+        let lines = diagnostics::capture::snapshot();
+        let joined = lines.join("\n");
+        assert!(
+            lines.iter().any(|line| {
+                line.contains("mnemo::restore|ERROR|event=restore_aborted")
+                    && line.contains("code=RESTORE_ABORTED")
+            }),
+            "{joined}"
+        );
+        assert_eq!(count_restore_terminal(&lines), 1, "{joined}");
+        assert!(
+            !lines
+                .iter()
+                .any(|line| line.contains("restore_unavailable")
+                    || line.contains("restore_rolled_back")),
+            "{joined}"
+        );
+        assert_restore_lines_private(&joined, &dir, &[&db.path, &candidate]);
+
+        remove_tree(&dir);
+    }
+
+    #[test]
+    fn restore_rollback_success_emits_restore_rolled_back() {
+        use crate::diagnostics;
+
+        let dir = temp_dir("diag-rollback");
+        let db = make_db(&dir, "restore_probe", "live-before");
+        let candidate = make_candidate(&dir, "c.sqlite", "restore_probe", "from-candidate");
+        let faults = RestoreFaults {
+            fail_open_after_install: true,
+            ..RestoreFaults::default()
+        };
+
+        diagnostics::capture::clear();
+        let err = restore_database_with_faults(&db, &candidate, &faults).expect_err("rollback");
+        assert!(matches!(err, AppError::RestoreRolledBack(_)), "{err:?}");
+
+        let lines = diagnostics::capture::snapshot();
+        let joined = lines.join("\n");
+        assert!(
+            lines.iter().any(|line| {
+                line.contains("mnemo::restore|ERROR|event=restore_rolled_back")
+                    && line.contains("code=RESTORE_ROLLED_BACK")
+            }),
+            "{joined}"
+        );
+        assert_eq!(count_restore_terminal(&lines), 1, "{joined}");
+        assert!(
+            !lines
+                .iter()
+                .any(|line| line.contains("event=restore_unavailable")
+                    || line.contains("event=restore_aborted")),
+            "rolled back must not be logged as aborted/unavailable: {joined}"
+        );
+        assert_restore_lines_private(&joined, &dir, &[&db.path, &candidate]);
+
+        remove_tree(&dir);
+    }
+
+    #[test]
+    fn restore_rollback_failure_emits_restore_unavailable() {
+        use crate::diagnostics;
+
+        let dir = temp_dir("diag-unavail");
+        let db = make_db(&dir, "restore_probe", "live-before");
+        let candidate = make_candidate(&dir, "c.sqlite", "restore_probe", "from-candidate");
+        let faults = RestoreFaults {
+            fail_open_after_install: true,
+            fail_open_after_rollback: true,
+            ..RestoreFaults::default()
+        };
+
+        diagnostics::capture::clear();
+        let err = restore_database_with_faults(&db, &candidate, &faults).expect_err("unavailable");
+        assert!(matches!(err, AppError::Unavailable(_)), "{err:?}");
+
+        let lines = diagnostics::capture::snapshot();
+        let joined = lines.join("\n");
+        assert!(
+            lines.iter().any(|line| {
+                line.contains("mnemo::restore|ERROR|event=restore_unavailable")
+                    && line.contains("code=DATABASE_UNAVAILABLE")
+            }),
+            "{joined}"
+        );
+        assert_eq!(count_restore_terminal(&lines), 1, "{joined}");
+        assert!(
+            !lines
+                .iter()
+                .any(|line| line.contains("event=restore_rolled_back")
+                    || line.contains("event=restore_aborted")),
+            "unavailable must not be logged as rolled_back/aborted: {joined}"
+        );
+        assert_restore_lines_private(&joined, &dir, &[&db.path, &candidate]);
 
         remove_tree(&dir);
     }

@@ -1,15 +1,17 @@
-//! Local startup diagnostics (Phase 6.4-B1).
+//! Local structured diagnostics (Phase 6.4-B1 / B2-B1).
 //!
 //! Emits whitelist-only structured log lines via the `log` crate.
 //! Never logs paths, SQL, user content, credentials, or raw `Error` Debug.
 
 use crate::error::AppError;
 
-/// Log target namespace for startup / database lifecycle events.
+/// Log target namespaces (whitelist).
 pub const TARGET_STARTUP: &str = "mnemo::startup";
 pub const TARGET_DB: &str = "mnemo::db";
+pub const TARGET_BACKUP: &str = "mnemo::backup";
+pub const TARGET_RESTORE: &str = "mnemo::restore";
 
-/// Allowed startup / DB lifecycle event names (whitelist).
+/// Allowed diagnostic event names (whitelist).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiagEvent {
     AppStart,
@@ -21,6 +23,15 @@ pub enum DiagEvent {
     MigrationFailed,
     IntegrityCheckSucceeded,
     IntegrityCheckFailed,
+    BackupStarted,
+    BackupSucceeded,
+    BackupFailed,
+    RestoreStarted,
+    RestoreSucceeded,
+    RestoreValidationFailed,
+    RestoreAborted,
+    RestoreRolledBack,
+    RestoreUnavailable,
 }
 
 impl DiagEvent {
@@ -35,7 +46,33 @@ impl DiagEvent {
             Self::MigrationFailed => "migration_failed",
             Self::IntegrityCheckSucceeded => "integrity_check_succeeded",
             Self::IntegrityCheckFailed => "integrity_check_failed",
+            Self::BackupStarted => "backup_started",
+            Self::BackupSucceeded => "backup_succeeded",
+            Self::BackupFailed => "backup_failed",
+            Self::RestoreStarted => "restore_started",
+            Self::RestoreSucceeded => "restore_succeeded",
+            Self::RestoreValidationFailed => "restore_validation_failed",
+            Self::RestoreAborted => "restore_aborted",
+            Self::RestoreRolledBack => "restore_rolled_back",
+            Self::RestoreUnavailable => "restore_unavailable",
         }
+    }
+}
+
+/// Map a restore terminal [`AppError`] to a restore outcome event.
+///
+/// - `RestoreRolledBack` → main restore failed, safety rollback succeeded
+/// - `Unavailable` → final DB unavailable (includes rollback failure)
+pub fn restore_outcome_event(error: &AppError) -> DiagEvent {
+    match error {
+        AppError::RestoreValidationFailed(_) | AppError::Validation(_) => {
+            DiagEvent::RestoreValidationFailed
+        }
+        AppError::RestoreAborted(_) => DiagEvent::RestoreAborted,
+        AppError::RestoreRolledBack(_) => DiagEvent::RestoreRolledBack,
+        AppError::Unavailable(_) => DiagEvent::RestoreUnavailable,
+        // Unexpected pre-switch failures (Io/Internal/Database): treat as aborted, not unavailable.
+        _ => DiagEvent::RestoreAborted,
     }
 }
 
@@ -299,5 +336,70 @@ mod tests {
         assert!(joined.contains("code=DATABASE"));
         assert!(!joined.contains("SQL error"));
         assert!(!joined.contains("user text"));
+    }
+
+    #[test]
+    fn backup_and_restore_targets_and_events_are_whitelisted() {
+        assert_eq!(TARGET_BACKUP, "mnemo::backup");
+        assert_eq!(TARGET_RESTORE, "mnemo::restore");
+        assert_eq!(DiagEvent::BackupStarted.as_str(), "backup_started");
+        assert_eq!(DiagEvent::BackupSucceeded.as_str(), "backup_succeeded");
+        assert_eq!(DiagEvent::BackupFailed.as_str(), "backup_failed");
+        assert_eq!(DiagEvent::RestoreStarted.as_str(), "restore_started");
+        assert_eq!(DiagEvent::RestoreSucceeded.as_str(), "restore_succeeded");
+        assert_eq!(
+            DiagEvent::RestoreValidationFailed.as_str(),
+            "restore_validation_failed"
+        );
+        assert_eq!(DiagEvent::RestoreAborted.as_str(), "restore_aborted");
+        assert_eq!(DiagEvent::RestoreRolledBack.as_str(), "restore_rolled_back");
+        assert_eq!(DiagEvent::RestoreUnavailable.as_str(), "restore_unavailable");
+    }
+
+    #[test]
+    fn restore_outcome_event_distinguishes_rollback_from_unavailable() {
+        assert_eq!(
+            restore_outcome_event(&AppError::RestoreRolledBack("x".into())),
+            DiagEvent::RestoreRolledBack
+        );
+        assert_eq!(
+            restore_outcome_event(&AppError::Unavailable("x".into())),
+            DiagEvent::RestoreUnavailable
+        );
+        assert_eq!(
+            restore_outcome_event(&AppError::RestoreAborted("x".into())),
+            DiagEvent::RestoreAborted
+        );
+        assert_eq!(
+            restore_outcome_event(&AppError::RestoreValidationFailed("x".into())),
+            DiagEvent::RestoreValidationFailed
+        );
+    }
+
+    #[test]
+    fn backup_restore_emit_never_includes_error_display_text() {
+        capture::clear();
+        let path = r"D:\Users\Writer\AppData\Local\com.mnemo.app\mnemo.sqlite";
+        emit_error_code(
+            TARGET_BACKUP,
+            DiagEvent::BackupFailed,
+            &AppError::Io(format!("failed to publish backup to {path}")),
+        );
+        emit_error_code(
+            TARGET_RESTORE,
+            DiagEvent::RestoreUnavailable,
+            &AppError::Unavailable(format!(
+                "database unavailable: safety rollback reopen failed ({path}): UNIQUE constraint"
+            )),
+        );
+        let joined = capture::snapshot().join("\n");
+        assert!(joined.contains("mnemo::backup|ERROR|event=backup_failed code=IO"));
+        assert!(joined.contains(
+            "mnemo::restore|ERROR|event=restore_unavailable code=DATABASE_UNAVAILABLE"
+        ));
+        assert!(!message_contains_forbidden_substring(
+            &joined,
+            &[path, r"D:\Users", "Writer", "UNIQUE constraint", "publish"],
+        ));
     }
 }

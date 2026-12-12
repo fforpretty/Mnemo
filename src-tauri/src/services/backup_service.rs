@@ -6,13 +6,38 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::Connection;
 
 use crate::db;
+use crate::diagnostics::{self, DiagEvent, TARGET_BACKUP};
 use crate::error::AppError;
 
 /// Create a consistent SQLite backup of `connection` at `destination`.
 ///
 /// Holds no locks itself — the caller must hold the live Db mutex for the whole call
 /// (ADR-020 / ADR-022). Uses `VACUUM INTO` only; never copies the live main file or WAL/SHM.
+///
+/// Emits at most one terminal backup diagnostic (`backup_succeeded` or `backup_failed`)
+/// per call, in addition to `backup_started`.
 pub fn backup_database(connection: &Connection, destination: &Path) -> Result<(), AppError> {
+    diagnostics::emit_info(TARGET_BACKUP, DiagEvent::BackupStarted);
+    match backup_database_inner(connection, destination) {
+        Ok(()) => {
+            diagnostics::emit_info(TARGET_BACKUP, DiagEvent::BackupSucceeded);
+            Ok(())
+        }
+        Err(error) => {
+            diagnostics::emit_error_code(TARGET_BACKUP, DiagEvent::BackupFailed, &error);
+            Err(error)
+        }
+    }
+}
+
+/// Backup implementation without diagnostics.
+///
+/// Used by restore safety-copy so restore outcome events remain the sole
+/// operation-level restore diagnostics (nested backup_* noise is avoided).
+pub(crate) fn backup_database_inner(
+    connection: &Connection,
+    destination: &Path,
+) -> Result<(), AppError> {
     let destination = validate_destination(destination)?;
     let parent = destination.parent().ok_or_else(|| {
         AppError::Validation("backup destination must have a parent directory".to_string())
@@ -452,6 +477,108 @@ mod tests {
             .expect("count");
         assert_eq!(projects_exist, 1, "injection must not drop projects");
         let _ = result;
+        drop(connection);
+        remove_tree(&dir);
+    }
+
+    #[test]
+    fn backup_success_emits_started_and_succeeded_without_paths() {
+        use crate::diagnostics::{self, message_contains_forbidden_substring};
+
+        let dir = temp_dir("diag-ok");
+        let source_path = dir.join("source.sqlite");
+        let dest_path = dir.join("backup.sqlite");
+        let connection = open_and_migrate(&source_path).expect("source");
+
+        diagnostics::capture::clear();
+        backup_database(&connection, &dest_path).expect("backup");
+        let lines = diagnostics::capture::snapshot();
+        let joined = lines.join("\n");
+
+        assert!(
+            lines.iter().any(|line| {
+                line.contains("mnemo::backup|INFO|event=backup_started")
+            }),
+            "missing backup_started: {joined}"
+        );
+        assert!(
+            lines.iter().any(|line| {
+                line.contains("mnemo::backup|INFO|event=backup_succeeded")
+            }),
+            "missing backup_succeeded: {joined}"
+        );
+        assert_eq!(
+            lines
+                .iter()
+                .filter(|line| line.contains("event=backup_succeeded")
+                    || line.contains("event=backup_failed"))
+                .count(),
+            1,
+            "exactly one terminal backup event: {joined}"
+        );
+        assert!(!message_contains_forbidden_substring(
+            &joined,
+            &[
+                source_path.to_string_lossy().as_ref(),
+                dest_path.to_string_lossy().as_ref(),
+                dir.to_string_lossy().as_ref(),
+                ".mnemo-backup-",
+                "VACUUM",
+            ],
+        ));
+
+        drop(connection);
+        remove_tree(&dir);
+    }
+
+    #[test]
+    fn backup_failure_emits_single_failed_event_with_safe_code() {
+        use crate::diagnostics::{self, message_contains_forbidden_substring};
+
+        let dir = temp_dir("diag-fail");
+        let source_path = dir.join("source.sqlite");
+        let dest_path = dir.join("backup.sqlite");
+        fs::write(&dest_path, b"occupied").expect("seed");
+        let connection = open_and_migrate(&source_path).expect("source");
+
+        diagnostics::capture::clear();
+        let err = backup_database(&connection, &dest_path).expect_err("exists");
+        assert!(matches!(err, AppError::Validation(_)), "{err:?}");
+
+        let lines = diagnostics::capture::snapshot();
+        let joined = lines.join("\n");
+        assert!(
+            lines.iter().any(|line| {
+                line.contains("mnemo::backup|INFO|event=backup_started")
+            }),
+            "{joined}"
+        );
+        assert!(
+            lines.iter().any(|line| {
+                line.contains("mnemo::backup|ERROR|event=backup_failed")
+                    && line.contains("code=VALIDATION")
+            }),
+            "{joined}"
+        );
+        assert_eq!(
+            lines
+                .iter()
+                .filter(|line| line.contains("event=backup_failed"))
+                .count(),
+            1,
+            "no duplicated backup_failed: {joined}"
+        );
+        assert!(!lines.iter().any(|line| line.contains("backup_succeeded")));
+        assert!(!message_contains_forbidden_substring(
+            &joined,
+            &[
+                dest_path.to_string_lossy().as_ref(),
+                dir.to_string_lossy().as_ref(),
+                "already exists",
+                "occupied",
+            ],
+        ));
+
         drop(connection);
         remove_tree(&dir);
     }

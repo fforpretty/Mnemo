@@ -84,7 +84,7 @@ export function SettingsPage({
       await backupDatabase(path);
       setDataOp({ kind: "ok", message: "Backup succeeded." });
     } catch (error) {
-      setDataOp({ kind: "error", message: formatDataOpError(error) });
+      setDataOp({ kind: "error", message: formatDataOpError(error, "backup") });
     } finally {
       dataBusyRef.current = false;
     }
@@ -122,7 +122,7 @@ export function SettingsPage({
       onRestoreSucceeded();
       setDataOp({ kind: "ok", message: formatRestoreSuccess(report) });
     } catch (error) {
-      setDataOp({ kind: "error", message: formatDataOpError(error) });
+      setDataOp({ kind: "error", message: formatDataOpError(error, "restore") });
     } finally {
       dataBusyRef.current = false;
       onRestoreBusyChange(false);

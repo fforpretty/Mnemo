@@ -48,4 +48,6 @@ src-tauri/gen/schemas
 *.mnemo
 *.sqlite
 *.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
 /user-data/

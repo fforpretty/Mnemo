@@ -2,6 +2,12 @@ use rusqlite::{params, Connection};
 
 use crate::error::AppError;
 
+/// Per-source cap aligned with [`crate::services::search_service`] final truncate.
+///
+/// ORDER BY mirrors Rust secondary keys (`title`/`name`, then `id`) under SQLite
+/// BINARY collation, which matches Rust `str` byte-wise `Ord` for UTF-8 TEXT.
+pub const SEARCH_SOURCE_LIMIT: usize = 100;
+
 /// Chapter row returned by search. Content is not included; match flags mirror LIKE.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChapterSearchRow {
@@ -27,12 +33,33 @@ pub struct KnowledgeEntrySearchRow {
 }
 
 /// Search chapters in one project. `pattern` must already be escaped and wrapped with `%`.
+///
+/// Returns at most [`SEARCH_SOURCE_LIMIT`] rows ordered by `title ASC, id ASC`.
 pub fn search_chapters(
     connection: &Connection,
     project_id: &str,
     pattern: &str,
 ) -> Result<Vec<ChapterSearchRow>, AppError> {
-    let mut statement = connection.prepare(
+    search_chapters_limited(connection, project_id, pattern, Some(SEARCH_SOURCE_LIMIT))
+}
+
+/// Unbounded chapter search for equivalence oracles (no SQL LIMIT).
+#[cfg(test)]
+pub(crate) fn search_chapters_unbounded(
+    connection: &Connection,
+    project_id: &str,
+    pattern: &str,
+) -> Result<Vec<ChapterSearchRow>, AppError> {
+    search_chapters_limited(connection, project_id, pattern, None)
+}
+
+fn search_chapters_limited(
+    connection: &Connection,
+    project_id: &str,
+    pattern: &str,
+    limit: Option<usize>,
+) -> Result<Vec<ChapterSearchRow>, AppError> {
+    let sql = format!(
         "SELECT
             id,
             project_id,
@@ -45,18 +72,22 @@ pub fn search_chapters(
            AND (
                 title LIKE ?2 ESCAPE '\\'
                 OR content LIKE ?2 ESCAPE '\\'
-           )",
-    )?;
-    let rows = statement.query_map(params![project_id, pattern], |row| {
-        Ok(ChapterSearchRow {
-            id: row.get(0)?,
-            project_id: row.get(1)?,
-            volume_id: row.get(2)?,
-            title: row.get(3)?,
-            match_title: row.get::<_, i64>(4)? != 0,
-            match_content: row.get::<_, i64>(5)? != 0,
-        })
-    })?;
+           )
+         ORDER BY title ASC, id ASC
+         {limit_sql}",
+        limit_sql = match limit {
+            Some(_) => "LIMIT ?3",
+            None => "",
+        }
+    );
+    let mut statement = connection.prepare(&sql)?;
+    let rows = match limit {
+        Some(limit) => statement.query_map(
+            params![project_id, pattern, limit as i64],
+            map_chapter_search_row,
+        )?,
+        None => statement.query_map(params![project_id, pattern], map_chapter_search_row)?,
+    };
 
     let mut results = Vec::new();
     for row in rows {
@@ -65,7 +96,20 @@ pub fn search_chapters(
     Ok(results)
 }
 
+fn map_chapter_search_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChapterSearchRow> {
+    Ok(ChapterSearchRow {
+        id: row.get(0)?,
+        project_id: row.get(1)?,
+        volume_id: row.get(2)?,
+        title: row.get(3)?,
+        match_title: row.get::<_, i64>(4)? != 0,
+        match_content: row.get::<_, i64>(5)? != 0,
+    })
+}
+
 /// Search knowledge entries in one project. `pattern` must already be escaped and wrapped with `%`.
+///
+/// Returns at most [`SEARCH_SOURCE_LIMIT`] rows ordered by `name ASC, id ASC`.
 pub fn search_knowledge_entries(
     connection: &Connection,
     project_id: &str,
@@ -73,101 +117,195 @@ pub fn search_knowledge_entries(
     type_id: Option<&str>,
     tag_id: Option<&str>,
 ) -> Result<Vec<KnowledgeEntrySearchRow>, AppError> {
+    search_knowledge_entries_limited(
+        connection,
+        project_id,
+        pattern,
+        type_id,
+        tag_id,
+        Some(SEARCH_SOURCE_LIMIT),
+    )
+}
+
+/// Unbounded entry search for equivalence oracles (no SQL LIMIT).
+#[cfg(test)]
+pub(crate) fn search_knowledge_entries_unbounded(
+    connection: &Connection,
+    project_id: &str,
+    pattern: &str,
+    type_id: Option<&str>,
+    tag_id: Option<&str>,
+) -> Result<Vec<KnowledgeEntrySearchRow>, AppError> {
+    search_knowledge_entries_limited(connection, project_id, pattern, type_id, tag_id, None)
+}
+
+fn search_knowledge_entries_limited(
+    connection: &Connection,
+    project_id: &str,
+    pattern: &str,
+    type_id: Option<&str>,
+    tag_id: Option<&str>,
+    limit: Option<usize>,
+) -> Result<Vec<KnowledgeEntrySearchRow>, AppError> {
     match (type_id, tag_id) {
-        (None, None) => search_entries_inner(
-            connection,
-            "SELECT
-                e.id,
-                e.project_id,
-                e.type_id,
-                e.name,
-                e.summary,
-                CASE WHEN e.name LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_name,
-                CASE WHEN e.summary LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_summary,
-                CASE WHEN e.content LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_content
-             FROM knowledge_entries e
-             WHERE e.project_id = ?1
-               AND (
-                    e.name LIKE ?2 ESCAPE '\\'
-                    OR e.summary LIKE ?2 ESCAPE '\\'
-                    OR e.content LIKE ?2 ESCAPE '\\'
-               )",
-            params![project_id, pattern],
-        ),
-        (Some(type_id), None) => search_entries_inner(
-            connection,
-            "SELECT
-                e.id,
-                e.project_id,
-                e.type_id,
-                e.name,
-                e.summary,
-                CASE WHEN e.name LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_name,
-                CASE WHEN e.summary LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_summary,
-                CASE WHEN e.content LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_content
-             FROM knowledge_entries e
-             WHERE e.project_id = ?1
-               AND e.type_id = ?3
-               AND (
-                    e.name LIKE ?2 ESCAPE '\\'
-                    OR e.summary LIKE ?2 ESCAPE '\\'
-                    OR e.content LIKE ?2 ESCAPE '\\'
-               )",
-            params![project_id, pattern, type_id],
-        ),
-        (None, Some(tag_id)) => search_entries_inner(
-            connection,
-            "SELECT
-                e.id,
-                e.project_id,
-                e.type_id,
-                e.name,
-                e.summary,
-                CASE WHEN e.name LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_name,
-                CASE WHEN e.summary LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_summary,
-                CASE WHEN e.content LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_content
-             FROM knowledge_entries e
-             WHERE e.project_id = ?1
-               AND EXISTS (
-                    SELECT 1 FROM knowledge_entry_tags ket
-                    WHERE ket.entry_id = e.id
-                      AND ket.tag_id = ?3
-                      AND ket.project_id = ?1
-               )
-               AND (
-                    e.name LIKE ?2 ESCAPE '\\'
-                    OR e.summary LIKE ?2 ESCAPE '\\'
-                    OR e.content LIKE ?2 ESCAPE '\\'
-               )",
-            params![project_id, pattern, tag_id],
-        ),
-        (Some(type_id), Some(tag_id)) => search_entries_inner(
-            connection,
-            "SELECT
-                e.id,
-                e.project_id,
-                e.type_id,
-                e.name,
-                e.summary,
-                CASE WHEN e.name LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_name,
-                CASE WHEN e.summary LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_summary,
-                CASE WHEN e.content LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_content
-             FROM knowledge_entries e
-             WHERE e.project_id = ?1
-               AND e.type_id = ?3
-               AND EXISTS (
-                    SELECT 1 FROM knowledge_entry_tags ket
-                    WHERE ket.entry_id = e.id
-                      AND ket.tag_id = ?4
-                      AND ket.project_id = ?1
-               )
-               AND (
-                    e.name LIKE ?2 ESCAPE '\\'
-                    OR e.summary LIKE ?2 ESCAPE '\\'
-                    OR e.content LIKE ?2 ESCAPE '\\'
-               )",
-            params![project_id, pattern, type_id, tag_id],
-        ),
+        (None, None) => {
+            let sql = format!(
+                "SELECT
+                    e.id,
+                    e.project_id,
+                    e.type_id,
+                    e.name,
+                    e.summary,
+                    CASE WHEN e.name LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_name,
+                    CASE WHEN e.summary LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_summary,
+                    CASE WHEN e.content LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_content
+                 FROM knowledge_entries e
+                 WHERE e.project_id = ?1
+                   AND (
+                        e.name LIKE ?2 ESCAPE '\\'
+                        OR e.summary LIKE ?2 ESCAPE '\\'
+                        OR e.content LIKE ?2 ESCAPE '\\'
+                   )
+                 ORDER BY e.name ASC, e.id ASC
+                 {limit_sql}",
+                limit_sql = match limit {
+                    Some(_) => "LIMIT ?3",
+                    None => "",
+                }
+            );
+            match limit {
+                Some(limit) => search_entries_inner(
+                    connection,
+                    &sql,
+                    params![project_id, pattern, limit as i64],
+                ),
+                None => search_entries_inner(connection, &sql, params![project_id, pattern]),
+            }
+        }
+        (Some(type_id), None) => {
+            let sql = format!(
+                "SELECT
+                    e.id,
+                    e.project_id,
+                    e.type_id,
+                    e.name,
+                    e.summary,
+                    CASE WHEN e.name LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_name,
+                    CASE WHEN e.summary LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_summary,
+                    CASE WHEN e.content LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_content
+                 FROM knowledge_entries e
+                 WHERE e.project_id = ?1
+                   AND e.type_id = ?3
+                   AND (
+                        e.name LIKE ?2 ESCAPE '\\'
+                        OR e.summary LIKE ?2 ESCAPE '\\'
+                        OR e.content LIKE ?2 ESCAPE '\\'
+                   )
+                 ORDER BY e.name ASC, e.id ASC
+                 {limit_sql}",
+                limit_sql = match limit {
+                    Some(_) => "LIMIT ?4",
+                    None => "",
+                }
+            );
+            match limit {
+                Some(limit) => search_entries_inner(
+                    connection,
+                    &sql,
+                    params![project_id, pattern, type_id, limit as i64],
+                ),
+                None => {
+                    search_entries_inner(connection, &sql, params![project_id, pattern, type_id])
+                }
+            }
+        }
+        (None, Some(tag_id)) => {
+            let sql = format!(
+                "SELECT
+                    e.id,
+                    e.project_id,
+                    e.type_id,
+                    e.name,
+                    e.summary,
+                    CASE WHEN e.name LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_name,
+                    CASE WHEN e.summary LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_summary,
+                    CASE WHEN e.content LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_content
+                 FROM knowledge_entries e
+                 WHERE e.project_id = ?1
+                   AND EXISTS (
+                        SELECT 1 FROM knowledge_entry_tags ket
+                        WHERE ket.entry_id = e.id
+                          AND ket.tag_id = ?3
+                          AND ket.project_id = ?1
+                   )
+                   AND (
+                        e.name LIKE ?2 ESCAPE '\\'
+                        OR e.summary LIKE ?2 ESCAPE '\\'
+                        OR e.content LIKE ?2 ESCAPE '\\'
+                   )
+                 ORDER BY e.name ASC, e.id ASC
+                 {limit_sql}",
+                limit_sql = match limit {
+                    Some(_) => "LIMIT ?4",
+                    None => "",
+                }
+            );
+            match limit {
+                Some(limit) => search_entries_inner(
+                    connection,
+                    &sql,
+                    params![project_id, pattern, tag_id, limit as i64],
+                ),
+                None => {
+                    search_entries_inner(connection, &sql, params![project_id, pattern, tag_id])
+                }
+            }
+        }
+        (Some(type_id), Some(tag_id)) => {
+            let sql = format!(
+                "SELECT
+                    e.id,
+                    e.project_id,
+                    e.type_id,
+                    e.name,
+                    e.summary,
+                    CASE WHEN e.name LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_name,
+                    CASE WHEN e.summary LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_summary,
+                    CASE WHEN e.content LIKE ?2 ESCAPE '\\' THEN 1 ELSE 0 END AS match_content
+                 FROM knowledge_entries e
+                 WHERE e.project_id = ?1
+                   AND e.type_id = ?3
+                   AND EXISTS (
+                        SELECT 1 FROM knowledge_entry_tags ket
+                        WHERE ket.entry_id = e.id
+                          AND ket.tag_id = ?4
+                          AND ket.project_id = ?1
+                   )
+                   AND (
+                        e.name LIKE ?2 ESCAPE '\\'
+                        OR e.summary LIKE ?2 ESCAPE '\\'
+                        OR e.content LIKE ?2 ESCAPE '\\'
+                   )
+                 ORDER BY e.name ASC, e.id ASC
+                 {limit_sql}",
+                limit_sql = match limit {
+                    Some(_) => "LIMIT ?5",
+                    None => "",
+                }
+            );
+            match limit {
+                Some(limit) => search_entries_inner(
+                    connection,
+                    &sql,
+                    params![project_id, pattern, type_id, tag_id, limit as i64],
+                ),
+                None => search_entries_inner(
+                    connection,
+                    &sql,
+                    params![project_id, pattern, type_id, tag_id],
+                ),
+            }
+        }
     }
 }
 
@@ -202,9 +340,9 @@ mod tests {
     use super::*;
     use crate::db;
     use crate::models::{
-        CreateChapterInput, CreateKnowledgeEntryInput, CreateProjectInput, CreateTagInput,
-        CreateVolumeInput, ProjectStatus, BUILTIN_CHARACTER_ID, BUILTIN_LOCATION_ID,
-        escape_like_pattern,
+        escape_like_pattern, CreateChapterInput, CreateKnowledgeEntryInput, CreateProjectInput,
+        CreateTagInput, CreateVolumeInput, ProjectStatus, BUILTIN_CHARACTER_ID,
+        BUILTIN_LOCATION_ID,
     };
     use crate::services::{
         chapter_service, knowledge_entry_service, project_service, tag_service, volume_service,
@@ -295,8 +433,8 @@ mod tests {
         assert!(by_title[0].match_title);
         assert!(!by_title[0].match_content);
 
-        let by_content =
-            search_chapters(&connection, &project_id, &pattern("角色设定")).expect("content search");
+        let by_content = search_chapters(&connection, &project_id, &pattern("角色设定"))
+            .expect("content search");
         assert_eq!(by_content.len(), 1);
         assert_eq!(by_content[0].id, content_hit.id);
         assert!(!by_content[0].match_title);
@@ -347,42 +485,27 @@ mod tests {
         )
         .expect("content");
 
-        let by_name = search_knowledge_entries(
-            &connection,
-            &project_id,
-            &pattern("阿尔"),
-            None,
-            None,
-        )
-        .expect("name");
+        let by_name =
+            search_knowledge_entries(&connection, &project_id, &pattern("阿尔"), None, None)
+                .expect("name");
         assert_eq!(by_name.len(), 1);
         assert_eq!(by_name[0].id, name_hit.id);
         assert!(by_name[0].match_name);
         assert!(!by_name[0].match_summary);
         assert!(!by_name[0].match_content);
 
-        let by_summary = search_knowledge_entries(
-            &connection,
-            &project_id,
-            &pattern("火系"),
-            None,
-            None,
-        )
-        .expect("summary");
+        let by_summary =
+            search_knowledge_entries(&connection, &project_id, &pattern("火系"), None, None)
+                .expect("summary");
         assert_eq!(by_summary.len(), 1);
         assert_eq!(by_summary[0].id, summary_hit.id);
         assert!(!by_summary[0].match_name);
         assert!(by_summary[0].match_summary);
         assert!(!by_summary[0].match_content);
 
-        let by_content = search_knowledge_entries(
-            &connection,
-            &project_id,
-            &pattern("北境"),
-            None,
-            None,
-        )
-        .expect("content");
+        let by_content =
+            search_knowledge_entries(&connection, &project_id, &pattern("北境"), None, None)
+                .expect("content");
         assert_eq!(by_content.len(), 1);
         assert_eq!(by_content[0].id, content_hit.id);
         assert!(!by_content[0].match_name);
@@ -426,20 +549,16 @@ mod tests {
         assert_eq!(chapters[0].id, chapter.id);
         assert!(chapters[0].match_title);
 
-        let entries = search_knowledge_entries(
-            &connection,
-            &project_id,
-            &pattern(r"100%_ok\d"),
-            None,
-            None,
-        )
-        .expect("entries");
+        let entries =
+            search_knowledge_entries(&connection, &project_id, &pattern(r"100%_ok\d"), None, None)
+                .expect("entries");
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].id, entry.id);
         assert!(entries[0].match_name);
 
         // Unescaped wildcards would over-match; literal pattern must not match unrelated text.
-        let noise = search_chapters(&connection, &project_id, &pattern("100X_okYd")).expect("noise");
+        let noise =
+            search_chapters(&connection, &project_id, &pattern("100X_okYd")).expect("noise");
         assert!(noise.is_empty());
     }
 
@@ -630,14 +749,9 @@ mod tests {
         assert_eq!(chapters_a.len(), 1);
         assert_eq!(chapters_a[0].project_id, project_a);
 
-        let entries_a = search_knowledge_entries(
-            &connection,
-            &project_a,
-            &pattern("独有条目词"),
-            None,
-            None,
-        )
-        .expect("e a");
+        let entries_a =
+            search_knowledge_entries(&connection, &project_a, &pattern("独有条目词"), None, None)
+                .expect("e a");
         assert_eq!(entries_a.len(), 1);
         assert_eq!(entries_a[0].project_id, project_a);
     }

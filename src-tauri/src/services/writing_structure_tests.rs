@@ -3,8 +3,9 @@ use rusqlite::Connection;
 use crate::db;
 use crate::models::{
     CreateChapterInput, CreateProjectInput, CreateVolumeInput, MoveDirection, ProjectStatus,
-    UpdateChapterInput, UpdateVolumeInput,
+    SaveChapterContentInput, UpdateChapterInput, UpdateVolumeInput,
 };
+use crate::repositories::chapter_repository;
 use crate::services::{chapter_service, project_service, volume_service};
 
 fn setup() -> Connection {
@@ -296,8 +297,8 @@ fn move_boundaries_and_sibling_swap() {
     let noop = volume_service::move_volume(&connection, &first.id, MoveDirection::Up).expect("up");
     assert_eq!(noop.sort_order, first.sort_order);
 
-    let moved = volume_service::move_volume(&connection, &first.id, MoveDirection::Down)
-        .expect("down");
+    let moved =
+        volume_service::move_volume(&connection, &first.id, MoveDirection::Down).expect("down");
     let listed = volume_service::list_volumes(&connection, &project_id).expect("list");
     assert_eq!(listed[0].id, second.id);
     assert_eq!(listed[1].id, moved.id);
@@ -340,6 +341,190 @@ fn move_boundaries_and_sibling_swap() {
             .id,
         chapter_b.id
     );
+}
+
+#[test]
+fn move_chapter_reorders_siblings_with_large_content_unchanged() {
+    let connection = setup();
+    let project_id = seed_project(&connection);
+    let volume = volume_service::create_volume(
+        &connection,
+        CreateVolumeInput {
+            project_id: project_id.clone(),
+            title: "Vol".to_string(),
+            description: None,
+        },
+    )
+    .expect("volume");
+
+    let large = "段落".repeat(8_000); // large Markdown body; move must not rewrite it
+    let mut ids = Vec::new();
+    for title in ["Alpha", "Beta", "Gamma"] {
+        let summary = chapter_service::create_chapter(
+            &connection,
+            CreateChapterInput {
+                project_id: project_id.clone(),
+                volume_id: volume.id.clone(),
+                parent_id: None,
+                title: title.to_string(),
+            },
+        )
+        .expect("create");
+        chapter_service::save_chapter_content(
+            &connection,
+            SaveChapterContentInput {
+                id: summary.id.clone(),
+                content: format!("# {title}\n\n{large}"),
+            },
+        )
+        .expect("content");
+        ids.push(summary.id);
+    }
+
+    let before_contents: Vec<String> = ids
+        .iter()
+        .map(|id| {
+            chapter_service::get_chapter(&connection, id)
+                .expect("get")
+                .content
+        })
+        .collect();
+
+    // Down on first: Alpha <-> Beta
+    chapter_service::move_chapter(&connection, &ids[0], MoveDirection::Down).expect("down");
+    let after_down = chapter_service::list_chapters(&connection, &project_id).expect("list");
+    let root: Vec<_> = after_down
+        .iter()
+        .filter(|chapter| chapter.volume_id == volume.id && chapter.parent_id.is_none())
+        .collect();
+    assert_eq!(root.len(), 3);
+    assert_eq!(root[0].id, ids[1]); // Beta
+    assert_eq!(root[1].id, ids[0]); // Alpha
+    assert_eq!(root[2].id, ids[2]); // Gamma
+
+    // Up on Alpha (now middle): back to original order
+    chapter_service::move_chapter(&connection, &ids[0], MoveDirection::Up).expect("up");
+    let after_up = chapter_service::list_chapters(&connection, &project_id).expect("list");
+    let root: Vec<_> = after_up
+        .iter()
+        .filter(|chapter| chapter.volume_id == volume.id && chapter.parent_id.is_none())
+        .collect();
+    assert_eq!(root[0].id, ids[0]);
+    assert_eq!(root[1].id, ids[1]);
+    assert_eq!(root[2].id, ids[2]);
+
+    // Boundary: top Up and bottom Down are no-ops for order
+    let top_before = root[0].sort_order;
+    chapter_service::move_chapter(&connection, &ids[0], MoveDirection::Up).expect("top up");
+    let top_after = chapter_service::get_chapter(&connection, &ids[0]).expect("top");
+    assert_eq!(top_after.sort_order, top_before);
+
+    let bottom_before = chapter_service::get_chapter(&connection, &ids[2])
+        .expect("bottom")
+        .sort_order;
+    chapter_service::move_chapter(&connection, &ids[2], MoveDirection::Down).expect("bottom down");
+    let bottom_after = chapter_service::get_chapter(&connection, &ids[2]).expect("bottom");
+    assert_eq!(bottom_after.sort_order, bottom_before);
+
+    for (id, expected) in ids.iter().zip(before_contents.iter()) {
+        let chapter = chapter_service::get_chapter(&connection, id).expect("content");
+        assert_eq!(&chapter.content, expected);
+    }
+}
+
+#[test]
+fn list_sibling_sort_rows_matches_list_siblings_order_and_excludes_other_groups() {
+    let connection = setup();
+    let project_id = seed_project(&connection);
+    let volume_a = volume_service::create_volume(
+        &connection,
+        CreateVolumeInput {
+            project_id: project_id.clone(),
+            title: "A".to_string(),
+            description: None,
+        },
+    )
+    .expect("vol a");
+    let volume_b = volume_service::create_volume(
+        &connection,
+        CreateVolumeInput {
+            project_id: project_id.clone(),
+            title: "B".to_string(),
+            description: None,
+        },
+    )
+    .expect("vol b");
+
+    let root_a1 = chapter_service::create_chapter(
+        &connection,
+        CreateChapterInput {
+            project_id: project_id.clone(),
+            volume_id: volume_a.id.clone(),
+            parent_id: None,
+            title: "R1".to_string(),
+        },
+    )
+    .expect("r1");
+    let root_a2 = chapter_service::create_chapter(
+        &connection,
+        CreateChapterInput {
+            project_id: project_id.clone(),
+            volume_id: volume_a.id.clone(),
+            parent_id: None,
+            title: "R2".to_string(),
+        },
+    )
+    .expect("r2");
+    let child = chapter_service::create_chapter(
+        &connection,
+        CreateChapterInput {
+            project_id: project_id.clone(),
+            volume_id: volume_a.id.clone(),
+            parent_id: Some(root_a1.id.clone()),
+            title: "Child".to_string(),
+        },
+    )
+    .expect("child");
+    let other_vol = chapter_service::create_chapter(
+        &connection,
+        CreateChapterInput {
+            project_id: project_id.clone(),
+            volume_id: volume_b.id.clone(),
+            parent_id: None,
+            title: "OtherVol".to_string(),
+        },
+    )
+    .expect("other");
+
+    // Fill content so a buggy full-row query would still work — sort rows must ignore it.
+    chapter_service::save_chapter_content(
+        &connection,
+        SaveChapterContentInput {
+            id: root_a1.id.clone(),
+            content: "x".repeat(50_000),
+        },
+    )
+    .expect("pad");
+
+    let full = chapter_repository::list_siblings(&connection, &volume_a.id, None).expect("full");
+    let light =
+        chapter_repository::list_sibling_sort_rows(&connection, &volume_a.id, None).expect("light");
+    assert_eq!(full.len(), 2);
+    assert_eq!(light.len(), 2);
+    assert_eq!(light[0].id, full[0].id);
+    assert_eq!(light[0].sort_order, full[0].sort_order);
+    assert_eq!(light[1].id, full[1].id);
+    assert_eq!(light[1].sort_order, full[1].sort_order);
+    assert_eq!(light[0].id, root_a1.id);
+    assert_eq!(light[1].id, root_a2.id);
+    assert!(!light.iter().any(|row| row.id == child.id));
+    assert!(!light.iter().any(|row| row.id == other_vol.id));
+
+    let nested =
+        chapter_repository::list_sibling_sort_rows(&connection, &volume_a.id, Some(&root_a1.id))
+            .expect("nested");
+    assert_eq!(nested.len(), 1);
+    assert_eq!(nested[0].id, child.id);
 }
 
 #[test]

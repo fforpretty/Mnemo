@@ -2,12 +2,13 @@ use rusqlite::Connection;
 
 use crate::error::AppError;
 use crate::models::{escape_like_pattern, SearchHit};
-use crate::repositories::{
-    search_repository::{self, ChapterSearchRow, KnowledgeEntrySearchRow},
+use crate::repositories::search_repository::{
+    self, ChapterSearchRow, KnowledgeEntrySearchRow, SEARCH_SOURCE_LIMIT,
 };
 use crate::services::{knowledge_entry_service, project_guard};
 
-const SEARCH_RESULT_LIMIT: usize = 100;
+/// Final merged result cap (same value as per-source SQL LIMIT).
+const SEARCH_RESULT_LIMIT: usize = SEARCH_SOURCE_LIMIT;
 
 pub fn search_project(
     connection: &Connection,
@@ -34,11 +35,7 @@ pub fn search_project(
     let pattern = format!("%{}%", escape_like_pattern(trimmed));
     let chapters = search_repository::search_chapters(connection, project_id, &pattern)?;
     let entries = search_repository::search_knowledge_entries(
-        connection,
-        project_id,
-        &pattern,
-        type_id,
-        tag_id,
+        connection, project_id, &pattern, type_id, tag_id,
     )?;
 
     let mut hits: Vec<SearchHit> = Vec::with_capacity(chapters.len() + entries.len());
@@ -121,8 +118,8 @@ mod tests {
     use crate::error::AppError;
     use crate::models::{
         CreateChapterInput, CreateCustomKnowledgeTypeInput, CreateKnowledgeEntryInput,
-        CreateProjectInput, CreateTagInput, CreateVolumeInput, ProjectStatus, SaveChapterContentInput,
-        BUILTIN_CHARACTER_ID, BUILTIN_LOCATION_ID,
+        CreateProjectInput, CreateTagInput, CreateVolumeInput, ProjectStatus,
+        SaveChapterContentInput, BUILTIN_CHARACTER_ID, BUILTIN_LOCATION_ID,
     };
     use crate::services::{
         chapter_service, knowledge_entry_service, knowledge_type_service, project_service,
@@ -257,14 +254,8 @@ mod tests {
         )
         .expect("foreign type");
 
-        let err = search_project(
-            &connection,
-            &project_a,
-            "   ",
-            Some(&foreign_type.id),
-            None,
-        )
-        .expect_err("foreign type");
+        let err = search_project(&connection, &project_a, "   ", Some(&foreign_type.id), None)
+            .expect_err("foreign type");
         assert!(matches!(err, AppError::Validation(_)));
     }
 
@@ -355,14 +346,8 @@ mod tests {
         )
         .expect("tag b");
 
-        let err = search_project(
-            &connection,
-            &project_a,
-            "命中",
-            None,
-            Some(&tag_b.id),
-        )
-        .expect_err("foreign tag with non-empty query");
+        let err = search_project(&connection, &project_a, "命中", None, Some(&tag_b.id))
+            .expect_err("foreign tag with non-empty query");
         assert!(
             matches!(err, AppError::Validation(_)),
             "must Validation, not empty hits: {err:?}"
@@ -482,14 +467,8 @@ mod tests {
         )
         .expect("untagged");
 
-        let hits = search_project(
-            &connection,
-            &project_id,
-            "标签关键词",
-            None,
-            Some(&tag.id),
-        )
-        .expect("search");
+        let hits = search_project(&connection, &project_id, "标签关键词", None, Some(&tag.id))
+            .expect("search");
         assert_eq!(hits.len(), 2);
         assert!(matches!(hits[0], SearchHit::Chapter { .. }));
         assert!(matches!(
@@ -550,12 +529,14 @@ mod tests {
         )
         .expect("c2");
 
-        let hits = search_project(&connection, &project_id, "同名结果", None, None).expect("tie kind");
+        let hits =
+            search_project(&connection, &project_id, "同名结果", None, None).expect("tie kind");
         assert_eq!(hits.len(), 2);
         assert!(matches!(hits[0], SearchHit::Chapter { .. }));
         assert!(matches!(hits[1], SearchHit::KnowledgeEntry { .. }));
 
-        let tied = search_project(&connection, &project_id, "并列章节", None, None).expect("tie id");
+        let tied =
+            search_project(&connection, &project_id, "并列章节", None, None).expect("tie id");
         assert_eq!(tied.len(), 2);
         let ids: Vec<&str> = tied
             .iter()
@@ -602,7 +583,8 @@ mod tests {
             .expect("entry");
         }
 
-        let hits = search_project(&connection, &project_id, "批量命中", None, None).expect("search");
+        let hits =
+            search_project(&connection, &project_id, "批量命中", None, None).expect("search");
         assert_eq!(hits.len(), 100);
         // 60 chapters sort before entries; merged cap keeps all chapters then 40 entries.
         assert!(hits[..60]
@@ -656,22 +638,21 @@ mod tests {
             .iter()
             .find_map(|hit| match hit {
                 SearchHit::Chapter {
-                    id,
-                    matched_fields,
-                    ..
+                    id, matched_fields, ..
                 } if id == &chapter.id => Some(matched_fields.clone()),
                 _ => None,
             })
             .expect("chapter hit");
-        assert_eq!(chapter_hit, vec!["title".to_string(), "content".to_string()]);
+        assert_eq!(
+            chapter_hit,
+            vec!["title".to_string(), "content".to_string()]
+        );
 
         let entry_hit = hits
             .iter()
             .find_map(|hit| match hit {
                 SearchHit::KnowledgeEntry {
-                    id,
-                    matched_fields,
-                    ..
+                    id, matched_fields, ..
                 } if id == &entry.id => Some(matched_fields.clone()),
                 _ => None,
             })
@@ -767,15 +748,11 @@ mod tests {
         let mut a_entry_ids = Vec::new();
         for hit in &hits_a {
             match hit {
-                SearchHit::Chapter {
-                    id, project_id, ..
-                } => {
+                SearchHit::Chapter { id, project_id, .. } => {
                     assert_eq!(project_id, &project_a);
                     a_chapter_ids.push(id.clone());
                 }
-                SearchHit::KnowledgeEntry {
-                    id, project_id, ..
-                } => {
+                SearchHit::KnowledgeEntry { id, project_id, .. } => {
                     assert_eq!(project_id, &project_a);
                     a_entry_ids.push(id.clone());
                 }
@@ -790,15 +767,11 @@ mod tests {
         let mut b_entry_ids = Vec::new();
         for hit in &hits_b {
             match hit {
-                SearchHit::Chapter {
-                    id, project_id, ..
-                } => {
+                SearchHit::Chapter { id, project_id, .. } => {
                     assert_eq!(project_id, &project_b);
                     b_chapter_ids.push(id.clone());
                 }
-                SearchHit::KnowledgeEntry {
-                    id, project_id, ..
-                } => {
+                SearchHit::KnowledgeEntry { id, project_id, .. } => {
                     assert_eq!(project_id, &project_b);
                     b_entry_ids.push(id.clone());
                 }
@@ -808,5 +781,395 @@ mod tests {
         assert_eq!(b_entry_ids, vec![entry_b.id.clone()]);
         assert!(!b_chapter_ids.contains(&chapter_a.id));
         assert!(!b_entry_ids.contains(&entry_a.id));
+    }
+
+    /// Oracle: unbounded SQL sources → same Rust merge/sort/truncate as production.
+    fn search_project_oracle(
+        connection: &Connection,
+        project_id: &str,
+        query: &str,
+        type_id: Option<&str>,
+        tag_id: Option<&str>,
+    ) -> Result<Vec<SearchHit>, AppError> {
+        project_guard::require_existing_project(connection, project_id)?;
+        let trimmed = query.trim();
+        if let Some(type_id) = type_id {
+            knowledge_entry_service::resolve_usable_type(connection, project_id, type_id)?;
+        }
+        if let Some(tag_id) = tag_id {
+            knowledge_entry_service::resolve_project_tag(connection, project_id, tag_id)?;
+        }
+        if trimmed.is_empty() {
+            return Ok(Vec::new());
+        }
+        let pattern = format!("%{}%", escape_like_pattern(trimmed));
+        let chapters =
+            search_repository::search_chapters_unbounded(connection, project_id, &pattern)?;
+        let entries = search_repository::search_knowledge_entries_unbounded(
+            connection, project_id, &pattern, type_id, tag_id,
+        )?;
+        let mut hits: Vec<SearchHit> = Vec::with_capacity(chapters.len() + entries.len());
+        hits.extend(chapters.into_iter().map(chapter_hit));
+        hits.extend(entries.into_iter().map(entry_hit));
+        hits.sort_by(|left, right| {
+            search_kind_rank(left)
+                .cmp(&search_kind_rank(right))
+                .then_with(|| search_display_name(left).cmp(search_display_name(right)))
+                .then_with(|| search_id(left).cmp(search_id(right)))
+        });
+        hits.truncate(SEARCH_RESULT_LIMIT);
+        Ok(hits)
+    }
+
+    fn hit_fingerprint(hit: &SearchHit) -> (u8, String, String) {
+        (
+            search_kind_rank(hit),
+            search_display_name(hit).to_string(),
+            search_id(hit).to_string(),
+        )
+    }
+
+    fn assert_same_hit_order(actual: &[SearchHit], oracle: &[SearchHit]) {
+        let left: Vec<_> = actual.iter().map(hit_fingerprint).collect();
+        let right: Vec<_> = oracle.iter().map(hit_fingerprint).collect();
+        assert_eq!(
+            left, right,
+            "LIMIT pushdown must match unbounded oracle ID order"
+        );
+    }
+
+    fn seed_n_chapters(
+        connection: &Connection,
+        project_id: &str,
+        volume_id: &str,
+        n: usize,
+        title_prefix: &str,
+        marker: &str,
+    ) -> Vec<String> {
+        let mut ids = Vec::with_capacity(n);
+        for index in 0..n {
+            // Zero-padded titles keep lexicographic order aligned with creation intent.
+            let title = format!("{title_prefix}{index:04} {marker}");
+            let chapter = chapter_service::create_chapter(
+                connection,
+                CreateChapterInput {
+                    project_id: project_id.to_string(),
+                    volume_id: volume_id.to_string(),
+                    parent_id: None,
+                    title,
+                },
+            )
+            .expect("chapter");
+            ids.push(chapter.id);
+        }
+        ids
+    }
+
+    fn seed_n_entries(
+        connection: &Connection,
+        project_id: &str,
+        n: usize,
+        name_prefix: &str,
+        marker: &str,
+        type_id: &str,
+    ) -> Vec<String> {
+        let mut ids = Vec::with_capacity(n);
+        for index in 0..n {
+            let name = format!("{name_prefix}{index:04} {marker}");
+            let entry = knowledge_entry_service::create_knowledge_entry(
+                connection,
+                CreateKnowledgeEntryInput {
+                    project_id: project_id.to_string(),
+                    type_id: type_id.to_string(),
+                    name,
+                    summary: Some(format!("{marker} summary {index}")),
+                    content: Some(format!("{marker} body {index}")),
+                    custom_fields: None,
+                },
+            )
+            .expect("entry");
+            ids.push(entry.id);
+        }
+        ids
+    }
+
+    #[test]
+    fn limit_pushdown_matches_oracle_empty_and_few() {
+        let connection = setup();
+        let project_id = seed_project(&connection, "P");
+        let volume_id = seed_volume(&connection, &project_id);
+        seed_n_chapters(&connection, &project_id, &volume_id, 3, "Ch", "MARK");
+        seed_n_entries(
+            &connection,
+            &project_id,
+            2,
+            "En",
+            "MARK",
+            BUILTIN_CHARACTER_ID,
+        );
+
+        for query in ["ZZ_NONE", "MARK"] {
+            let actual =
+                search_project(&connection, &project_id, query, None, None).expect("actual");
+            let oracle =
+                search_project_oracle(&connection, &project_id, query, None, None).expect("oracle");
+            assert_same_hit_order(&actual, &oracle);
+        }
+    }
+
+    #[test]
+    fn limit_pushdown_matches_oracle_when_chapters_exceed_100() {
+        let connection = setup();
+        let project_id = seed_project(&connection, "P");
+        let volume_id = seed_volume(&connection, &project_id);
+        seed_n_chapters(&connection, &project_id, &volume_id, 120, "Ch", "HITC");
+        seed_n_entries(
+            &connection,
+            &project_id,
+            10,
+            "En",
+            "HITC",
+            BUILTIN_CHARACTER_ID,
+        );
+
+        let actual = search_project(&connection, &project_id, "HITC", None, None).expect("actual");
+        let oracle =
+            search_project_oracle(&connection, &project_id, "HITC", None, None).expect("oracle");
+        assert_eq!(actual.len(), 100);
+        assert!(actual
+            .iter()
+            .all(|hit| matches!(hit, SearchHit::Chapter { .. })));
+        assert_same_hit_order(&actual, &oracle);
+    }
+
+    #[test]
+    fn limit_pushdown_matches_oracle_when_entries_exceed_100() {
+        let connection = setup();
+        let project_id = seed_project(&connection, "P");
+        let _volume_id = seed_volume(&connection, &project_id);
+        seed_n_entries(
+            &connection,
+            &project_id,
+            130,
+            "En",
+            "HITE",
+            BUILTIN_CHARACTER_ID,
+        );
+
+        let actual = search_project(&connection, &project_id, "HITE", None, None).expect("actual");
+        let oracle =
+            search_project_oracle(&connection, &project_id, "HITE", None, None).expect("oracle");
+        assert_eq!(actual.len(), 100);
+        assert!(actual
+            .iter()
+            .all(|hit| matches!(hit, SearchHit::KnowledgeEntry { .. })));
+        assert_same_hit_order(&actual, &oracle);
+    }
+
+    #[test]
+    fn limit_pushdown_matches_oracle_mixed_and_partial_chapter_prefix() {
+        let connection = setup();
+        let project_id = seed_project(&connection, "P");
+        let volume_id = seed_volume(&connection, &project_id);
+        // 40 chapters + 120 entries → final = 40 chapters + 60 entries.
+        seed_n_chapters(&connection, &project_id, &volume_id, 40, "Ch", "MIX");
+        seed_n_entries(
+            &connection,
+            &project_id,
+            120,
+            "En",
+            "MIX",
+            BUILTIN_CHARACTER_ID,
+        );
+
+        let actual = search_project(&connection, &project_id, "MIX", None, None).expect("actual");
+        let oracle =
+            search_project_oracle(&connection, &project_id, "MIX", None, None).expect("oracle");
+        assert_eq!(actual.len(), 100);
+        let chapter_count = actual
+            .iter()
+            .filter(|hit| matches!(hit, SearchHit::Chapter { .. }))
+            .count();
+        let entry_count = actual.len() - chapter_count;
+        assert_eq!(chapter_count, 40);
+        assert_eq!(entry_count, 60);
+        assert_same_hit_order(&actual, &oracle);
+    }
+
+    #[test]
+    fn limit_pushdown_matches_oracle_both_sources_over_100() {
+        let connection = setup();
+        let project_id = seed_project(&connection, "P");
+        let volume_id = seed_volume(&connection, &project_id);
+        seed_n_chapters(&connection, &project_id, &volume_id, 110, "Ch", "BOTH");
+        seed_n_entries(
+            &connection,
+            &project_id,
+            110,
+            "En",
+            "BOTH",
+            BUILTIN_CHARACTER_ID,
+        );
+
+        let actual = search_project(&connection, &project_id, "BOTH", None, None).expect("actual");
+        let oracle =
+            search_project_oracle(&connection, &project_id, "BOTH", None, None).expect("oracle");
+        assert_eq!(actual.len(), 100);
+        assert!(actual
+            .iter()
+            .all(|hit| matches!(hit, SearchHit::Chapter { .. })));
+        assert_same_hit_order(&actual, &oracle);
+    }
+
+    #[test]
+    fn limit_pushdown_matches_oracle_same_name_id_tiebreak() {
+        let connection = setup();
+        let project_id = seed_project(&connection, "P");
+        let volume_id = seed_volume(&connection, &project_id);
+
+        // Same title; id UUID order is the tie-break under BINARY/Rust Ord.
+        let mut chapter_ids = Vec::new();
+        for _ in 0..5 {
+            let chapter = chapter_service::create_chapter(
+                &connection,
+                CreateChapterInput {
+                    project_id: project_id.clone(),
+                    volume_id: volume_id.clone(),
+                    parent_id: None,
+                    title: "同名章节 TIE".to_string(),
+                },
+            )
+            .expect("chapter");
+            chapter_ids.push(chapter.id);
+        }
+        let mut entry_ids = Vec::new();
+        for _ in 0..5 {
+            let entry = knowledge_entry_service::create_knowledge_entry(
+                &connection,
+                CreateKnowledgeEntryInput {
+                    project_id: project_id.clone(),
+                    type_id: BUILTIN_CHARACTER_ID.to_string(),
+                    name: "同名条目 TIE".to_string(),
+                    summary: None,
+                    content: None,
+                    custom_fields: None,
+                },
+            )
+            .expect("entry");
+            entry_ids.push(entry.id);
+        }
+
+        let actual = search_project(&connection, &project_id, "TIE", None, None).expect("actual");
+        let oracle =
+            search_project_oracle(&connection, &project_id, "TIE", None, None).expect("oracle");
+        assert_eq!(actual.len(), 10);
+        assert_same_hit_order(&actual, &oracle);
+
+        let mut sorted_chapter_ids = chapter_ids.clone();
+        sorted_chapter_ids.sort();
+        let actual_chapter_ids: Vec<_> = actual
+            .iter()
+            .filter_map(|hit| match hit {
+                SearchHit::Chapter { id, .. } => Some(id.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(actual_chapter_ids, sorted_chapter_ids);
+    }
+
+    #[test]
+    fn limit_pushdown_matches_oracle_with_type_and_tag_filters() {
+        let connection = setup();
+        let project_id = seed_project(&connection, "P");
+        let _volume_id = seed_volume(&connection, &project_id);
+        let tag = tag_service::create_tag(
+            &connection,
+            CreateTagInput {
+                project_id: project_id.clone(),
+                name: "filter-tag".to_string(),
+            },
+        )
+        .expect("tag");
+
+        seed_n_entries(
+            &connection,
+            &project_id,
+            40,
+            "Char",
+            "FILT",
+            BUILTIN_CHARACTER_ID,
+        );
+        seed_n_entries(
+            &connection,
+            &project_id,
+            40,
+            "Loc",
+            "FILT",
+            BUILTIN_LOCATION_ID,
+        );
+
+        // Attach tag to first 25 character entries (by listing then attaching).
+        let characters = knowledge_entry_service::list_knowledge_entries(
+            &connection,
+            &project_id,
+            Some(BUILTIN_CHARACTER_ID),
+            None,
+        )
+        .expect("list");
+        for entry in characters.iter().take(25) {
+            tag_service::attach_tag_to_entry(&connection, &entry.id, &tag.id).expect("attach");
+        }
+
+        for (type_id, tag_id) in [
+            (Some(BUILTIN_CHARACTER_ID), None),
+            (None, Some(tag.id.as_str())),
+            (Some(BUILTIN_CHARACTER_ID), Some(tag.id.as_str())),
+        ] {
+            let actual =
+                search_project(&connection, &project_id, "FILT", type_id, tag_id).expect("actual");
+            let oracle = search_project_oracle(&connection, &project_id, "FILT", type_id, tag_id)
+                .expect("oracle");
+            assert_same_hit_order(&actual, &oracle);
+        }
+    }
+
+    #[test]
+    fn limit_pushdown_respects_project_isolation_against_oracle() {
+        let connection = setup();
+        let project_a = seed_project(&connection, "A");
+        let project_b = seed_project(&connection, "B");
+        let volume_a = seed_volume(&connection, &project_a);
+        let volume_b = seed_volume(&connection, &project_b);
+        seed_n_chapters(&connection, &project_a, &volume_a, 5, "A", "ISO");
+        seed_n_chapters(&connection, &project_b, &volume_b, 5, "B", "ISO");
+        seed_n_entries(
+            &connection,
+            &project_a,
+            5,
+            "Ae",
+            "ISO",
+            BUILTIN_CHARACTER_ID,
+        );
+        seed_n_entries(
+            &connection,
+            &project_b,
+            5,
+            "Be",
+            "ISO",
+            BUILTIN_CHARACTER_ID,
+        );
+
+        let actual_a = search_project(&connection, &project_a, "ISO", None, None).expect("a");
+        let oracle_a =
+            search_project_oracle(&connection, &project_a, "ISO", None, None).expect("oracle a");
+        assert_same_hit_order(&actual_a, &oracle_a);
+        for hit in &actual_a {
+            match hit {
+                SearchHit::Chapter { project_id, .. }
+                | SearchHit::KnowledgeEntry { project_id, .. } => {
+                    assert_eq!(project_id, &project_a);
+                }
+            }
+        }
     }
 }

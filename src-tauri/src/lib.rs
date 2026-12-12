@@ -10,6 +10,8 @@ mod services;
 mod time_util;
 
 #[cfg(test)]
+mod fixtures;
+#[cfg(test)]
 mod vacuum_into_ro_probe_tests;
 
 use std::sync::Mutex;

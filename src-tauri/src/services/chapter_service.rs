@@ -144,11 +144,7 @@ pub fn delete_chapter(connection: &Connection, id: &str) -> Result<(), AppError>
         .ok_or_else(|| AppError::NotFound(format!("chapter not found: {id}")))?;
     project_guard::require_writable_project(&tx, &still_there.project_id)?;
     // Polymorphic relationship endpoints have no FK CASCADE; clean subtree links in-tx.
-    relationship_repository::delete_for_chapter_subtree(
-        &tx,
-        &still_there.project_id,
-        id,
-    )?;
+    relationship_repository::delete_for_chapter_subtree(&tx, &still_there.project_id, id)?;
     chapter_repository::delete(&tx, id)?;
     tx.commit()?;
     Ok(())
@@ -164,7 +160,7 @@ pub fn move_chapter(
     project_guard::require_writable_project(connection, &chapter.project_id)?;
 
     let tx = connection.unchecked_transaction()?;
-    let siblings = chapter_repository::list_siblings(
+    let siblings = chapter_repository::list_sibling_sort_rows(
         &tx,
         &chapter.volume_id,
         chapter.parent_id.as_deref(),

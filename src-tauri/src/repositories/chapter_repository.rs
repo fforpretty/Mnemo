@@ -56,6 +56,7 @@ pub fn next_sort_order(
     Ok(max.unwrap_or(-1) + 1)
 }
 
+/// Full sibling chapter rows (includes `content`). Prefer [`list_sibling_sort_rows`] for reordering.
 pub fn list_siblings(
     connection: &Connection,
     volume_id: &str,
@@ -88,6 +89,56 @@ pub fn list_siblings(
         chapters.push(row?);
     }
     Ok(chapters)
+}
+
+/// Lightweight sibling rows for sort-order swaps (no `content` / title / status).
+///
+/// Filter and order match [`list_siblings`]: same `volume_id`, same `parent_id`
+/// (`IS NULL` or equal), `ORDER BY sort_order ASC, title ASC`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SiblingSortRow {
+    pub id: String,
+    pub sort_order: i64,
+}
+
+pub fn list_sibling_sort_rows(
+    connection: &Connection,
+    volume_id: &str,
+    parent_id: Option<&str>,
+) -> Result<Vec<SiblingSortRow>, AppError> {
+    let map_row = |row: &rusqlite::Row<'_>| -> rusqlite::Result<SiblingSortRow> {
+        Ok(SiblingSortRow {
+            id: row.get(0)?,
+            sort_order: row.get(1)?,
+        })
+    };
+
+    let mut siblings = Vec::new();
+    match parent_id {
+        Some(parent) => {
+            let mut statement = connection.prepare(
+                "SELECT id, sort_order
+                 FROM chapters
+                 WHERE volume_id = ?1 AND parent_id = ?2
+                 ORDER BY sort_order ASC, title ASC",
+            )?;
+            for row in statement.query_map(params![volume_id, parent], map_row)? {
+                siblings.push(row?);
+            }
+        }
+        None => {
+            let mut statement = connection.prepare(
+                "SELECT id, sort_order
+                 FROM chapters
+                 WHERE volume_id = ?1 AND parent_id IS NULL
+                 ORDER BY sort_order ASC, title ASC",
+            )?;
+            for row in statement.query_map(params![volume_id], map_row)? {
+                siblings.push(row?);
+            }
+        }
+    }
+    Ok(siblings)
 }
 
 pub fn insert(connection: &Connection, chapter: &Chapter) -> Result<(), AppError> {

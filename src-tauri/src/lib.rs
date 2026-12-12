@@ -1,7 +1,9 @@
 mod ai;
 mod commands;
 mod db;
+mod diagnostics;
 mod error;
+mod logging;
 mod models;
 mod repositories;
 mod services;
@@ -15,6 +17,7 @@ use std::sync::Mutex;
 use tauri::Manager;
 
 use crate::db::Db;
+use crate::diagnostics::{DiagEvent, TARGET_STARTUP};
 use crate::services::credential_store::CredentialStore;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -22,8 +25,15 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            // Soft file-logger install: failures leave no global logger and do not
+            // abort setup. DB / path errors below still fail startup normally.
+            let _ = logging::try_init_file_logger(app.handle());
+
+            diagnostics::emit_info(TARGET_STARTUP, DiagEvent::AppStart);
+
             let app_data_dir = app.path().app_data_dir()?;
             let db_path = app_data_dir.join("mnemo.sqlite");
+            // AppError Display may include paths for the setup failure surface; logs use codes only.
             let connection = db::open_and_migrate(&db_path)
                 .map_err(|error| Box::<dyn std::error::Error>::from(error.to_string()))?;
             app.manage(Db {

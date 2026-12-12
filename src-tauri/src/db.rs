@@ -5,6 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::Connection;
 
+use crate::diagnostics::{self, DiagEvent, TARGET_DB};
 use crate::error::AppError;
 use crate::time_util::utc_now_iso;
 
@@ -143,6 +144,21 @@ fn evaluate_integrity_check_messages(messages: &[String]) -> Result<(), AppError
 }
 
 pub fn open_and_migrate(path: &Path) -> Result<Connection, AppError> {
+    diagnostics::emit_info(TARGET_DB, DiagEvent::DatabaseOpenStarted);
+
+    match open_and_migrate_inner(path) {
+        Ok(connection) => {
+            diagnostics::emit_info(TARGET_DB, DiagEvent::DatabaseOpenSucceeded);
+            Ok(connection)
+        }
+        Err(error) => {
+            diagnostics::emit_error_code(TARGET_DB, DiagEvent::DatabaseOpenFailed, &error);
+            Err(error)
+        }
+    }
+}
+
+fn open_and_migrate_inner(path: &Path) -> Result<Connection, AppError> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -150,7 +166,7 @@ pub fn open_and_migrate(path: &Path) -> Result<Connection, AppError> {
     let connection = Connection::open(path)?;
     configure_connection(&connection, DbBackend::File)?;
     apply_migrations(&connection)?;
-    integrity_check(&connection)?;
+    run_startup_integrity_check(&connection)?;
     Ok(connection)
 }
 
@@ -159,7 +175,7 @@ pub fn open_memory_migrated() -> Result<Connection, AppError> {
     let connection = Connection::open_in_memory()?;
     configure_connection(&connection, DbBackend::Memory)?;
     apply_migrations(&connection)?;
-    integrity_check(&connection)?;
+    run_startup_integrity_check(&connection)?;
     Ok(connection)
 }
 
@@ -182,14 +198,59 @@ fn apply_migrations(connection: &Connection) -> Result<(), AppError> {
             continue;
         }
 
-        connection.execute_batch(sql)?;
-        connection.execute(
+        diagnostics::emit_info_migration(TARGET_DB, DiagEvent::MigrationStarted, version);
+        match connection.execute_batch(sql) {
+            Ok(()) => {}
+            Err(error) => {
+                let app_error = AppError::from(error);
+                diagnostics::emit_error_migration(
+                    TARGET_DB,
+                    DiagEvent::MigrationFailed,
+                    version,
+                    &app_error,
+                );
+                return Err(app_error);
+            }
+        }
+        match connection.execute(
             "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
             [*version, &utc_now_iso()],
-        )?;
+        ) {
+            Ok(_) => {
+                diagnostics::emit_info_migration(
+                    TARGET_DB,
+                    DiagEvent::MigrationSucceeded,
+                    version,
+                );
+            }
+            Err(error) => {
+                let app_error = AppError::from(error);
+                diagnostics::emit_error_migration(
+                    TARGET_DB,
+                    DiagEvent::MigrationFailed,
+                    version,
+                    &app_error,
+                );
+                return Err(app_error);
+            }
+        }
     }
 
     Ok(())
+}
+
+/// Startup-path integrity check with diagnostic events (not used for backup snapshots).
+fn run_startup_integrity_check(connection: &Connection) -> Result<(), AppError> {
+    match integrity_check(connection) {
+        Ok(()) => {
+            diagnostics::emit_info(TARGET_DB, DiagEvent::IntegrityCheckSucceeded);
+            Ok(())
+        }
+        Err(error) => {
+            diagnostics::emit_error_code(TARGET_DB, DiagEvent::IntegrityCheckFailed, &error);
+            Err(error)
+        }
+    }
 }
 
 pub fn write_health_check(connection: &Connection) -> Result<String, AppError> {
@@ -1502,5 +1563,99 @@ mod tests {
             )
             .unwrap_or_else(|_| panic!("table lookup failed: {name}"));
         assert_eq!(exists, 1, "expected table {name}");
+    }
+
+    #[test]
+    fn open_memory_emits_migration_and_integrity_success_events() {
+        crate::diagnostics::capture::clear();
+        let _connection = open_memory_migrated().expect("migrated");
+        let lines = crate::diagnostics::capture::snapshot().join("\n");
+        assert!(
+            lines.contains("event=migration_started"),
+            "expected migration_started, got {lines}"
+        );
+        assert!(
+            lines.contains("event=migration_succeeded"),
+            "expected migration_succeeded, got {lines}"
+        );
+        assert!(
+            lines.contains("event=integrity_check_succeeded"),
+            "expected integrity_check_succeeded, got {lines}"
+        );
+        assert!(!lines.contains("event=migration_failed"));
+        assert!(!lines.contains("Authorization"));
+        assert!(!lines.contains("sk-"));
+    }
+
+    #[test]
+    fn migration_failure_emits_safe_error_code_without_sql_text() {
+        crate::diagnostics::capture::clear();
+        let connection = Connection::open_in_memory().expect("memory");
+        connection
+            .execute_batch(
+                "CREATE TABLE IF NOT EXISTS schema_migrations (
+                    version TEXT PRIMARY KEY NOT NULL,
+                    applied_at TEXT NOT NULL
+                );",
+            )
+            .expect("schema_migrations");
+
+        let version = "0099_bad_sql";
+        let sql = "THIS IS NOT VALID SQL ;;; secret-chapter-body sk-test-key C:\\Users\\secret\\db";
+        diagnostics::emit_info_migration(TARGET_DB, DiagEvent::MigrationStarted, version);
+        let error = match connection.execute_batch(sql) {
+            Ok(()) => panic!("expected SQL failure"),
+            Err(error) => AppError::from(error),
+        };
+        diagnostics::emit_error_migration(TARGET_DB, DiagEvent::MigrationFailed, version, &error);
+
+        let lines = crate::diagnostics::capture::snapshot().join("\n");
+        assert!(lines.contains("event=migration_started"));
+        assert!(lines.contains("event=migration_failed"));
+        assert!(lines.contains("code=DATABASE"));
+        assert!(lines.contains("migration_id=0099_bad_sql"));
+        assert!(!lines.contains("secret-chapter-body"));
+        assert!(!lines.contains("sk-test-key"));
+        assert!(!lines.contains(r"C:\Users"));
+        assert!(!lines.contains("NOT VALID SQL"));
+    }
+
+    #[test]
+    fn integrity_check_failure_emits_event_with_database_code_only() {
+        crate::diagnostics::capture::clear();
+        let error = evaluate_integrity_check_messages(&[
+            "corruption at C:\\Users\\alice\\secret.sqlite with chapter body".into(),
+        ])
+        .expect_err("non-ok");
+        diagnostics::emit_error_code(TARGET_DB, DiagEvent::IntegrityCheckFailed, &error);
+        let lines = crate::diagnostics::capture::snapshot().join("\n");
+        assert!(
+            !lines.contains("event=integrity_check_succeeded"),
+            "unexpected success event in {lines}"
+        );
+        assert!(lines.contains("event=integrity_check_failed"));
+        assert!(lines.contains("code=DATABASE"));
+        assert!(!lines.contains("alice"));
+        assert!(!lines.contains("chapter body"));
+        assert!(!lines.contains("secret.sqlite"));
+    }
+
+    #[test]
+    fn open_and_migrate_success_emits_open_lifecycle_without_paths() {
+        crate::diagnostics::capture::clear();
+        let path = temp_sqlite_path("diag-open-ok");
+        remove_sqlite_files(&path);
+        let connection = open_and_migrate(&path).expect("open");
+        drop(connection);
+        let lines = crate::diagnostics::capture::snapshot().join("\n");
+        assert!(lines.contains("event=database_open_started"));
+        assert!(lines.contains("event=database_open_succeeded"));
+        assert!(lines.contains("event=integrity_check_succeeded"));
+        let path_str = path.to_string_lossy();
+        assert!(
+            !lines.contains(path_str.as_ref()),
+            "log must not contain db path {path_str}; lines={lines}"
+        );
+        remove_sqlite_files(&path);
     }
 }

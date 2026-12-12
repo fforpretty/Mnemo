@@ -32,14 +32,20 @@
   border: 1px solid transparent;
   background: transparent;
   color: inherit;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 0.55rem 0.65rem;
   cursor: pointer;
   font: inherit;
+  transition: background-color var(--motion-fast, 150ms) ease;
 }
 
 .project-search-dialog__hit:hover {
   background: var(--accent-soft);
+}
+
+.project-search-dialog__hit:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .project-search-dialog__hit-kind {

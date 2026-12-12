@@ -8,6 +8,8 @@ desktop.ini
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
+# Regenerable via `uipro init --ai cursor` (keep product design-system/ committed)
+.cursor/skills/
 *.suo
 *.ntvs*
 *.njsproj

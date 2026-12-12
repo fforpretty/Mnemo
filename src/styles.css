@@ -1,25 +1,56 @@
 :root,
 [data-theme="light"] {
-  /* Semantic tokens (DESIGN_SYSTEM.md). Values preserve current Light look. */
-  --color-bg: #f3f1ec;
-  --color-surface: #fbfaf7;
-  --color-surface-raised: #ffffff;
-  --color-surface-secondary: #ebe7df;
-  --color-ink: #1c1b19;
-  --color-ink-muted: #5c5852;
-  --color-border: #d8d2c6;
-  --color-accent: #2f4f4f;
-  --color-accent-soft: #d9e3e3;
-  --color-danger: #9b1c1c;
-  --color-success: #1f6b3a;
-  --color-focus: var(--color-accent);
-  --color-scrim: rgb(28 27 25 / 35%);
-  --font-ui: "Segoe UI", system-ui, sans-serif;
-  --font-prose: "Segoe UI", system-ui, sans-serif;
+  /* Minimal Swiss Workbench — aligned with design-system/mnemo/tokens.css */
+  --color-primary: #0d9488;
+  --color-on-primary: #ffffff;
+  --color-secondary: #14b8a6;
+  --color-cta: #ea580c;
+  --color-on-cta: #ffffff;
+  --color-background: #f4f8f7;
+  --color-foreground: #134e4a;
+  --color-card: #ffffff;
+  --color-muted: #e8f1f4;
+  --color-muted-foreground: #475569;
+  --color-destructive: #dc2626;
+  --color-on-destructive: #ffffff;
+  --color-ring: #0d9488;
+
+  --color-bg: var(--color-background);
+  --color-surface: #fafcfc;
+  --color-surface-raised: var(--color-card);
+  --color-surface-secondary: var(--color-muted);
+  --color-ink: var(--color-foreground);
+  --color-ink-muted: var(--color-muted-foreground);
+  --color-border: #c8d9d6;
+  --color-accent: var(--color-primary);
+  --color-accent-soft: #d5f5f0;
+  --color-danger: var(--color-destructive);
+  --color-success: #0f766e;
+  --color-focus: var(--color-ring);
+  --color-scrim: rgb(15 31 30 / 45%);
+
+  --font-ui: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC",
+    system-ui, sans-serif;
+  --font-prose: var(--font-ui);
+
+  --space-xs: 2px;
+  --space-sm: 4px;
+  --space-md: 8px;
+  --space-lg: 12px;
+  --space-xl: 16px;
+  --space-2xl: 24px;
+  --space-3xl: 32px;
+
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;
-  --shadow-float: 0 1px 2px rgb(28 27 25 / 6%);
+  --shadow-sm: 0 1px 2px rgb(15 31 30 / 5%);
+  --shadow-md: 0 4px 6px rgb(15 31 30 / 8%);
+  --shadow-lg: 0 10px 15px rgb(15 31 30 / 10%);
+  --shadow-float: var(--shadow-lg);
+  --motion-fast: 150ms;
+  --motion-base: 200ms;
+  --ease-standard: ease;
 
   /* Legacy aliases — existing rules keep using these names. */
   --bg: var(--color-bg);
@@ -34,33 +65,63 @@
   --danger: var(--color-danger);
   --ok: var(--color-success);
   --radius: var(--radius-lg);
-  --shadow: var(--shadow-float);
+  --shadow: none;
   --sidebar-width: 220px;
-  --header-height: 64px;
+  --header-height: 56px;
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  /* Same token set as Light; values from the prior dark palette. */
-  --color-bg: #161513;
-  --color-surface: #1e1c19;
-  --color-surface-raised: #26231f;
-  --color-surface-secondary: #12110f;
-  --color-ink: #f0ece4;
-  --color-ink-muted: #a39e94;
-  --color-border: #3a3530;
-  --color-accent: #8fb8b8;
-  --color-accent-soft: #243333;
-  --color-danger: #f0a0a0;
-  --color-success: #7dca9a;
-  --color-focus: var(--color-accent);
+  --color-primary: #2dd4bf;
+  --color-on-primary: #042f2e;
+  --color-secondary: #5eead4;
+  --color-cta: #fb923c;
+  --color-on-cta: #1c1917;
+  --color-background: #0c1413;
+  --color-foreground: #e7f5f2;
+  --color-card: #1a2a28;
+  --color-muted: #12201e;
+  --color-muted-foreground: #94a8a4;
+  --color-destructive: #f87171;
+  --color-on-destructive: #1c1917;
+  --color-ring: #2dd4bf;
+
+  --color-bg: var(--color-background);
+  --color-surface: #12201e;
+  --color-surface-raised: var(--color-card);
+  --color-surface-secondary: #0a100f;
+  --color-ink: var(--color-foreground);
+  --color-ink-muted: var(--color-muted-foreground);
+  --color-border: #2a3f3c;
+  --color-accent: var(--color-primary);
+  --color-accent-soft: #1a3330;
+  --color-danger: var(--color-destructive);
+  --color-success: #5eead4;
+  --color-focus: var(--color-ring);
   --color-scrim: rgb(0 0 0 / 55%);
-  --font-ui: "Segoe UI", system-ui, sans-serif;
-  --font-prose: "Segoe UI", system-ui, sans-serif;
+
+  --font-ui: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC",
+    system-ui, sans-serif;
+  --font-prose: var(--font-ui);
+
+  --space-xs: 2px;
+  --space-sm: 4px;
+  --space-md: 8px;
+  --space-lg: 12px;
+  --space-xl: 16px;
+  --space-2xl: 24px;
+  --space-3xl: 32px;
+
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;
-  --shadow-float: 0 1px 2px rgb(0 0 0 / 35%);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 35%);
+  --shadow-md: 0 4px 6px rgb(0 0 0 / 40%);
+  --shadow-lg: 0 10px 15px rgb(0 0 0 / 45%);
+  --shadow-float: var(--shadow-lg);
+  --motion-fast: 150ms;
+  --motion-base: 200ms;
+  --ease-standard: ease;
 
   --bg: var(--color-bg);
   --surface: var(--color-surface);
@@ -74,7 +135,7 @@
   --danger: var(--color-danger);
   --ok: var(--color-success);
   --radius: var(--radius-lg);
-  --shadow: var(--shadow-float);
+  --shadow: none;
   color-scheme: dark;
 }
 
@@ -96,6 +157,7 @@ body {
   color: var(--text);
   background: var(--bg);
   line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
 }
 
 button,
@@ -108,17 +170,23 @@ select {
 button {
   border: 1px solid var(--border);
   background: var(--surface-raised);
-  border-radius: 6px;
-  padding: 0.45rem 0.85rem;
+  border-radius: var(--radius-md);
+  padding: 0.4rem 0.75rem;
   cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard);
 }
 
 button:hover:not(:disabled) {
   border-color: var(--accent);
+  background: var(--color-accent-soft);
 }
 
 button:active:not(:disabled) {
   background-color: var(--color-accent-soft);
+  border-color: var(--accent);
 }
 
 button:disabled,
@@ -126,7 +194,7 @@ select:disabled,
 input:disabled,
 textarea:disabled {
   color: var(--color-ink-muted);
-  background-color: var(--color-surface);
+  background-color: var(--color-muted);
   border-color: var(--color-border);
   cursor: not-allowed;
   opacity: 1;
@@ -139,6 +207,15 @@ textarea:disabled {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
   .writing-split__handle::after {
     transition: none;
   }
@@ -155,8 +232,8 @@ textarea:disabled {
 .sidebar {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
-  padding: 1.25rem 0.85rem;
+  gap: var(--space-2xl);
+  padding: var(--space-xl) var(--space-lg);
   background: var(--sidebar-bg);
   border-right: 1px solid var(--border);
 }
@@ -164,8 +241,8 @@ textarea:disabled {
 .sidebar__brand {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
-  padding: 0 0.5rem;
+  gap: var(--space-md);
+  padding: 0 var(--space-sm);
 }
 
 .sidebar__brand-mark {
@@ -175,8 +252,8 @@ textarea:disabled {
   width: 1.75rem;
   height: 1.75rem;
   border-radius: var(--radius-md);
-  background: var(--accent);
-  color: var(--surface-raised);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
   font-size: 0.85rem;
   font-weight: 650;
 }
@@ -185,12 +262,13 @@ textarea:disabled {
   font-size: 1.05rem;
   font-weight: 650;
   letter-spacing: 0.01em;
+  color: var(--color-ink);
 }
 
 .sidebar__nav {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--space-sm);
 }
 
 .sidebar__link {
@@ -200,12 +278,16 @@ textarea:disabled {
   background: transparent;
   text-align: left;
   border-radius: var(--radius-md);
-  padding: 0.55rem 0.7rem;
+  padding: 0.5rem 0.65rem;
   color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard);
 }
 
 .sidebar__link:hover {
-  background: rgb(28 27 25 / 4%);
+  background: var(--color-accent-soft);
   color: var(--text);
   border-color: transparent;
 }
@@ -217,7 +299,7 @@ textarea:disabled {
 }
 
 .sidebar__link-label {
-  font-size: 0.95rem;
+  font-size: 0.9rem;
 }
 
 .app-shell__main {
@@ -231,8 +313,8 @@ textarea:disabled {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 0 1.5rem;
+  gap: var(--space-xl);
+  padding: 0 var(--space-xl);
   border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
@@ -243,27 +325,29 @@ textarea:disabled {
 
 .app-header__title {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: 1.05rem;
   font-weight: 650;
+  color: var(--color-ink);
 }
 
 .app-header__description {
-  margin: 0.15rem 0 0;
+  margin: 0.1rem 0 0;
   color: var(--text-muted);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
 }
 
 .app-header__actions {
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  gap: 0.45rem;
+  gap: var(--space-md);
 }
 
 .app-shell__content {
   min-height: 0;
   overflow: auto;
-  padding: 1.25rem 1.5rem 1.75rem;
+  padding: var(--space-xl) var(--space-xl) var(--space-2xl);
+  scroll-padding-top: var(--header-height);
 }
 
 .page-stack {
@@ -296,9 +380,9 @@ textarea:disabled {
 .panel {
   background: var(--surface-raised);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 1rem 1.1rem;
+  border-radius: var(--radius-lg);
+  box-shadow: none;
+  padding: var(--space-xl) var(--space-xl);
   min-height: 0;
 }
 
@@ -440,7 +524,7 @@ body.is-resizing-split textarea {
 .knowledge-workspace {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--space-lg);
   height: 100%;
   min-height: 0;
 }
@@ -450,44 +534,50 @@ body.is-resizing-split textarea {
   box-shadow: none;
 }
 
-/* Knowledge-local button hierarchy — does not redefine global `button`. */
-.knowledge-workspace .button--secondary {
-  background: transparent;
-  font-size: 0.85rem;
-  padding: 0.35rem 0.65rem;
+/* Shared button variants (teal primary; danger outline). */
+.button--primary {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
 }
 
-.knowledge-workspace .button--secondary:hover:not(:disabled) {
-  background: var(--color-accent-soft);
-  border-color: var(--color-accent);
-}
-
-.knowledge-workspace .button--primary {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: var(--color-surface-raised);
-}
-
-.knowledge-workspace .button--primary:hover:not(:disabled) {
-  border-color: var(--color-accent);
+.button--primary:hover:not(:disabled) {
+  border-color: var(--color-primary);
   filter: brightness(1.06);
 }
 
-.knowledge-workspace .button--primary:active:not(:disabled) {
-  background-color: var(--color-accent);
+.button--primary:active:not(:disabled) {
+  background-color: var(--color-primary);
   filter: brightness(0.94);
 }
 
-.knowledge-workspace .button--danger {
-  color: var(--color-danger);
+.button--secondary {
   background: transparent;
-  font-size: 0.85rem;
-  padding: 0.35rem 0.65rem;
+  border-color: var(--color-border);
+  color: var(--color-ink);
 }
 
-.knowledge-workspace .button--danger:hover:not(:disabled) {
-  border-color: var(--color-danger);
+.button--secondary:hover:not(:disabled) {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.button--danger {
+  color: var(--color-danger);
   background: transparent;
+  border-color: var(--color-danger);
+}
+
+.button--danger:hover:not(:disabled) {
+  border-color: var(--color-danger);
+  background: color-mix(in srgb, var(--color-danger) 12%, transparent);
+}
+
+.knowledge-workspace .button--secondary,
+.knowledge-workspace .button--danger {
+  font-size: 0.85rem;
+  padding: 0.35rem 0.65rem;
 }
 
 .knowledge-workspace__header {
@@ -837,10 +927,16 @@ body.is-resizing-split textarea {
   overflow: auto;
 }
 
+.settings-page .panel {
+  padding: var(--space-xl);
+}
+
 .settings-group .settings-note {
-  margin: 0 0 0.85rem;
+  margin: 0 0 var(--space-lg);
   color: var(--text-muted);
-  font-size: 0.9rem;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  max-width: 42rem;
 }
 
 .settings-field {
@@ -1024,23 +1120,6 @@ body.is-resizing-split textarea {
   flex-shrink: 0;
 }
 
-/* Browse list primary action — scoped; does not redefine global buttons. */
-.project-list__actions .button--primary {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: var(--color-surface-raised);
-}
-
-.project-list__actions .button--primary:hover:not(:disabled) {
-  border-color: var(--color-accent);
-  filter: brightness(1.06);
-}
-
-.project-list__actions .button--primary:active:not(:disabled) {
-  background-color: var(--color-accent);
-  filter: brightness(0.94);
-}
-
 .project-list-page__note {
   margin: 0 0 0.65rem;
   color: var(--text-muted);
@@ -1168,11 +1247,22 @@ body.is-resizing-split textarea {
   max-width: 100%;
   box-sizing: border-box;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--surface);
   padding: 0.45rem 0.55rem;
   font: inherit;
   color: inherit;
+  transition:
+    border-color var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard);
+}
+
+.field input:focus-visible,
+.field select:focus-visible,
+.field textarea:focus-visible {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 20%, transparent);
+  outline: none;
 }
 
 .field textarea {
@@ -1183,10 +1273,10 @@ body.is-resizing-split textarea {
 .dialog-backdrop {
   position: fixed;
   inset: 0;
-  background: rgb(28 27 25 / 35%);
+  background: var(--color-scrim);
   display: grid;
   place-items: center;
-  padding: 1rem;
+  padding: var(--space-xl);
   z-index: 40;
 }
 
@@ -1194,9 +1284,9 @@ body.is-resizing-split textarea {
   width: min(28rem, 100%);
   background: var(--surface-raised);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 1.1rem 1.2rem 1.2rem;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-float);
+  padding: var(--space-xl) var(--space-xl) var(--space-xl);
 }
 
 .dialog--wide {
@@ -1250,8 +1340,10 @@ body.is-resizing-split textarea {
 }
 
 .dialog__title {
-  margin: 0 0 0.85rem;
+  margin: 0 0 var(--space-lg);
   font-size: 1.05rem;
+  font-weight: 650;
+  color: var(--color-ink);
 }
 
 .dialog__form {
@@ -1494,7 +1586,10 @@ body.is-resizing-split textarea {
 
 .milkdown-chapter__surface .ProseMirror {
   min-height: 14rem;
-  line-height: 1.55;
+  font-family: var(--font-prose);
+  font-size: 1.05rem;
+  line-height: 1.6;
+  max-width: 72ch;
 }
 
 .milkdown-chapter__surface .ProseMirror:focus,

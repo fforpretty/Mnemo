@@ -282,7 +282,7 @@ An AI assistant that can answer questions from the user's project materials with
 
 Tasks:
 
-- [ ] Improve UI consistency.
+- [ ] Improve UI consistency — **Minimal Swiss Workbench** overhaul via ui-ux-pro-max (`docs/DESIGN_SYSTEM.md` v1.0, ADR-027); replace Editorial Workbench / Hallmark.
 - [ ] Improve keyboard shortcuts.
 - [ ] Improve editor experience.
 - [ ] Add application logging where it helps diagnosis.

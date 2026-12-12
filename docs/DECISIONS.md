@@ -1,7 +1,7 @@
 # Mnemo — Architecture Decisions
 
-**Version:** 0.2  
-**Status:** Through Phase 5.4 (AI MVP implemented; Phase 5.5 regression outstanding)
+**Version:** 0.3  
+**Status:** Through Phase 5.4 (AI MVP); UI contract ADR-027 (Minimal Swiss Workbench)
 
 This file records choices that other documents depend on. Update it when a decision changes. Do not treat it as a backlog of features.
 
@@ -492,4 +492,24 @@ Mutex-only coordination matches the existing single-connection command model. `O
 **Why:** Existing search + get APIs are enough for a honest “grounded” MVP. Hard limits control cost and prompt size. Separating untrusted text reduces instruction-override risk without a heavy security agent.
 
 **Not decided here:** Exact prompt wording; per-field weighting (title vs body); user-visible “confidence”; multilingual prompt variants; raising limits when FTS5 arrives.
+
+---
+
+## ADR-027 — UI overhaul via ui-ux-pro-max (Minimal Swiss Workbench)
+
+**Status:** Accepted. **In progress** (branch `feat/ui-overhaul-uupm`).
+
+**Decision:**
+
+1. **Supersede** the Phase 6.1-B “Editorial Workbench” design contract and **stop using Hallmark** as a design or lint authority.
+2. Adopt **[ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)** for style/palette/UX guidance. Persist skill output under `design-system/mnemo/`; product contract is `docs/DESIGN_SYSTEM.md`.
+3. Locked style: **Minimalism & Swiss Style** (dials: variance 3, motion 2, density 8). Product name: **Minimal Swiss Workbench**.
+4. **Filter** skill landing/demo patterns and glass/blur chrome; keep Teal primary with softened neutrals for long writing sessions.
+5. **Keep** React + hand-authored CSS (`src/styles.css`). Do **not** introduce Tailwind or shadcn in this overhaul.
+6. **Keep** system UI fonts for local-first/offline; do not bundle Google Fonts in MVP.
+7. Behavior, DB, AI prompts, and backup/restore semantics stay unchanged unless a separate ADR says otherwise.
+
+**Why:** User requested a full visual reset guided by ui-ux-pro-max, without Hallmark. Hand CSS preserves the existing component class system and avoids a mid-flight framework migration on Tauri Windows.
+
+**Not decided here:** Bundling a licensed webfont later; optional Tailwind ADR; macOS/Linux chrome specifics.
 

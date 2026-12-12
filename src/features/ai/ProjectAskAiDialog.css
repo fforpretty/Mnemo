@@ -56,16 +56,22 @@
   width: 100%;
   text-align: left;
   padding: 0.55rem 0.65rem;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border: 1px solid transparent;
   background: transparent;
   color: inherit;
   cursor: pointer;
   font: inherit;
+  transition: background-color var(--motion-fast, 150ms) ease;
 }
 
 .project-ask-ai-dialog__source:hover:not(:disabled) {
   background: var(--accent-soft);
+}
+
+.project-ask-ai-dialog__source:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .project-ask-ai-dialog__source:disabled {

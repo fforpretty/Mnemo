@@ -101,7 +101,7 @@ export const enUS = {
     "Restore succeeded. Applied migrations: {applied}; known migrations: {known}.",
   "settings.data.backupSuccess": "Backup succeeded.",
   "settings.data.title": "Data",
-  "settings.data.description": "Local database, backup, and diagnostics.",
+  "settings.data.description": "Local database backup and restore.",
   "settings.data.note":
     "Backup copies the live database to a file you choose. Restore replaces the live database from a backup after confirmation.",
   "settings.data.backup": "Backup",
@@ -112,27 +112,12 @@ export const enUS = {
   "settings.data.backupDialogTitle": "Backup database",
   "settings.data.restoreDialogTitle": "Restore database",
   "settings.data.sqliteFilter": "SQLite database",
-  "settings.data.probeNote": "Phase 0 health probes remain available here.",
-  "settings.data.ping": "Ping Rust",
-  "settings.data.testSqlite": "Test SQLite",
-  "settings.data.probeIdle": "Diagnostics idle.",
-  "settings.data.probeRunning": "Running {action}…",
-  "settings.data.probeAction.ping": "ping",
-  "settings.data.probeAction.database": "database",
-  "settings.data.probeOk": "OK",
-  "settings.data.probeFailed": "Failed",
-  "settings.data.sqliteOk": "SQLite round-trip succeeded.",
-  "settings.data.sqliteMismatch": "SQLite round-trip mismatch.",
-  "settings.data.probePath": "Path: {path}",
-  "settings.data.probeValues": "Wrote {written}, read {read}",
-  "settings.data.probeError":
-    "Diagnostics failed. Please try again.",
 
   "settings.appearance.title": "Appearance",
   "settings.appearance.description":
-    "Theme and density controls will live here.",
+    "Choose light, dark, or follow the system.",
   "settings.appearance.note":
-    "Theme persistence arrives with AppSettings. Light theme is active; dark tokens are reserved in CSS.",
+    "Theme preference is stored on this device. With System, the UI follows the OS light/dark setting.",
   "settings.appearance.theme": "Theme",
   "settings.appearance.theme.light": "Light",
   "settings.appearance.theme.dark": "Dark",
@@ -149,7 +134,10 @@ export const enUS = {
   "settings.editor.description":
     "Markdown editor and autosave preferences.",
   "settings.editor.note":
-    "Editor options will connect after the writing module ships.",
+    "With autosave off, chapters stay dirty until you save manually.",
+  "settings.editor.autosaveEnabled": "Autosave",
+  "settings.editor.autosaveHint":
+    "When on, chapter edits save automatically after a short delay. When off, only manual save writes to disk.",
   "settings.editor.autosaveDelay": "Autosave delay (ms)",
 
   "settings.ai.sectionTitle": "AI Provider",
@@ -284,6 +272,9 @@ export const enUS = {
   "writing.projects.archived": "Archived",
   "writing.projects.archiveConfirm":
     "Archive “{name}”? It will leave the active list but will not be deleted.",
+  "writing.projects.delete": "Delete",
+  "writing.projects.deleteConfirm":
+    "Permanently delete “{name}”? Volumes, chapters, knowledge entries, and relationships under this project will be removed and cannot be recovered.",
   "writing.projects.opening": "Opening project…",
   "writing.projects.create": "Create project",
   "writing.projects.edit": "Edit project",

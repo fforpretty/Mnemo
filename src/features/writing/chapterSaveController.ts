@@ -7,6 +7,11 @@ export type ChapterSaveStatus = "clean" | "dirty" | "saving" | "error";
 export type ChapterSaveControllerDeps = {
   debounceMs?: number;
   retryDelaysMs?: readonly number[];
+  /**
+   * When false, `schedule()` marks dirty but does not debounce-autosave.
+   * Manual `saveNow` / leave `flush` still persist. Defaults to true.
+   */
+  isAutosaveEnabled?: () => boolean;
   getDraft: () => string;
   getBaseline: () => string;
   /** Persist a content snapshot. Must reject/throw on failure. */
@@ -204,6 +209,12 @@ export function createChapterSaveController(
 
     deps.onStatusChange?.("dirty");
     clearDebounce();
+
+    const autosaveOn = deps.isAutosaveEnabled?.() ?? true;
+    if (!autosaveOn) {
+      return;
+    }
+
     debounceTimer = setTimeout(() => {
       debounceTimer = null;
       if (gen !== generation) {

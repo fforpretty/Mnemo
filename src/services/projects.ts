@@ -33,3 +33,7 @@ export function updateProject(payload: UpdateProjectPayload): Promise<Project> {
 export function archiveProject(id: string): Promise<Project> {
   return invokeCommand<Project>("archive_project", { id });
 }
+
+export function deleteProject(id: string): Promise<void> {
+  return invokeCommand<void>("delete_project", { id });
+}

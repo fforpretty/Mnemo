@@ -1,11 +1,22 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { PageHeader } from "../components/PageHeader";
+import { Switch } from "../components/Switch";
 import { getLocale, useLocale, useT } from "../i18n";
-import { checkDatabase, pingBackend } from "../services/app";
+import {
+  getAutosaveEnabled,
+  setAndPersistAutosaveEnabled,
+  subscribeAutosaveEnabled,
+} from "../preferences/autosaveStore";
+import {
+  getThemePreference,
+  setAndPersistThemePreference,
+  subscribeThemePreference,
+  type ThemePreference,
+} from "../preferences/themeStore";
 import { backupDatabase } from "../services/backup";
 import { restoreDatabase } from "../services/restore";
-import type { DbHealthResponse, PingResponse, RestoreReport } from "../types/commands";
+import type { RestoreReport } from "../types/commands";
 import { AiProviderSettingsSection } from "./AiProviderSettingsSection";
 import {
   defaultBackupFileName,
@@ -18,13 +29,6 @@ import {
   applyLanguageSelection,
   LANGUAGE_OPTIONS,
 } from "./settingsLanguage";
-
-type ProbeStatus =
-  | { kind: "idle" }
-  | { kind: "loading"; action: "ping" | "database" }
-  | { kind: "ping"; value: PingResponse }
-  | { kind: "db"; value: DbHealthResponse }
-  | { kind: "error"; error: unknown };
 
 type DataOpStatus =
   | { kind: "idle" }
@@ -44,35 +48,28 @@ export function SettingsPage({
 }: SettingsPageProps) {
   const t = useT();
   const { locale, setLocale } = useLocale();
-  const [probe, setProbe] = useState<ProbeStatus>({ kind: "idle" });
+  const [theme, setTheme] = useState<ThemePreference>(() => getThemePreference());
+  const [autosaveEnabled, setAutosaveEnabled] = useState(() =>
+    getAutosaveEnabled(),
+  );
   const [dataOp, setDataOp] = useState<DataOpStatus>({ kind: "idle" });
   const dataBusyRef = useRef(false);
+  const autosaveSwitchId = useId();
+  const autosaveHintId = useId();
+
+  useEffect(() => {
+    return subscribeThemePreference(setTheme);
+  }, []);
+
+  useEffect(() => {
+    return subscribeAutosaveEnabled(setAutosaveEnabled);
+  }, []);
 
   function sqliteFilter() {
     return {
       name: t("settings.data.sqliteFilter"),
       extensions: ["sqlite", "db"],
     };
-  }
-
-  async function runPing() {
-    setProbe({ kind: "loading", action: "ping" });
-    try {
-      const value = await pingBackend();
-      setProbe({ kind: "ping", value });
-    } catch (error) {
-      setProbe({ kind: "error", error });
-    }
-  }
-
-  async function runDbHealth() {
-    setProbe({ kind: "loading", action: "database" });
-    try {
-      const value = await checkDatabase();
-      setProbe({ kind: "db", value });
-    } catch (error) {
-      setProbe({ kind: "error", error });
-    }
   }
 
   async function runBackup() {
@@ -154,7 +151,20 @@ export function SettingsPage({
         <p className="settings-note">{t("settings.appearance.note")}</p>
         <label className="settings-field">
           <span>{t("settings.appearance.theme")}</span>
-          <select disabled defaultValue="light" aria-disabled="true">
+          <select
+            value={theme}
+            aria-label={t("settings.appearance.theme")}
+            onChange={(event) => {
+              const next = event.target.value;
+              if (
+                next === "light" ||
+                next === "dark" ||
+                next === "system"
+              ) {
+                setAndPersistThemePreference(next);
+              }
+            }}
+          >
             <option value="light">
               {t("settings.appearance.theme.light")}
             </option>
@@ -191,16 +201,25 @@ export function SettingsPage({
         title={t("settings.editor.title")}
         description={t("settings.editor.description")}
       >
-        <p className="settings-note">{t("settings.editor.note")}</p>
-        <label className="settings-field">
-          <span>{t("settings.editor.autosaveDelay")}</span>
-          <input
-            type="number"
-            disabled
-            defaultValue={800}
-            aria-disabled="true"
+        <div className="settings-pref-row">
+          <div className="settings-pref-row__copy">
+            <label
+              className="settings-pref-row__label"
+              htmlFor={autosaveSwitchId}
+            >
+              {t("settings.editor.autosaveEnabled")}
+            </label>
+            <p className="settings-pref-row__hint" id={autosaveHintId}>
+              {t("settings.editor.autosaveHint")}
+            </p>
+          </div>
+          <Switch
+            id={autosaveSwitchId}
+            checked={autosaveEnabled}
+            aria-describedby={autosaveHintId}
+            onCheckedChange={setAndPersistAutosaveEnabled}
           />
-        </label>
+        </div>
       </SettingsGroup>
 
       <SettingsGroup
@@ -232,17 +251,6 @@ export function SettingsPage({
           </button>
         </div>
         <DataOpView status={dataOp} />
-
-        <p className="settings-note">{t("settings.data.probeNote")}</p>
-        <div className="settings-actions">
-          <button type="button" onClick={() => void runPing()}>
-            {t("settings.data.ping")}
-          </button>
-          <button type="button" onClick={() => void runDbHealth()}>
-            {t("settings.data.testSqlite")}
-          </button>
-        </div>
-        <ProbeView status={probe} />
       </SettingsGroup>
 
       <SettingsGroup
@@ -282,60 +290,6 @@ function SettingsGroup({
       <PageHeader title={title} description={description} />
       {children}
     </section>
-  );
-}
-
-function ProbeView({ status }: { status: ProbeStatus }) {
-  const t = useT();
-
-  if (status.kind === "idle") {
-    return <p className="status">{t("settings.data.probeIdle")}</p>;
-  }
-  if (status.kind === "loading") {
-    const actionLabel =
-      status.action === "ping"
-        ? t("settings.data.probeAction.ping")
-        : t("settings.data.probeAction.database");
-    return (
-      <p className="status">
-        {t("settings.data.probeRunning", { action: actionLabel })}
-      </p>
-    );
-  }
-  if (status.kind === "error") {
-    return (
-      <p className="status status--error">
-        {t("settings.data.probeError")}
-      </p>
-    );
-  }
-  if (status.kind === "ping") {
-    return (
-      <p className="status status--ok">
-        {status.value.ok
-          ? t("settings.data.probeOk")
-          : t("settings.data.probeFailed")}{" "}
-        — {status.value.message}
-      </p>
-    );
-  }
-  return (
-    <div
-      className={status.value.ok ? "status status--ok" : "status status--error"}
-    >
-      <p>
-        {status.value.ok
-          ? t("settings.data.sqliteOk")
-          : t("settings.data.sqliteMismatch")}
-      </p>
-      <p>{t("settings.data.probePath", { path: status.value.db_path })}</p>
-      <p>
-        {t("settings.data.probeValues", {
-          written: status.value.written_value,
-          read: status.value.read_value,
-        })}
-      </p>
-    </div>
   );
 }
 

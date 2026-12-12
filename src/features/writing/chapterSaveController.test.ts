@@ -18,6 +18,7 @@ type Harness = {
 
 function createHarness(options?: {
   persistImpl?: (snapshot: string) => Promise<void>;
+  isAutosaveEnabled?: () => boolean;
 }): Harness {
   let draft = "";
   let baseline = "";
@@ -37,6 +38,7 @@ function createHarness(options?: {
     getDraft: () => draft,
     getBaseline: () => baseline,
     persist,
+    isAutosaveEnabled: options?.isAutosaveEnabled,
     onStatusChange: (status) => {
       statuses.push(status);
     },
@@ -91,6 +93,25 @@ describe("createChapterSaveController", () => {
     expect(h.persist).toHaveBeenCalledTimes(1);
     expect(h.persist).toHaveBeenCalledWith("a");
     expect(h.getBaseline()).toBe("a");
+    expect(h.statuses.at(-1)).toBe("clean");
+  });
+
+  it("skips autosave when disabled but still allows saveNow", async () => {
+    const h = createHarness({
+      isAutosaveEnabled: () => false,
+    });
+    h.edit("draft");
+    expect(h.statuses.at(-1)).toBe("dirty");
+
+    await vi.advanceTimersByTimeAsync(800);
+    await flushMicrotasks();
+    expect(h.persist).not.toHaveBeenCalled();
+    expect(h.statuses.at(-1)).toBe("dirty");
+
+    const ok = await h.controller.saveNow();
+    expect(ok).toBe(true);
+    expect(h.persist).toHaveBeenCalledTimes(1);
+    expect(h.persist).toHaveBeenCalledWith("draft");
     expect(h.statuses.at(-1)).toBe("clean");
   });
 

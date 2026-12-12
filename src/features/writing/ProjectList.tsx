@@ -13,6 +13,7 @@ type ProjectListProps = {
   onOpen: (project: Project) => void;
   onEdit: (project: Project) => void;
   onArchive: (project: Project) => void;
+  onDelete: (project: Project) => void;
   /** Omit when the shell page title already names the surface. */
   title?: string | null;
   /** Short operational note; prefer omitting if shell description covers it. */
@@ -31,6 +32,7 @@ export function ProjectList({
   onOpen,
   onEdit,
   onArchive,
+  onDelete,
   title = null,
   description = null,
   note = null,
@@ -147,6 +149,13 @@ export function ProjectList({
                       {archived
                         ? t("writing.projects.archived")
                         : t("writing.projects.archive")}
+                    </button>
+                    <button
+                      type="button"
+                      className="button--danger"
+                      onClick={() => onDelete(project)}
+                    >
+                      {t("writing.projects.delete")}
                     </button>
                   </div>
                 </li>

@@ -20,8 +20,12 @@ export function Sidebar({
   return (
     <aside className="sidebar" aria-label={t("nav.aria.primary")}>
       <div className="sidebar__brand">
-        <span className="sidebar__brand-mark">M</span>
-        <span className="sidebar__brand-name">Mnemo</span>
+        <span className="sidebar__brand-mark" aria-hidden="true">
+          M
+        </span>
+        <div className="sidebar__brand-text">
+          <span className="sidebar__brand-name">Mnemo</span>
+        </div>
       </div>
       <nav className="sidebar__nav">
         {items.map((item) => {
@@ -36,6 +40,7 @@ export function Sidebar({
               disabled={disabled}
               onClick={() => onNavigate(item.id)}
             >
+              <span className="sidebar__link-indicator" aria-hidden="true" />
               <span className="sidebar__link-label">{item.label}</span>
             </button>
           );

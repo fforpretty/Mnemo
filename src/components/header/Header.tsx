@@ -28,12 +28,20 @@ export function Header({
       {showActions ? (
         <div className="app-header__actions">
           {searchAvailable ? (
-            <button type="button" onClick={onOpenSearch}>
+            <button
+              type="button"
+              className="button--ghost button--sm"
+              onClick={onOpenSearch}
+            >
               {t("header.search")}
             </button>
           ) : null}
           {askAiAvailable ? (
-            <button type="button" onClick={onOpenAskAi}>
+            <button
+              type="button"
+              className="button--quiet button--sm"
+              onClick={onOpenAskAi}
+            >
               {t("header.askAi")}
             </button>
           ) : null}

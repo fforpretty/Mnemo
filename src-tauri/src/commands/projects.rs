@@ -67,3 +67,9 @@ pub fn archive_project(db: State<'_, Db>, id: String) -> Result<Project, Command
     let connection = lock_db(&db)?;
     Ok(project_service::archive_project(&connection, &id)?)
 }
+
+#[tauri::command]
+pub fn delete_project(db: State<'_, Db>, id: String) -> Result<(), CommandError> {
+    let connection = lock_db(&db)?;
+    Ok(project_service::delete_project(&connection, &id)?)
+}

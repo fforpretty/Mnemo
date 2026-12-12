@@ -87,7 +87,7 @@ export const zhHans: Record<MessageKey, string> = {
     "恢复成功。已应用迁移：{applied}；已知迁移：{known}。",
   "settings.data.backupSuccess": "备份成功。",
   "settings.data.title": "数据",
-  "settings.data.description": "本地数据库、备份与诊断。",
+  "settings.data.description": "本地数据库备份与恢复。",
   "settings.data.note":
     "备份会将当前数据库复制到你选择的文件。恢复会在确认后用备份替换当前数据库。",
   "settings.data.backup": "备份",
@@ -98,25 +98,11 @@ export const zhHans: Record<MessageKey, string> = {
   "settings.data.backupDialogTitle": "备份数据库",
   "settings.data.restoreDialogTitle": "恢复数据库",
   "settings.data.sqliteFilter": "SQLite 数据库",
-  "settings.data.probeNote": "此处仍保留 Phase 0 健康检查。",
-  "settings.data.ping": "Ping Rust",
-  "settings.data.testSqlite": "测试 SQLite",
-  "settings.data.probeIdle": "诊断空闲。",
-  "settings.data.probeRunning": "正在运行 {action}…",
-  "settings.data.probeAction.ping": "ping",
-  "settings.data.probeAction.database": "数据库",
-  "settings.data.probeOk": "成功",
-  "settings.data.probeFailed": "失败",
-  "settings.data.sqliteOk": "SQLite 往返测试成功。",
-  "settings.data.sqliteMismatch": "SQLite 往返测试不一致。",
-  "settings.data.probePath": "路径：{path}",
-  "settings.data.probeValues": "写入 {written}，读回 {read}",
-  "settings.data.probeError": "诊断失败，请重试。",
 
   "settings.appearance.title": "外观",
-  "settings.appearance.description": "主题与密度相关控件将放在此处。",
+  "settings.appearance.description": "选择浅色、深色，或跟随系统。",
   "settings.appearance.note":
-    "主题持久化将随 AppSettings 提供。当前为浅色主题；深色令牌已在 CSS 中预留。",
+    "主题偏好保存在本设备。选择「跟随系统」时，会随操作系统的浅色/深色模式切换。",
   "settings.appearance.theme": "主题",
   "settings.appearance.theme.light": "浅色",
   "settings.appearance.theme.dark": "深色",
@@ -131,7 +117,10 @@ export const zhHans: Record<MessageKey, string> = {
 
   "settings.editor.title": "编辑器",
   "settings.editor.description": "Markdown 编辑器与自动保存偏好。",
-  "settings.editor.note": "写作模块就绪后将连接编辑器选项。",
+  "settings.editor.note": "关闭自动保存后，章节仍可手动保存；未保存的更改会保持为草稿状态。",
+  "settings.editor.autosaveEnabled": "自动保存",
+  "settings.editor.autosaveHint":
+    "开启后，编辑章节时会在短暂延迟后自动保存。关闭后仅在你手动保存时写入。",
   "settings.editor.autosaveDelay": "自动保存延迟（毫秒）",
 
   "settings.ai.sectionTitle": "AI 服务商",
@@ -263,6 +252,9 @@ export const zhHans: Record<MessageKey, string> = {
   "writing.projects.archived": "已归档",
   "writing.projects.archiveConfirm":
     "归档「{name}」？它将离开活动列表，但不会被删除。",
+  "writing.projects.delete": "删除",
+  "writing.projects.deleteConfirm":
+    "永久删除「{name}」？该项目下的卷、章节、知识条目与关系将被一并删除，且无法恢复。",
   "writing.projects.opening": "正在打开项目…",
   "writing.projects.create": "创建项目",
   "writing.projects.edit": "编辑项目",

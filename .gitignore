@@ -10,6 +10,9 @@ desktop.ini
 !.vscode/settings.json
 # Regenerable via `uipro init --ai cursor` (keep product design-system/ committed)
 .cursor/skills/
+
+# Local scratch / experiments (not for public repo)
+experiments/
 *.suo
 *.ntvs*
 *.njsproj

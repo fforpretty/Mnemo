@@ -9,6 +9,7 @@ import {
 import { EmptyState } from "../../components/EmptyState";
 import { PageHeader } from "../../components/PageHeader";
 import { getLocale, t, useT } from "../../i18n";
+import { getAutosaveEnabled } from "../../preferences/autosaveStore";
 import { getChapter, saveChapterContent } from "../../services/chapters";
 import type { ChapterSummary } from "../../types/chapter";
 import { resolveFirstMarkdownAccept } from "./chapterDirtyGate";
@@ -190,6 +191,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
 
     useEffect(() => {
       const controller = createChapterSaveController({
+        isAutosaveEnabled: () => getAutosaveEnabled(),
         getDraft: () => draftRef.current,
         getBaseline: () => baselineRef.current,
         persist: async (snapshot) => {

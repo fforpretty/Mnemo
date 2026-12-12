@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use crate::error::AppError;
 use crate::models::{CreateProjectInput, Project, ProjectStatus, UpdateProjectInput};
-use crate::repositories::project_repository;
+use crate::repositories::{project_repository, relationship_repository};
 use crate::time_util::utc_now_iso;
 
 pub fn list_projects(
@@ -104,6 +104,39 @@ pub fn archive_project(connection: &Connection, id: &str) -> Result<Project, App
     })
 }
 
+/// Permanently deletes a project and all project-scoped data.
+/// Built-in global knowledge types are retained. Requires confirmation in the UI.
+pub fn delete_project(connection: &Connection, id: &str) -> Result<(), AppError> {
+    let _existing = get_project(connection, id)?;
+
+    let tx = connection.unchecked_transaction()?;
+    let still_there = project_repository::get_by_id(&tx, id)?
+        .ok_or_else(|| AppError::NotFound(format!("project not found: {id}")))?;
+
+    // Polymorphic relationships have no FK cascade.
+    relationship_repository::delete_for_project(&tx, &still_there.id)?;
+
+    // Entry/tag junction rows cascade when entries or tags are deleted.
+    tx.execute(
+        "DELETE FROM knowledge_entries WHERE project_id = ?1",
+        [&still_there.id],
+    )?;
+    tx.execute("DELETE FROM tags WHERE project_id = ?1", [&still_there.id])?;
+    // Custom types only (`project_id IS NOT NULL`); builtins are global.
+    tx.execute(
+        "DELETE FROM knowledge_types WHERE project_id = ?1",
+        [&still_there.id],
+    )?;
+    // Chapters cascade from volumes.
+    tx.execute(
+        "DELETE FROM volumes WHERE project_id = ?1",
+        [&still_there.id],
+    )?;
+    project_repository::delete(&tx, &still_there.id)?;
+    tx.commit()?;
+    Ok(())
+}
+
 fn normalize_name(name: &str) -> Result<String, AppError> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
@@ -190,5 +223,23 @@ mod tests {
         )
         .expect_err("empty name");
         assert!(matches!(error, AppError::Validation(_)));
+    }
+
+    #[test]
+    fn delete_project_removes_row() {
+        let connection = open_test_db();
+        let created = create_project(
+            &connection,
+            CreateProjectInput {
+                name: "To Delete".to_string(),
+                description: None,
+                status: None,
+            },
+        )
+        .expect("create");
+
+        delete_project(&connection, &created.id).expect("delete");
+        let err = get_project(&connection, &created.id).expect_err("gone");
+        assert!(matches!(err, AppError::NotFound(_)));
     }
 }

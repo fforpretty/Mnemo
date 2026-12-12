@@ -1,105 +1,36 @@
 /**
- * Mnemo design tokens — derived from ui-ux-pro-max MASTER
- * (Minimalism & Swiss Style, teal primary) with desktop writing adaptations.
- * Source of product contract: docs/DESIGN_SYSTEM.md
+ * Cream Gallery tokens — NFT/Museum elegance adapted for Mnemo workbench.
+ * Warm cream walls, espresso ink, bronze CTA. No neon Web3 chrome.
  */
 
 :root,
 [data-theme="light"] {
-  --color-primary: #0d9488;
-  --color-on-primary: #ffffff;
-  --color-secondary: #14b8a6;
-  --color-on-secondary: #0f172a;
-  --color-cta: #ea580c;
-  --color-on-cta: #ffffff;
-  --color-background: #f4f8f7;
-  --color-foreground: #134e4a;
-  --color-card: #ffffff;
-  --color-card-foreground: #134e4a;
-  --color-muted: #e8f1f4;
-  --color-muted-foreground: #475569;
-  --color-border: #c8d9d6;
-  --color-destructive: #dc2626;
-  --color-on-destructive: #ffffff;
-  --color-ring: #0d9488;
-  --color-success: #0f766e;
-  --color-scrim: rgb(15 31 30 / 45%);
-
-  /* App aliases (semantic workbench names) */
-  --color-bg: var(--color-background);
-  --color-surface: #fafcfc;
-  --color-surface-raised: var(--color-card);
-  --color-surface-secondary: var(--color-muted);
-  --color-ink: var(--color-foreground);
-  --color-ink-muted: var(--color-muted-foreground);
-  --color-accent: var(--color-primary);
-  --color-accent-soft: #d5f5f0;
-  --color-danger: var(--color-destructive);
-  --color-focus: var(--color-ring);
-
-  --font-ui: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC",
-    system-ui, sans-serif;
-  --font-prose: var(--font-ui);
-  --font-ref-heading: "Plus Jakarta Sans"; /* design reference only; not bundled */
-
-  --space-xs: 2px;
-  --space-sm: 4px;
-  --space-md: 8px;
-  --space-lg: 12px;
-  --space-xl: 16px;
-  --space-2xl: 24px;
-  --space-3xl: 32px;
-
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-
-  --shadow-sm: 0 1px 2px rgb(15 31 30 / 5%);
-  --shadow-md: 0 4px 6px rgb(15 31 30 / 8%);
-  --shadow-lg: 0 10px 15px rgb(15 31 30 / 10%);
-  --shadow-float: var(--shadow-lg);
-
-  --motion-fast: 150ms;
-  --motion-base: 200ms;
-  --ease-standard: ease;
-
-  --sidebar-width: 220px;
-  --header-height: 56px;
+  --color-primary: #1c1917;
+  --color-on-primary: #fffaf3;
+  --color-cta: #a67c52;
+  --color-background: #f3ebe0;
+  --color-foreground: #1c1917;
+  --color-card: #fffaf3;
+  --color-muted: #ebe1d3;
+  --color-muted-foreground: #7a7164;
+  --color-border: #e0d4c4;
+  --color-sidebar: #ebe2d4;
+  --color-rail: #f4ece2;
+  --color-editor: #fffaf3;
+  --font-prose: "Georgia", "Songti SC", "SimSun", "Noto Serif SC", serif;
 }
 
 [data-theme="dark"] {
-  --color-primary: #2dd4bf;
-  --color-on-primary: #042f2e;
-  --color-secondary: #5eead4;
-  --color-on-secondary: #042f2e;
-  --color-cta: #fb923c;
-  --color-on-cta: #1c1917;
-  --color-background: #0c1413;
-  --color-foreground: #e7f5f2;
-  --color-card: #1a2a28;
-  --color-card-foreground: #e7f5f2;
-  --color-muted: #12201e;
-  --color-muted-foreground: #94a8a4;
-  --color-border: #2a3f3c;
-  --color-destructive: #f87171;
-  --color-on-destructive: #1c1917;
-  --color-ring: #2dd4bf;
-  --color-success: #5eead4;
-  --color-scrim: rgb(0 0 0 / 55%);
-
-  --color-bg: var(--color-background);
-  --color-surface: #12201e;
-  --color-surface-raised: var(--color-card);
-  --color-surface-secondary: #0a100f;
-  --color-ink: var(--color-foreground);
-  --color-ink-muted: var(--color-muted-foreground);
-  --color-accent: var(--color-primary);
-  --color-accent-soft: #1a3330;
-  --color-danger: var(--color-destructive);
-  --color-focus: var(--color-ring);
-
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 35%);
-  --shadow-md: 0 4px 6px rgb(0 0 0 / 40%);
-  --shadow-lg: 0 10px 15px rgb(0 0 0 / 45%);
-  --shadow-float: var(--shadow-lg);
+  --color-primary: #f3ebe0;
+  --color-on-primary: #1c1917;
+  --color-cta: #d4a574;
+  --color-background: #171411;
+  --color-foreground: #f3ebe0;
+  --color-card: #221e19;
+  --color-muted: #1d1915;
+  --color-muted-foreground: #a39a8c;
+  --color-border: #3a332b;
+  --color-sidebar: #12100e;
+  --color-rail: #1c1814;
+  --color-editor: #221e19;
 }

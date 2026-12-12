@@ -101,6 +101,14 @@ pub fn archive(connection: &Connection, id: &str, updated_at: &str) -> Result<()
     Ok(())
 }
 
+pub fn delete(connection: &Connection, id: &str) -> Result<(), AppError> {
+    let changed = connection.execute("DELETE FROM projects WHERE id = ?1", params![id])?;
+    if changed == 0 {
+        return Err(AppError::NotFound(format!("project not found: {id}")));
+    }
+    Ok(())
+}
+
 fn map_project(row: &rusqlite::Row<'_>) -> rusqlite::Result<Project> {
     let status_raw: String = row.get(3)?;
     let status = ProjectStatus::parse(&status_raw).ok_or_else(|| {

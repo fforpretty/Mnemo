@@ -2,6 +2,14 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { App } from "./App";
 import { LocaleProvider } from "./i18n";
+import { bootstrapAutosavePreference } from "./preferences/autosaveStore";
+import {
+  applyResolvedTheme,
+  bootstrapTheme,
+  getThemePreference,
+  resolveTheme,
+  subscribeThemePreference,
+} from "./preferences/themeStore";
 import "@milkdown/kit/prose/view/style/prosemirror.css";
 import "@milkdown/kit/prose/tables/style/tables.css";
 import "./styles.css";
@@ -12,7 +20,33 @@ if (!root) {
   throw new Error("Root element #root was not found.");
 }
 
-document.documentElement.dataset.theme = "light";
+bootstrapTheme();
+bootstrapAutosavePreference();
+
+const media =
+  typeof window !== "undefined"
+    ? window.matchMedia("(prefers-color-scheme: dark)")
+    : null;
+
+function syncSystemTheme(): void {
+  if (getThemePreference() !== "system") {
+    return;
+  }
+  applyResolvedTheme(resolveTheme("system", media));
+}
+
+if (media) {
+  const onChange = () => syncSystemTheme();
+  if (typeof media.addEventListener === "function") {
+    media.addEventListener("change", onChange);
+  } else if (typeof media.addListener === "function") {
+    media.addListener(onChange);
+  }
+}
+
+subscribeThemePreference((preference) => {
+  applyResolvedTheme(resolveTheme(preference, media));
+});
 
 ReactDOM.createRoot(root).render(
   <React.StrictMode>

@@ -182,7 +182,7 @@ Implementation slices:
 Verification:
 
 - [x] **Automated:** `cargo test --lib`, `npm run test`, `npm run typecheck`, `npm run build` covering backup, candidate validation, restore switch/rollback/unavailable, and frontend data-op helpers.
-- [x] **GUI manual acceptance:** Save/Open cancel paths; Backup success/failure; Restore confirm cancel; validation / `RESTORE_ABORTED` / `RESTORE_ROLLED_BACK` / success cleanup; restore-busy navigation lock; Ping / Test SQLite.
+- [x] **GUI manual acceptance:** Save/Open cancel paths; Backup success/failure; Restore confirm cancel; validation / `RESTORE_ABORTED` / `RESTORE_ROLLED_BACK` / success cleanup; restore-busy navigation lock. (Phase 0 Ping / Test SQLite UI later removed from Settings for release.)
 
 ### 4.4 FTS5 Optimization
 

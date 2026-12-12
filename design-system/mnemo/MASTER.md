@@ -10,16 +10,16 @@
 **Generated:** 2026-12-12 19:28:32
 **Category:** Productivity Tool / Notes & Writing App
 **Design Dials:** Variance 3/10 (Centered / Minimal) | Motion 2/10 (Subtle) | Density 8/10 (Dense / Dashboard)
-**Locked style:** Minimalism & Swiss Style → product name **Minimal Swiss Workbench**
+**Locked style:** NFT Art Gallery / Museum elegance → product name **Cream Gallery**
 
 ### Product overrides (required)
 
-1. **Reject** landing “Product Demo + Features” / hero / CTA-band layout — use **app shell** only.
-2. Soften background to `#F4F8F7` and border to `#C8D9D6` (long writing sessions; avoid loud mint).
-3. Daily primary actions use **teal** (`--color-primary`); orange `#EA580C` is `--color-cta` only.
-4. **Do not** ship Plus Jakarta Sans webfont; map to system UI stack (local-first).
-5. **No** modal `backdrop-filter` blur / glassmorphism.
-6. Tokens file: `design-system/mnemo/tokens.css`.
+1. **Reject** landing / minting / neon Web3 chrome — keep **app shell** only; gallery *mood*, not marketplace.
+2. Cream walls `#F3EBE0` / `#FFFAF3`; espresso ink `#1C1917`; bronze CTA `#A67C52` sparingly.
+3. Sharp gallery frames (low radius); hairline borders; minimal shadow.
+4. Prose may use system serif (Georgia + CJK); **do not** ship Poiret One / Didact Gothic webfonts.
+5. **No** modal `backdrop-filter` blur / glassmorphism / aurora.
+6. Tokens file: `design-system/mnemo/tokens.css`. Contract: `docs/DESIGN_SYSTEM.md` v1.1.
 
 ---
 

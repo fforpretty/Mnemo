@@ -9,6 +9,7 @@ import { ProjectList } from "../features/writing/ProjectList";
 import {
   archiveProject,
   createProject,
+  deleteProject,
   getProject,
   listProjects,
   updateProject,
@@ -165,6 +166,25 @@ export function KnowledgePage({
     }
   }
 
+  async function handleDelete(project: Project) {
+    const confirmed = window.confirm(
+      t("writing.projects.deleteConfirm", getLocale(), { name: project.name }),
+    );
+    if (!confirmed) {
+      return;
+    }
+    setActionError(null);
+    try {
+      await deleteProject(project.id);
+      if (view.kind === "workspace" && view.projectId === project.id) {
+        setView({ kind: "list" });
+      }
+      await refreshProjects();
+    } catch (error) {
+      setActionError(error);
+    }
+  }
+
   return (
     <>
       {actionError != null ? (
@@ -193,6 +213,7 @@ export function KnowledgePage({
             setDialog({ kind: "edit", project });
           }}
           onArchive={(project) => void handleArchive(project)}
+          onDelete={(project) => void handleDelete(project)}
         />
       ) : workspaceProject &&
         view.kind === "workspace" &&

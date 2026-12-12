@@ -128,6 +128,15 @@ pub fn delete_for_knowledge_entry(
     Ok(deleted as i64)
 }
 
+/// Delete all relationships owned by a project (polymorphic endpoints have no FK CASCADE).
+pub fn delete_for_project(connection: &Connection, project_id: &str) -> Result<i64, AppError> {
+    let deleted = connection.execute(
+        "DELETE FROM relationships WHERE project_id = ?1",
+        params![project_id],
+    )?;
+    Ok(deleted as i64)
+}
+
 pub fn list_for_chapter(
     connection: &Connection,
     project_id: &str,

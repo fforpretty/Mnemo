@@ -7,6 +7,7 @@ use rusqlite::Connection;
 
 use crate::diagnostics::{self, DiagEvent, TARGET_DB};
 use crate::error::AppError;
+use crate::services::migration_history;
 use crate::time_util::utc_now_iso;
 
 pub struct Db {
@@ -82,10 +83,7 @@ fn configure_connection(connection: &Connection, backend: DbBackend) -> Result<(
     verify_connection_config(connection, backend)
 }
 
-fn verify_connection_config(
-    connection: &Connection,
-    backend: DbBackend,
-) -> Result<(), AppError> {
+fn verify_connection_config(connection: &Connection, backend: DbBackend) -> Result<(), AppError> {
     let foreign_keys: i64 = connection.query_row("PRAGMA foreign_keys", [], |row| row.get(0))?;
     if foreign_keys != 1 {
         return Err(AppError::Database(format!(
@@ -179,13 +177,62 @@ pub fn open_memory_migrated() -> Result<Connection, AppError> {
     Ok(connection)
 }
 
-fn apply_migrations(connection: &Connection) -> Result<(), AppError> {
+fn ensure_schema_migrations_table(connection: &Connection) -> Result<(), AppError> {
     connection.execute_batch(
         "CREATE TABLE IF NOT EXISTS schema_migrations (
             version TEXT PRIMARY KEY NOT NULL,
             applied_at TEXT NOT NULL
         );",
     )?;
+    Ok(())
+}
+
+/// True when the DB has user/schema objects beyond an empty migration ledger.
+///
+/// Used to distinguish a fresh database (empty history allowed) from a DB that
+/// already has business schema but no recorded history (must fail closed).
+fn has_business_schema(connection: &Connection) -> Result<bool, AppError> {
+    // Tables only: indexes/triggers alone are not treated as an initialized app DB.
+    // (Also avoids false positives from test-only triggers on schema_migrations.)
+    let exists: i64 = connection.query_row(
+        "SELECT EXISTS(
+            SELECT 1 FROM sqlite_master
+            WHERE type = 'table'
+              AND name NOT LIKE 'sqlite_%'
+              AND name != 'schema_migrations'
+         )",
+        [],
+        |row| row.get(0),
+    )?;
+    Ok(exists != 0)
+}
+
+/// Fail-closed history check before applying any pending migration.
+///
+/// - Empty history + no business schema → fresh DB, allow initialize.
+/// - Empty history + business schema → reject (do not treat as fresh).
+/// - Non-empty history → must be a continuous prefix of known versions
+///   (same rules as restore candidate validation via [`assert_migration_prefix`]).
+fn validate_startup_migration_history(connection: &Connection) -> Result<(), AppError> {
+    let applied = migration_history::read_applied_migration_versions(connection)?;
+    if applied.is_empty() {
+        if has_business_schema(connection)? {
+            return Err(AppError::Validation(
+                "database contains schema objects without a recorded migration history; \
+                 refusing to initialize as a fresh database"
+                    .to_string(),
+            ));
+        }
+        return Ok(());
+    }
+    migration_history::assert_migration_prefix(&applied, known_migration_versions())?;
+    Ok(())
+}
+
+fn apply_migrations(connection: &Connection) -> Result<(), AppError> {
+    ensure_schema_migrations_table(connection)?;
+    // Reject unknown/gapped/corrupt history before mutating schema further.
+    validate_startup_migration_history(connection)?;
 
     for (version, sql) in MIGRATIONS {
         let already_applied: bool = connection.query_row(
@@ -199,32 +246,25 @@ fn apply_migrations(connection: &Connection) -> Result<(), AppError> {
         }
 
         diagnostics::emit_info_migration(TARGET_DB, DiagEvent::MigrationStarted, version);
-        match connection.execute_batch(sql) {
-            Ok(()) => {}
-            Err(error) => {
-                let app_error = AppError::from(error);
-                diagnostics::emit_error_migration(
-                    TARGET_DB,
-                    DiagEvent::MigrationFailed,
-                    version,
-                    &app_error,
-                );
-                return Err(app_error);
+
+        // One transaction per version: migration SQL + schema_migrations row.
+        // On any error, dropping the Transaction rolls back both.
+        let apply_result = (|| -> Result<(), AppError> {
+            let tx = connection.unchecked_transaction()?;
+            tx.execute_batch(sql)?;
+            tx.execute(
+                "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+                [*version, &utc_now_iso()],
+            )?;
+            tx.commit()?;
+            Ok(())
+        })();
+
+        match apply_result {
+            Ok(()) => {
+                diagnostics::emit_info_migration(TARGET_DB, DiagEvent::MigrationSucceeded, version);
             }
-        }
-        match connection.execute(
-            "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
-            [*version, &utc_now_iso()],
-        ) {
-            Ok(_) => {
-                diagnostics::emit_info_migration(
-                    TARGET_DB,
-                    DiagEvent::MigrationSucceeded,
-                    version,
-                );
-            }
-            Err(error) => {
-                let app_error = AppError::from(error);
+            Err(app_error) => {
                 diagnostics::emit_error_migration(
                     TARGET_DB,
                     DiagEvent::MigrationFailed,
@@ -264,8 +304,7 @@ pub fn write_health_check(connection: &Connection) -> Result<String, AppError> {
 }
 
 pub fn read_meta(connection: &Connection, key: &str) -> Result<Option<String>, AppError> {
-    let mut statement =
-        connection.prepare("SELECT value FROM app_meta WHERE key = ?1")?;
+    let mut statement = connection.prepare("SELECT value FROM app_meta WHERE key = ?1")?;
     let mut rows = statement.query([key])?;
     match rows.next()? {
         Some(row) => Ok(Some(row.get(0)?)),
@@ -569,35 +608,25 @@ mod tests {
 
     #[test]
     fn evaluate_integrity_check_rejects_non_ok_and_multiple_rows() {
-        let non_ok = evaluate_integrity_check_messages(&[
-            "*** in database main ***".to_string(),
-        ]);
+        let non_ok = evaluate_integrity_check_messages(&["*** in database main ***".to_string()]);
         let non_ok_message = non_ok.expect_err("non-ok must err").to_string();
         assert!(
             non_ok_message.contains("integrity_check failed"),
             "got {non_ok_message}"
         );
 
-        let multi = evaluate_integrity_check_messages(&[
-            "row 1 bad".to_string(),
-            "row 2 bad".to_string(),
-        ]);
+        let multi =
+            evaluate_integrity_check_messages(&["row 1 bad".to_string(), "row 2 bad".to_string()]);
         let multi_message = multi.expect_err("multi must err").to_string();
         assert!(
             multi_message.contains("integrity_check failed"),
             "got {multi_message}"
         );
-        assert!(
-            multi_message.contains("2 messages"),
-            "got {multi_message}"
-        );
+        assert!(multi_message.contains("2 messages"), "got {multi_message}");
 
         let empty = evaluate_integrity_check_messages(&[]);
         let empty_message = empty.expect_err("empty must err").to_string();
-        assert!(
-            empty_message.contains("no rows"),
-            "got {empty_message}"
-        );
+        assert!(empty_message.contains("no rows"), "got {empty_message}");
 
         evaluate_integrity_check_messages(&["ok".to_string()]).expect("ok passes");
         evaluate_integrity_check_messages(&["OK".to_string()]).expect("OK passes");
@@ -658,8 +687,8 @@ mod tests {
 
         // Logical failure paths (non-ok / empty / multi) surface as AppError::Database.
         // Real PRAGMA execution errors also use `?` → AppError::from(rusqlite::Error).
-        let err = evaluate_integrity_check_messages(&["corruption detected".into()])
-            .expect_err("non-ok");
+        let err =
+            evaluate_integrity_check_messages(&["corruption detected".into()]).expect_err("non-ok");
         assert!(
             matches!(err, AppError::Database(_)),
             "integrity failures must be AppError::Database, got {err:?}"
@@ -757,10 +786,9 @@ mod tests {
     }
 
     fn assert_schema_migrations_match_known(connection: &Connection) {
-        let applied = crate::services::migration_history::read_applied_migration_versions(
-            connection,
-        )
-        .expect("read applied");
+        let applied =
+            crate::services::migration_history::read_applied_migration_versions(connection)
+                .expect("read applied");
         let mut applied_sorted = applied;
         applied_sorted.sort();
         let mut known: Vec<String> = known_migration_versions()
@@ -886,11 +914,9 @@ mod tests {
         assert_upgraded_connection_basics(&connection);
 
         let name: String = connection
-            .query_row(
-                "SELECT name FROM projects WHERE id = 'p1'",
-                [],
-                |row| row.get(0),
-            )
+            .query_row("SELECT name FROM projects WHERE id = 'p1'", [], |row| {
+                row.get(0)
+            })
             .expect("project retained");
         assert_eq!(name, "Legacy Project");
         let probe: String = connection
@@ -949,19 +975,15 @@ mod tests {
         assert_upgraded_connection_basics(&connection);
 
         let body: String = connection
-            .query_row(
-                "SELECT content FROM chapters WHERE id = 'c1'",
-                [],
-                |row| row.get(0),
-            )
+            .query_row("SELECT content FROM chapters WHERE id = 'c1'", [], |row| {
+                row.get(0)
+            })
             .expect("chapter retained");
         assert_eq!(body, "legacy-body");
         let volume: String = connection
-            .query_row(
-                "SELECT title FROM volumes WHERE id = 'v1'",
-                [],
-                |row| row.get(0),
-            )
+            .query_row("SELECT title FROM volumes WHERE id = 'v1'", [], |row| {
+                row.get(0)
+            })
             .expect("volume retained");
         assert_eq!(volume, "Vol One");
 
@@ -1069,11 +1091,9 @@ mod tests {
         assert_table_exists(&connection, "relationships");
 
         let chapter_body: String = connection
-            .query_row(
-                "SELECT content FROM chapters WHERE id = 'c1'",
-                [],
-                |row| row.get(0),
-            )
+            .query_row("SELECT content FROM chapters WHERE id = 'c1'", [], |row| {
+                row.get(0)
+            })
             .expect("chapter");
         assert_eq!(chapter_body, "body");
 
@@ -1242,11 +1262,9 @@ mod tests {
         assert_eq!(has_0007, 1);
 
         let project_name: String = connection
-            .query_row(
-                "SELECT name FROM projects WHERE id = 'p-keep'",
-                [],
-                |row| row.get(0),
-            )
+            .query_row("SELECT name FROM projects WHERE id = 'p-keep'", [], |row| {
+                row.get(0)
+            })
             .expect("project retained");
         assert_eq!(project_name, "Keep Me");
 
@@ -1316,15 +1334,12 @@ mod tests {
                 .expect("seed project");
         }
 
-        let connection =
-            open_and_migrate(&path).expect("upgrade from 0004 through current head");
+        let connection = open_and_migrate(&path).expect("upgrade from 0004 through current head");
 
         let project_name: String = connection
-            .query_row(
-                "SELECT name FROM projects WHERE id = 'p1'",
-                [],
-                |row| row.get(0),
-            )
+            .query_row("SELECT name FROM projects WHERE id = 'p1'", [], |row| {
+                row.get(0)
+            })
             .expect("project must survive upgrade");
         assert_eq!(project_name, "Project One");
 
@@ -1447,11 +1462,9 @@ mod tests {
         assert_eq!(tag_migration, 1);
 
         let chapter_body: String = connection
-            .query_row(
-                "SELECT content FROM chapters WHERE id = 'c1'",
-                [],
-                |row| row.get(0),
-            )
+            .query_row("SELECT content FROM chapters WHERE id = 'c1'", [], |row| {
+                row.get(0)
+            })
             .expect("chapter");
         assert_eq!(chapter_body, "body");
 
@@ -1465,7 +1478,9 @@ mod tests {
         assert_eq!(custom_types, 1);
 
         let entries: i64 = connection
-            .query_row("SELECT COUNT(*) FROM knowledge_entries", [], |row| row.get(0))
+            .query_row("SELECT COUNT(*) FROM knowledge_entries", [], |row| {
+                row.get(0)
+            })
             .expect("entries");
         assert_eq!(entries, 2);
 
@@ -1543,11 +1558,9 @@ mod tests {
         assert_eq!(links_after_entry_delete, 0);
 
         let remaining_tag: i64 = connection
-            .query_row(
-                "SELECT COUNT(*) FROM tags WHERE id = 't2'",
-                [],
-                |row| row.get(0),
-            )
+            .query_row("SELECT COUNT(*) FROM tags WHERE id = 't2'", [], |row| {
+                row.get(0)
+            })
             .expect("tag remains");
         assert_eq!(remaining_tag, 1);
     }
@@ -1618,6 +1631,231 @@ mod tests {
         assert!(!lines.contains("sk-test-key"));
         assert!(!lines.contains(r"C:\Users"));
         assert!(!lines.contains("NOT VALID SQL"));
+    }
+
+    fn table_exists(connection: &Connection, name: &str) -> bool {
+        connection
+            .query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1
+                 )",
+                [name],
+                |row| row.get::<_, i64>(0),
+            )
+            .map(|value| value != 0)
+            .unwrap_or(false)
+    }
+
+    #[test]
+    fn uncommitted_transaction_drop_rolls_back_ddl() {
+        // Documents the rusqlite Transaction Drop contract our per-migration
+        // atomicity relies on (SQL + version INSERT share one txn).
+        let connection = Connection::open_in_memory().expect("memory");
+        {
+            let tx = connection.unchecked_transaction().expect("tx");
+            tx.execute_batch("CREATE TABLE rollback_probe (id INTEGER PRIMARY KEY);")
+                .expect("ddl");
+            assert!(table_exists(&tx, "rollback_probe"));
+            // Drop without commit → ROLLBACK.
+        }
+        assert!(
+            !table_exists(&connection, "rollback_probe"),
+            "DDL must roll back when the transaction is dropped uncommitted"
+        );
+    }
+
+    #[test]
+    fn migration_sql_rolls_back_when_schema_migrations_insert_fails() {
+        let connection = Connection::open_in_memory().expect("memory");
+        configure_connection(&connection, DbBackend::Memory).expect("configure");
+        ensure_schema_migrations_table(&connection).expect("ledger");
+
+        // Fail only the version INSERT for 0001; migration SQL would otherwise create app_meta.
+        connection
+            .execute_batch(
+                "CREATE TRIGGER fail_0001_history_insert
+                 BEFORE INSERT ON schema_migrations
+                 WHEN NEW.version = '0001_init'
+                 BEGIN
+                   SELECT RAISE(ABORT, 'injected schema_migrations insert failure');
+                 END;",
+            )
+            .expect("trigger");
+
+        let err = apply_migrations(&connection).expect_err("insert must fail closed");
+        assert!(
+            matches!(err, AppError::Database(_)),
+            "expected database error from aborted insert, got {err:?}"
+        );
+        assert!(
+            !table_exists(&connection, "app_meta"),
+            "0001 SQL must roll back with the failed history insert"
+        );
+        let applied =
+            migration_history::read_applied_migration_versions(&connection).expect("read");
+        assert!(
+            applied.is_empty(),
+            "failed migration must not leave a history row: {applied:?}"
+        );
+
+        connection
+            .execute_batch("DROP TRIGGER fail_0001_history_insert;")
+            .expect("drop trigger");
+
+        apply_migrations(&connection).expect("retry after removing fault");
+        assert!(table_exists(&connection, "app_meta"));
+        assert_schema_migrations_match_known(&connection);
+        assert_table_exists(&connection, "projects");
+        assert_table_exists(&connection, "ai_provider_configs");
+    }
+
+    #[test]
+    fn fresh_database_with_empty_history_initializes() {
+        let path = temp_sqlite_path("fresh-empty-history");
+        remove_sqlite_files(&path);
+        let connection = open_and_migrate(&path).expect("fresh open");
+        assert_schema_migrations_match_known(&connection);
+        assert!(table_exists(&connection, "app_meta"));
+        drop(connection);
+        remove_sqlite_files(&path);
+    }
+
+    #[test]
+    fn business_schema_without_history_is_rejected() {
+        let path = temp_sqlite_path("orphan-schema");
+        remove_sqlite_files(&path);
+        {
+            let connection = Connection::open(&path).expect("create");
+            connection
+                .execute_batch(
+                    "CREATE TABLE projects (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        name TEXT NOT NULL
+                     );",
+                )
+                .expect("orphan business table");
+        }
+        let err = open_and_migrate(&path).expect_err("must reject");
+        assert!(
+            matches!(err, AppError::Validation(_)),
+            "expected validation fail-closed, got {err:?}"
+        );
+        let message = err.to_string();
+        assert!(
+            message.contains("without a recorded migration history")
+                || message.contains("refusing to initialize"),
+            "{message}"
+        );
+        remove_sqlite_files(&path);
+    }
+
+    #[test]
+    fn unknown_future_migration_history_is_rejected_on_open() {
+        let path = temp_sqlite_path("future-history");
+        remove_sqlite_files(&path);
+        seed_partial_migrated_file(&path, "0002_projects");
+        {
+            let connection = Connection::open(&path).expect("open");
+            connection
+                .execute(
+                    "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+                    ["0099_from_the_future", "2024-01-01T00:00:00Z"],
+                )
+                .expect("future row");
+        }
+        let err = open_and_migrate(&path).expect_err("future must fail");
+        assert!(
+            matches!(err, AppError::Validation(_)),
+            "expected validation, got {err:?}"
+        );
+        assert!(
+            err.to_string().contains("unknown or future"),
+            "{}",
+            err.to_string()
+        );
+        remove_sqlite_files(&path);
+    }
+
+    #[test]
+    fn gapped_migration_history_is_rejected_on_open() {
+        let path = temp_sqlite_path("gapped-history");
+        remove_sqlite_files(&path);
+        seed_partial_migrated_file(&path, "0001_init");
+        {
+            let connection = Connection::open(&path).expect("open");
+            // Record 0003 without 0002 → discontinuous prefix.
+            connection
+                .execute(
+                    "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+                    ["0003_volumes_chapters", "2024-01-01T00:00:00Z"],
+                )
+                .expect("gap row");
+        }
+        let err = open_and_migrate(&path).expect_err("gap must fail");
+        assert!(
+            matches!(err, AppError::Validation(_)),
+            "expected validation, got {err:?}"
+        );
+        assert!(
+            err.to_string().contains("continuous prefix") || err.to_string().contains("gap"),
+            "{}",
+            err.to_string()
+        );
+        remove_sqlite_files(&path);
+    }
+
+    #[test]
+    fn duplicate_migration_history_is_rejected_on_open() {
+        let path = temp_sqlite_path("dup-history");
+        remove_sqlite_files(&path);
+        // Bypass PRIMARY KEY by creating a non-PK ledger, then open_and_migrate
+        // creates IF NOT EXISTS (keeps broken table) and reads duplicates.
+        {
+            let connection = Connection::open(&path).expect("create");
+            connection
+                .execute_batch(
+                    "CREATE TABLE schema_migrations (
+                        version TEXT NOT NULL,
+                        applied_at TEXT NOT NULL
+                     );
+                     INSERT INTO schema_migrations (version, applied_at) VALUES
+                        ('0001_init', '2024-01-01T00:00:00Z'),
+                        ('0001_init', '2024-01-01T00:00:00Z');",
+                )
+                .expect("dup ledger");
+        }
+        let err = open_and_migrate(&path).expect_err("dup must fail");
+        assert!(
+            matches!(err, AppError::Validation(_)),
+            "expected validation, got {err:?}"
+        );
+        assert!(
+            err.to_string().contains("duplicate"),
+            "{}",
+            err.to_string()
+        );
+        remove_sqlite_files(&path);
+    }
+
+    #[test]
+    fn empty_schema_migrations_table_without_business_schema_allows_init() {
+        let path = temp_sqlite_path("empty-ledger-only");
+        remove_sqlite_files(&path);
+        {
+            let connection = Connection::open(&path).expect("create");
+            connection
+                .execute_batch(
+                    "CREATE TABLE schema_migrations (
+                        version TEXT PRIMARY KEY NOT NULL,
+                        applied_at TEXT NOT NULL
+                     );",
+                )
+                .expect("empty ledger");
+        }
+        let connection = open_and_migrate(&path).expect("should init");
+        assert_schema_migrations_match_known(&connection);
+        drop(connection);
+        remove_sqlite_files(&path);
     }
 
     #[test]

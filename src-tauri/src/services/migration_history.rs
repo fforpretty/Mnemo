@@ -48,7 +48,10 @@ pub(crate) fn assert_migration_prefix(
 
     let mut indices = Vec::with_capacity(applied.len());
     for version in applied {
-        match known.iter().position(|known_version| known_version == version) {
+        match known
+            .iter()
+            .position(|known_version| known_version == version)
+        {
             Some(index) => indices.push(index),
             None => {
                 return Err(AppError::Validation(format!(
@@ -147,10 +150,7 @@ mod tests {
     #[test]
     fn known_migration_versions_matches_migrations_order_and_count() {
         let versions = known();
-        assert!(
-            !versions.is_empty(),
-            "known migrations must not be empty"
-        );
+        assert!(!versions.is_empty(), "known migrations must not be empty");
         assert_eq!(versions[0], "0001_init");
         assert_eq!(*versions.last().expect("last"), "0007_ai_provider_configs");
         assert_eq!(versions.len(), 7);
@@ -258,15 +258,18 @@ mod tests {
         }
 
         let hash_before = fs::read(&path).expect("bytes before");
-        let ro = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-            .expect("readonly");
+        let ro =
+            Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY).expect("readonly");
         let applied = read_applied_migration_versions(&ro).expect("read");
         let len = assert_migration_prefix(&applied, known()).expect("prefix");
         assert_eq!(len, known().len());
         drop(ro);
 
         let hash_after = fs::read(&path).expect("bytes after");
-        assert_eq!(hash_before, hash_after, "readonly read must not modify file");
+        assert_eq!(
+            hash_before, hash_after,
+            "readonly read must not modify file"
+        );
         let _ = fs::remove_file(&path);
     }
 

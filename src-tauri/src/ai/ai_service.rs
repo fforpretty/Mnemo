@@ -14,6 +14,7 @@ use crate::ai::openai_compatible::{
 };
 use crate::commands::db_lock;
 use crate::db::Db;
+use crate::diagnostics::{self, DiagEvent, TARGET_AI};
 use crate::error::AppError;
 use crate::models::{AiProviderConfig, SearchHit};
 use crate::services::ai_provider_config_service;
@@ -124,15 +125,28 @@ pub fn ask_about_project_with_limits(
     input: AskProjectQuestionInput,
     limits: ContextLimits,
 ) -> Result<AskProjectQuestionResult, AppError> {
-    let question = validate_question(&input.question)?;
-    let project_id = validate_project_id(&input.project_id)?;
+    // Single choke-point lifecycle: one started + exactly one terminal outcome.
+    diagnostics::emit_info(TARGET_AI, DiagEvent::AiRequestStarted);
+    let result = (|| {
+        let question = validate_question(&input.question)?;
+        let project_id = validate_project_id(&input.project_id)?;
 
-    let prepared = {
-        let connection = db_lock::lock_db(db)?;
-        prepare_ask(&connection, &project_id, &question, limits)?
-    };
+        // Db mutex held only for project context / provider metadata (unchanged).
+        let prepared = {
+            let connection = db_lock::lock_db(db)?;
+            prepare_ask(&connection, &project_id, &question, limits)?
+        };
 
-    execute_prepared_ask(credentials, chat, prepared)
+        execute_prepared_ask(credentials, chat, prepared)
+    })();
+
+    match &result {
+        Ok(_) => diagnostics::emit_info(TARGET_AI, DiagEvent::AiRequestSucceeded),
+        Err(error) => {
+            diagnostics::emit_error_code(TARGET_AI, DiagEvent::AiRequestFailed, error);
+        }
+    }
+    result
 }
 
 fn execute_prepared_ask(
@@ -214,8 +228,7 @@ fn search_hits_for_question(
     let mut by_key: HashMap<String, SearchHit> = HashMap::new();
 
     for term in &terms {
-        let hits =
-            search_service::search_project(connection, project_id, term, None, None)?;
+        let hits = search_service::search_project(connection, project_id, term, None, None)?;
         for (index, hit) in hits.into_iter().enumerate() {
             let key = search_hit_key(&hit);
             // Prefer earlier ranked hits and terms that match more often.
@@ -226,12 +239,7 @@ fn search_hits_for_question(
     }
 
     let mut ordered: Vec<(String, i32)> = scores.into_iter().collect();
-    ordered.sort_by(|left, right| {
-        right
-            .1
-            .cmp(&left.1)
-            .then_with(|| left.0.cmp(&right.0))
-    });
+    ordered.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(&right.0)));
 
     Ok(ordered
         .into_iter()
@@ -311,8 +319,7 @@ fn flush_search_segment(segment: &mut String, terms: &mut Vec<String>, seen: &mu
             }
         }
     } else {
-        for token in segment.split(|ch: char| ch.is_whitespace() || is_search_term_separator(ch))
-        {
+        for token in segment.split(|ch: char| ch.is_whitespace() || is_search_term_separator(ch)) {
             let cleaned: String = token
                 .chars()
                 .filter(|ch| ch.is_alphanumeric() || *ch == '_' || *ch == '-')
@@ -328,8 +335,7 @@ fn is_search_term_separator(ch: char) -> bool {
         || ch.is_ascii_punctuation()
         || matches!(
             ch,
-            '，'
-                | '。'
+            '，' | '。'
                 | '？'
                 | '！'
                 | '、'
@@ -1434,17 +1440,16 @@ mod tests {
 
         let user = &chat.take_request().messages[1].content;
         let prompt_ids = prompt_material_ids(user);
-        let source_ids: Vec<String> = result
-            .sources
-            .iter()
-            .map(|s| s.source_id.clone())
-            .collect();
+        let source_ids: Vec<String> = result.sources.iter().map(|s| s.source_id.clone()).collect();
 
         assert_eq!(
             source_ids, prompt_ids,
             "sources must equal prompt material ids; sources={source_ids:?} prompt={prompt_ids:?}"
         );
-        assert_eq!(source_ids.first().map(String::as_str), Some(short_id.as_str()));
+        assert_eq!(
+            source_ids.first().map(String::as_str),
+            Some(short_id.as_str())
+        );
         assert!(
             source_ids.contains(&truncated_id),
             "truncated chapter must remain in sources when it fits the budget"
@@ -1581,5 +1586,224 @@ mod tests {
             );
             assert!(!message.content.to_ascii_lowercase().contains("bearer "));
         }
+    }
+
+    fn count_ai_terminal(lines: &[String]) -> usize {
+        lines
+            .iter()
+            .filter(|line| {
+                line.contains("mnemo::ai|")
+                    && (line.contains("event=ai_request_succeeded")
+                        || line.contains("event=ai_request_failed"))
+            })
+            .count()
+    }
+
+    #[test]
+    fn ask_success_emits_started_and_succeeded_without_sensitive_fields() {
+        use crate::diagnostics::{self, message_contains_forbidden_substring};
+
+        let question_marker = "QUESTION_MARKER_SENSITIVE_TEXT_XYZ";
+        let chapter_marker = "CHAPTER_BODY_MARKER_ABC123";
+        let key_marker = "sk-diag-test-key-DO-NOT-LOG";
+        let url_marker = "https://diag-provider.example.invalid";
+        let answer_marker = "ANSWER_BODY_MARKER_SHOULD_NOT_APPEAR_IN_LOG";
+
+        let db = test_db(open_memory_migrated().expect("db"));
+        let credentials = MemoryCredentialStore::new();
+        let chat = RecordingChat::ok(answer_marker);
+
+        let project_id = {
+            let conn = db_lock::lock_db(&db).expect("lock");
+            let project_id = seed_project(&conn, "DiagOk");
+            let volume_id = seed_volume(&conn, &project_id);
+            seed_chapter(
+                &conn,
+                &project_id,
+                &volume_id,
+                "Chapter Marker",
+                chapter_marker,
+            );
+            let created = ai_provider_config_service::create_provider_config(
+                &conn,
+                CreateAiProviderConfigInput {
+                    display_name: "Diag Provider".to_string(),
+                    base_url: url_marker.to_string(),
+                    model: "gpt-diag".to_string(),
+                },
+            )
+            .expect("provider");
+            let enabled = ai_provider_config_service::enable_provider_config(&conn, &created.id)
+                .expect("enable");
+            credentials.set(&enabled.id, key_marker).expect("set key");
+            project_id
+        };
+
+        diagnostics::capture::clear();
+        let result = ask_about_project(
+            &db,
+            &credentials,
+            &chat,
+            AskProjectQuestionInput {
+                project_id,
+                question: question_marker.to_string(),
+            },
+        )
+        .expect("ask");
+        assert_eq!(result.answer, answer_marker);
+
+        let lines = diagnostics::capture::snapshot();
+        let joined = lines.join("\n");
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.contains("mnemo::ai|INFO|event=ai_request_started")),
+            "{joined}"
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.contains("mnemo::ai|INFO|event=ai_request_succeeded")),
+            "{joined}"
+        );
+        assert_eq!(count_ai_terminal(&lines), 1, "{joined}");
+        assert!(
+            !lines
+                .iter()
+                .any(|line| line.contains("event=ai_request_failed")),
+            "success and failure must be mutually exclusive: {joined}"
+        );
+        assert!(!message_contains_forbidden_substring(
+            &joined,
+            &[
+                question_marker,
+                chapter_marker,
+                key_marker,
+                url_marker,
+                answer_marker,
+                "SYSTEM_PROMPT",
+                "Authorization",
+                "Bearer",
+            ],
+        ));
+    }
+
+    #[test]
+    fn ask_failure_emits_started_and_single_failed_with_safe_code() {
+        use crate::diagnostics::{self, message_contains_forbidden_substring};
+
+        let db = test_db(open_memory_migrated().expect("db"));
+        let credentials = MemoryCredentialStore::new();
+        let chat = RecordingChat {
+            answer: String::new(),
+            last_request: Mutex::new(None),
+            before_complete: None,
+            fail_with: Mutex::new(Some(AppError::AiHttp)),
+        };
+
+        let project_id = {
+            let conn = db_lock::lock_db(&db).expect("lock");
+            let project_id = seed_project(&conn, "DiagFail");
+            seed_enabled_provider(&conn, &credentials, true);
+            project_id
+        };
+
+        let question_marker = "FAIL_QUESTION_MARKER_SHOULD_NOT_LOG";
+        diagnostics::capture::clear();
+        let err = ask_about_project(
+            &db,
+            &credentials,
+            &chat,
+            AskProjectQuestionInput {
+                project_id,
+                question: question_marker.to_string(),
+            },
+        )
+        .expect_err("http");
+        assert!(matches!(err, AppError::AiHttp));
+
+        let lines = diagnostics::capture::snapshot();
+        let joined = lines.join("\n");
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.contains("mnemo::ai|INFO|event=ai_request_started")),
+            "{joined}"
+        );
+        assert!(
+            lines.iter().any(|line| {
+                line.contains("mnemo::ai|ERROR|event=ai_request_failed")
+                    && line.contains("code=AI_HTTP")
+            }),
+            "{joined}"
+        );
+        assert_eq!(count_ai_terminal(&lines), 1, "{joined}");
+        assert!(
+            !lines
+                .iter()
+                .any(|line| line.contains("event=ai_request_succeeded")),
+            "{joined}"
+        );
+        assert!(!message_contains_forbidden_substring(
+            &joined,
+            &[question_marker, "sk-test-ai-service-key", "api.example.com"],
+        ));
+    }
+
+    #[test]
+    fn ask_validation_failure_still_emits_terminal_failed() {
+        use crate::diagnostics;
+
+        let db = test_db(open_memory_migrated().expect("db"));
+        let credentials = MemoryCredentialStore::new();
+        let chat = RecordingChat::ok("unused");
+
+        diagnostics::capture::clear();
+        let err = ask_about_project(
+            &db,
+            &credentials,
+            &chat,
+            AskProjectQuestionInput {
+                project_id: Uuid::new_v4().to_string(),
+                question: String::new(),
+            },
+        )
+        .expect_err("empty question");
+        assert!(matches!(err, AppError::Validation(_)));
+
+        let lines = diagnostics::capture::snapshot();
+        let joined = lines.join("\n");
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.contains("event=ai_request_started")),
+            "{joined}"
+        );
+        assert!(
+            lines.iter().any(|line| {
+                line.contains("event=ai_request_failed") && line.contains("code=VALIDATION")
+            }),
+            "{joined}"
+        );
+        assert_eq!(count_ai_terminal(&lines), 1, "{joined}");
+    }
+
+    #[test]
+    fn ask_diagnostics_do_not_panic_without_global_logger() {
+        // Capture is test-only; production emit still calls log::log! with no logger.
+        diagnostics::emit_info(TARGET_AI, DiagEvent::AiRequestStarted);
+        diagnostics::emit_error_code(TARGET_AI, DiagEvent::AiRequestFailed, &AppError::AiTimeout);
+        let db = test_db(open_memory_migrated().expect("db"));
+        let credentials = MemoryCredentialStore::new();
+        let chat = RecordingChat::ok("unused");
+        let _ = ask_about_project(
+            &db,
+            &credentials,
+            &chat,
+            AskProjectQuestionInput {
+                project_id: "not-a-uuid".to_string(),
+                question: "x".to_string(),
+            },
+        );
     }
 }

@@ -10,6 +10,7 @@ pub const TARGET_STARTUP: &str = "mnemo::startup";
 pub const TARGET_DB: &str = "mnemo::db";
 pub const TARGET_BACKUP: &str = "mnemo::backup";
 pub const TARGET_RESTORE: &str = "mnemo::restore";
+pub const TARGET_AI: &str = "mnemo::ai";
 
 /// Allowed diagnostic event names (whitelist).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +33,9 @@ pub enum DiagEvent {
     RestoreAborted,
     RestoreRolledBack,
     RestoreUnavailable,
+    AiRequestStarted,
+    AiRequestSucceeded,
+    AiRequestFailed,
 }
 
 impl DiagEvent {
@@ -55,6 +59,9 @@ impl DiagEvent {
             Self::RestoreAborted => "restore_aborted",
             Self::RestoreRolledBack => "restore_rolled_back",
             Self::RestoreUnavailable => "restore_unavailable",
+            Self::AiRequestStarted => "ai_request_started",
+            Self::AiRequestSucceeded => "ai_request_succeeded",
+            Self::AiRequestFailed => "ai_request_failed",
         }
     }
 }
@@ -167,13 +174,7 @@ pub fn emit_info(target: &str, event: DiagEvent) {
 }
 
 pub fn emit_info_migration(target: &str, event: DiagEvent, migration_id: &str) {
-    emit(
-        log::Level::Info,
-        target,
-        event,
-        None,
-        Some(migration_id),
-    );
+    emit(log::Level::Info, target, event, None, Some(migration_id));
 }
 
 pub fn emit_error_code(target: &str, event: DiagEvent, error: &AppError) {
@@ -324,7 +325,11 @@ mod tests {
     #[test]
     fn migration_events_include_sanitized_id_only() {
         capture::clear();
-        emit_info_migration(TARGET_DB, DiagEvent::MigrationStarted, "0003_volumes_chapters");
+        emit_info_migration(
+            TARGET_DB,
+            DiagEvent::MigrationStarted,
+            "0003_volumes_chapters",
+        );
         emit_error_migration(
             TARGET_DB,
             DiagEvent::MigrationFailed,
@@ -339,9 +344,10 @@ mod tests {
     }
 
     #[test]
-    fn backup_and_restore_targets_and_events_are_whitelisted() {
+    fn backup_restore_and_ai_targets_and_events_are_whitelisted() {
         assert_eq!(TARGET_BACKUP, "mnemo::backup");
         assert_eq!(TARGET_RESTORE, "mnemo::restore");
+        assert_eq!(TARGET_AI, "mnemo::ai");
         assert_eq!(DiagEvent::BackupStarted.as_str(), "backup_started");
         assert_eq!(DiagEvent::BackupSucceeded.as_str(), "backup_succeeded");
         assert_eq!(DiagEvent::BackupFailed.as_str(), "backup_failed");
@@ -353,7 +359,16 @@ mod tests {
         );
         assert_eq!(DiagEvent::RestoreAborted.as_str(), "restore_aborted");
         assert_eq!(DiagEvent::RestoreRolledBack.as_str(), "restore_rolled_back");
-        assert_eq!(DiagEvent::RestoreUnavailable.as_str(), "restore_unavailable");
+        assert_eq!(
+            DiagEvent::RestoreUnavailable.as_str(),
+            "restore_unavailable"
+        );
+        assert_eq!(DiagEvent::AiRequestStarted.as_str(), "ai_request_started");
+        assert_eq!(
+            DiagEvent::AiRequestSucceeded.as_str(),
+            "ai_request_succeeded"
+        );
+        assert_eq!(DiagEvent::AiRequestFailed.as_str(), "ai_request_failed");
     }
 
     #[test]
@@ -394,9 +409,8 @@ mod tests {
         );
         let joined = capture::snapshot().join("\n");
         assert!(joined.contains("mnemo::backup|ERROR|event=backup_failed code=IO"));
-        assert!(joined.contains(
-            "mnemo::restore|ERROR|event=restore_unavailable code=DATABASE_UNAVAILABLE"
-        ));
+        assert!(joined
+            .contains("mnemo::restore|ERROR|event=restore_unavailable code=DATABASE_UNAVAILABLE"));
         assert!(!message_contains_forbidden_substring(
             &joined,
             &[path, r"D:\Users", "Writer", "UNIQUE constraint", "publish"],

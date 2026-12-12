@@ -1,4 +1,10 @@
-import { Editor, defaultValueCtx, rootCtx } from "@milkdown/kit/core";
+import {
+  Editor,
+  defaultValueCtx,
+  editorViewCtx,
+  editorViewOptionsCtx,
+  rootCtx,
+} from "@milkdown/kit/core";
 import { commonmark } from "@milkdown/kit/preset/commonmark";
 import {
   createCodeBlockCommand,
@@ -18,8 +24,13 @@ import {
 import { history } from "@milkdown/kit/plugin/history";
 import { listener, listenerCtx } from "@milkdown/kit/plugin/listener";
 import { Milkdown, MilkdownProvider, useEditor, useInstance } from "@milkdown/react";
-import { callCommand } from "@milkdown/kit/utils";
-import { useRef } from "react";
+import { callCommand, getMarkdown } from "@milkdown/kit/utils";
+import { useEffect, useRef, useState } from "react";
+import {
+  resolveEditActivityEnabled,
+  resolveEditorCommandsEnabled,
+  resolveEditorEditable,
+} from "./editorEditableGate";
 
 export type MilkdownChapterEditorProps = {
   /** Stable per open document; changing this remounts the editor. */
@@ -48,9 +59,43 @@ function MilkdownInner({
   const onChangeRef = useRef(onMarkdownChange);
   const onEditActivityRef = useRef(onEditActivity);
   const onCompositionEndRef = useRef(onCompositionEnd);
+  const disabledRef = useRef(disabled);
+  /** Scheme A: false until the first markdownUpdated has been delivered to the parent. */
+  const initialAcceptDoneRef = useRef(false);
+  const [initialAcceptDone, setInitialAcceptDone] = useState(false);
+
   onChangeRef.current = onMarkdownChange;
   onEditActivityRef.current = onEditActivity;
   onCompositionEndRef.current = onCompositionEnd;
+  disabledRef.current = disabled;
+
+  function isEditableNow(): boolean {
+    return resolveEditorEditable({
+      disabled: disabledRef.current,
+      initialAcceptDone: initialAcceptDoneRef.current,
+    });
+  }
+
+  function syncViewEditable(
+    view: { setProps: (props: { editable: () => boolean }) => void },
+  ): void {
+    view.setProps({
+      editable: () => isEditableNow(),
+    });
+  }
+
+  /** Complete Scheme A accept while still non-editable, then unlock. */
+  function finishInitialAccept(markdown: string, view: {
+    setProps: (props: { editable: () => boolean }) => void;
+  }): void {
+    if (initialAcceptDoneRef.current) {
+      return;
+    }
+    onChangeRef.current(markdown);
+    initialAcceptDoneRef.current = true;
+    setInitialAcceptDone(true);
+    syncViewEditable(view);
+  }
 
   useEditor(
     (root) =>
@@ -58,7 +103,20 @@ function MilkdownInner({
         .config((ctx) => {
           ctx.set(rootCtx, root);
           ctx.set(defaultValueCtx, initialRef.current);
-          ctx.get(listenerCtx).markdownUpdated((_ctx, markdown) => {
+          ctx.update(editorViewOptionsCtx, (prev) => ({
+            ...prev,
+            editable: () => isEditableNow(),
+          }));
+          ctx.get(listenerCtx).markdownUpdated((listenerCtxInner, markdown) => {
+            // Real edits after hydrate. Also a defense path if a doc change
+            // is reported before the Created-effect hydrate runs.
+            if (!initialAcceptDoneRef.current) {
+              finishInitialAccept(
+                markdown,
+                listenerCtxInner.get(editorViewCtx),
+              );
+              return;
+            }
             onChangeRef.current(markdown);
           });
         })
@@ -71,8 +129,39 @@ function MilkdownInner({
 
   const [loading, get] = useInstance();
 
+  // Milkdown does not emit markdownUpdated on quiet open (only on doc change).
+  // Hydrate from getMarkdown as soon as the instance is Created, then unlock.
+  useEffect(() => {
+    if (loading) {
+      return;
+    }
+    const editor = get();
+    if (!editor) {
+      return;
+    }
+    editor.action((ctx) => {
+      const view = ctx.get(editorViewCtx);
+      if (!initialAcceptDoneRef.current) {
+        const markdown = getMarkdown()(ctx);
+        finishInitialAccept(markdown, view);
+        return;
+      }
+      syncViewEditable(view);
+    });
+  }, [disabled, loading, get, initialAcceptDone]);
+
+  const commandsEnabled = resolveEditorCommandsEnabled({
+    disabled,
+    loading,
+    initialAcceptDone,
+  });
+  const activityEnabled = resolveEditActivityEnabled({
+    disabled,
+    initialAcceptDone,
+  });
+
   function runCommand(action: (editor: NonNullable<ReturnType<typeof get>>) => void) {
-    if (disabled || loading) {
+    if (!commandsEnabled) {
       return;
     }
     const editor = get();
@@ -83,22 +172,26 @@ function MilkdownInner({
   }
 
   function notifyEditActivity() {
-    if (disabled) {
+    if (!activityEnabled) {
       return;
     }
     onEditActivityRef.current?.();
   }
 
   function notifyCompositionEnd() {
-    if (disabled) {
+    if (!activityEnabled) {
       return;
     }
     onCompositionEndRef.current?.();
   }
 
+  const lockedChrome = disabled || !initialAcceptDone;
+
   return (
     <div
-      className={`milkdown-chapter ${disabled ? "is-disabled" : ""}`}
+      className={`milkdown-chapter ${disabled ? "is-disabled" : ""}${
+        !disabled && !initialAcceptDone ? " is-awaiting-accept" : ""
+      }`}
       onBeforeInput={notifyEditActivity}
       onCompositionStart={notifyEditActivity}
       onCompositionEnd={notifyCompositionEnd}
@@ -106,7 +199,7 @@ function MilkdownInner({
       <div className="editor-toolbar" role="toolbar" aria-label="Formatting">
         <button
           type="button"
-          disabled={disabled || loading}
+          disabled={!commandsEnabled}
           onClick={() =>
             runCommand((editor) => editor.action(callCommand(wrapInHeadingCommand.key, 1)))
           }
@@ -115,7 +208,7 @@ function MilkdownInner({
         </button>
         <button
           type="button"
-          disabled={disabled || loading}
+          disabled={!commandsEnabled}
           onClick={() =>
             runCommand((editor) => editor.action(callCommand(wrapInHeadingCommand.key, 2)))
           }
@@ -124,7 +217,7 @@ function MilkdownInner({
         </button>
         <button
           type="button"
-          disabled={disabled || loading}
+          disabled={!commandsEnabled}
           onClick={() =>
             runCommand((editor) => editor.action(callCommand(wrapInHeadingCommand.key, 3)))
           }
@@ -134,7 +227,7 @@ function MilkdownInner({
         <span className="editor-toolbar__sep" />
         <button
           type="button"
-          disabled={disabled || loading}
+          disabled={!commandsEnabled}
           onClick={() =>
             runCommand((editor) => editor.action(callCommand(toggleStrongCommand.key)))
           }
@@ -143,7 +236,7 @@ function MilkdownInner({
         </button>
         <button
           type="button"
-          disabled={disabled || loading}
+          disabled={!commandsEnabled}
           onClick={() =>
             runCommand((editor) => editor.action(callCommand(toggleEmphasisCommand.key)))
           }
@@ -152,7 +245,7 @@ function MilkdownInner({
         </button>
         <button
           type="button"
-          disabled={disabled || loading}
+          disabled={!commandsEnabled}
           onClick={() =>
             runCommand((editor) =>
               editor.action(callCommand(toggleStrikethroughCommand.key)),
@@ -164,7 +257,7 @@ function MilkdownInner({
         <span className="editor-toolbar__sep" />
         <button
           type="button"
-          disabled={disabled || loading}
+          disabled={!commandsEnabled}
           onClick={() =>
             runCommand((editor) => editor.action(callCommand(wrapInBulletListCommand.key)))
           }
@@ -173,7 +266,7 @@ function MilkdownInner({
         </button>
         <button
           type="button"
-          disabled={disabled || loading}
+          disabled={!commandsEnabled}
           onClick={() =>
             runCommand((editor) =>
               editor.action(callCommand(wrapInOrderedListCommand.key)),
@@ -184,7 +277,7 @@ function MilkdownInner({
         </button>
         <button
           type="button"
-          disabled={disabled || loading}
+          disabled={!commandsEnabled}
           onClick={() =>
             runCommand((editor) =>
               editor.action(callCommand(wrapInBlockquoteCommand.key)),
@@ -195,7 +288,7 @@ function MilkdownInner({
         </button>
         <button
           type="button"
-          disabled={disabled || loading}
+          disabled={!commandsEnabled}
           onClick={() =>
             runCommand((editor) => editor.action(callCommand(createCodeBlockCommand.key)))
           }
@@ -204,7 +297,7 @@ function MilkdownInner({
         </button>
         <button
           type="button"
-          disabled={disabled || loading}
+          disabled={!commandsEnabled}
           onClick={() => {
             const href = window.prompt("Link URL", "https://");
             if (!href) {
@@ -219,7 +312,7 @@ function MilkdownInner({
         </button>
         <button
           type="button"
-          disabled={disabled || loading}
+          disabled={!commandsEnabled}
           onClick={() =>
             runCommand((editor) =>
               editor.action(callCommand(insertTableCommand.key, { row: 3, col: 3 })),
@@ -229,7 +322,10 @@ function MilkdownInner({
           Table
         </button>
       </div>
-      <div className="milkdown-chapter__surface">
+      <div
+        className="milkdown-chapter__surface"
+        aria-busy={lockedChrome && !disabled ? true : undefined}
+      >
         <Milkdown />
       </div>
     </div>

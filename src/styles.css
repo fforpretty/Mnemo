@@ -1455,6 +1455,11 @@ body.is-resizing-split textarea {
   color: var(--color-ink-muted);
 }
 
+/* Phase 6.3-B1-D: block pointer input until first Markdown accept (no muted chrome). */
+.milkdown-chapter.is-awaiting-accept {
+  pointer-events: none;
+}
+
 .milkdown-chapter__surface {
   flex: 1 1 auto;
   min-height: 16rem;

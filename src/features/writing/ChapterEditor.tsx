@@ -403,12 +403,16 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
         return;
       }
 
-      // Scheme A: ignore Milkdown init / content hydration until accepting edits.
+      // Scheme A: first markdownUpdated is hydration, not a user edit.
+      // Milkdown stays non-editable until this accept (B1-D), so activityPending
+      // is normally false. Serialize-only divergence adopts editor text as the
+      // clean baseline without autosave.
       if (!acceptChangesRef.current) {
         acceptChangesRef.current = true;
         const decision = resolveFirstMarkdownAccept(
           baselineRef.current,
           markdown,
+          activityPendingRef.current,
         );
         if (decision.kind === "hydrate") {
           draftRef.current = decision.markdown;
@@ -420,7 +424,8 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
           setError(null);
           return;
         }
-        // Diverged: keep SQLite baseline, schedule persist for the new draft.
+        // Pre-accept keystrokes/IME produced a divergent export — keep the
+        // loaded SQLite baseline and persist through the normal save path.
         draftRef.current = decision.draft;
         setDraft(decision.draft);
         activityPendingRef.current = true;

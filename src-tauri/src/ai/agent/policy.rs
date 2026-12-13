@@ -174,6 +174,27 @@ mod tests {
     }
 
     #[test]
+    fn unbound_allows_create_project_write() {
+        let reg = build_default_agent_registry();
+        let offered = offered_agent(&reg);
+        let call = ToolCall {
+            call_id: "c1".into(),
+            tool_id: crate::ai::tool::types::ToolId::new("create_project"),
+            arguments: json!({
+                "name": "New Book",
+                "chapter_title": "Chapter 1",
+                "chapter_content": "Once upon a time."
+            }),
+        };
+        let decl = authorize_agent_call(&reg, &offered, None, &call).unwrap();
+        assert_eq!(decl.risk_tier, RiskTier::Write);
+        assert!(!decl.requires_project);
+        // Read-only path still denies WRITE.
+        let err = authorize_tool_call(&reg, &offered, None, &call).unwrap_err();
+        assert_eq!(err.code, "FORBIDDEN_RISK");
+    }
+
+    #[test]
     fn agent_authorization_allows_write_but_readonly_denies() {
         let reg = build_default_agent_registry();
         let offered = offered_agent(&reg);

@@ -55,6 +55,18 @@ export function agentClearPersistedSession(): Promise<void> {
   return invokeCommand<void>("agent_clear_persisted_session");
 }
 
+export function agentAppendAskTurn(input: {
+  userText: string;
+  answerText: string;
+  boundProjectId: string | null;
+}): Promise<PersistedAgentSession> {
+  return invokeCommand<PersistedAgentSession>("agent_append_ask_turn", {
+    userText: input.userText,
+    answerText: input.answerText,
+    boundProjectId: input.boundProjectId,
+  });
+}
+
 export function agentNotifyBindCleared(): Promise<void> {
   return invokeCommand<void>("agent_notify_bind_cleared");
 }

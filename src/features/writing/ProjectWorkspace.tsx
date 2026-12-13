@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PageHeader } from "../../components/PageHeader";
+import { Icon } from "../../components/Icon";
 import { getLocale, t, useT } from "../../i18n";
 import { listChapters } from "../../services/chapters";
 import { formatProjectStatus, type Project } from "../../types/project";
@@ -9,6 +9,7 @@ import {
   type ChapterEditorHandle,
 } from "./ChapterEditor";
 import { ChapterRelatedKnowledgePanel } from "./ChapterRelatedKnowledgePanel";
+import { ensureWritingDraft } from "./ensureWritingDraft";
 import {
   isEditorFrozen,
   requestLeaveWorkspace,
@@ -18,6 +19,9 @@ import { VolumeChapterTree } from "./VolumeChapterTree";
 import { WritingSplitLayout } from "./WritingSplitLayout";
 import { chapterStatusLabel } from "./writingLabels";
 
+const PROPERTIES_OPEN_KEY = "opalus.writing.properties-open.v1";
+const OUTLINE_OPEN_KEY = "opalus.writing.outline-open.v1";
+
 type ProjectWorkspaceProps = {
   project: Project;
   onBack: () => void;
@@ -25,6 +29,26 @@ type ProjectWorkspaceProps = {
   initialChapterId?: string | null;
   onInitialChapterApplied?: () => void;
 };
+
+function readFlag(key: string, defaultValue: boolean): boolean {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) {
+      return defaultValue;
+    }
+    return raw === "1" || raw === "true";
+  } catch {
+    return defaultValue;
+  }
+}
+
+function persistFlag(key: string, value: boolean): void {
+  try {
+    localStorage.setItem(key, value ? "1" : "0");
+  } catch {
+    // Ignore quota / private-mode failures.
+  }
+}
 
 export function ProjectWorkspace({
   project,
@@ -40,12 +64,30 @@ export function ProjectWorkspace({
   const [leaving, setLeaving] = useState(false);
   const [editorFrozen, setEditorFrozen] = useState(isEditorFrozen());
   const [deepLinkError, setDeepLinkError] = useState<string | null>(null);
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const [draftBusy, setDraftBusy] = useState(false);
+  const [outlineTick, setOutlineTick] = useState(0);
+  const [propertiesOpen, setPropertiesOpen] = useState(() =>
+    readFlag(PROPERTIES_OPEN_KEY, false),
+  );
+  const [outlineOpen, setOutlineOpen] = useState(() =>
+    readFlag(OUTLINE_OPEN_KEY, true),
+  );
   const editorRef = useRef<ChapterEditorHandle>(null);
   const initialChapterIdRef = useRef<string | null>(initialChapterId);
   const onInitialChapterAppliedRef = useRef(onInitialChapterApplied);
+  const autoDraftStartedRef = useRef(false);
   initialChapterIdRef.current = initialChapterId;
   onInitialChapterAppliedRef.current = onInitialChapterApplied;
   const projectWritable = project.status !== "archived";
+
+  const draftTitles = useCallback(
+    () => ({
+      volume: t("writing.workspace.defaultVolume", getLocale()),
+      chapter: t("writing.workspace.defaultDocument", getLocale()),
+    }),
+    [],
+  );
 
   useEffect(() => subscribeEditorFrozen(setEditorFrozen), []);
 
@@ -61,6 +103,52 @@ export function ProjectWorkspace({
     }
     editor.attemptSelectChapter(chapter);
   }
+
+  function toggleProperties() {
+    setPropertiesOpen((current) => {
+      const next = !current;
+      persistFlag(PROPERTIES_OPEN_KEY, next);
+      return next;
+    });
+  }
+
+  function toggleOutline() {
+    setOutlineOpen((current) => {
+      const next = !current;
+      persistFlag(OUTLINE_OPEN_KEY, next);
+      return next;
+    });
+  }
+
+  const bumpOutline = useCallback(() => {
+    setOutlineTick((value) => value + 1);
+  }, []);
+
+  const startOrOpenDraft = useCallback(async () => {
+    if (!projectWritable || draftBusy) {
+      return;
+    }
+    setDraftBusy(true);
+    setDraftError(null);
+    try {
+      const chapter = await ensureWritingDraft(project.id, draftTitles());
+      bumpOutline();
+      const editor = editorRef.current;
+      if (!editor) {
+        setSelectedChapter(chapter);
+      } else {
+        editor.attemptSelectChapter(chapter);
+      }
+    } catch {
+      setDraftError(t("writing.workspace.startWritingFailed", getLocale()));
+    } finally {
+      setDraftBusy(false);
+    }
+  }, [bumpOutline, draftBusy, draftTitles, project.id, projectWritable]);
+
+  useEffect(() => {
+    autoDraftStartedRef.current = false;
+  }, [project.id]);
 
   useEffect(() => {
     if (!initialChapterId) {
@@ -109,6 +197,15 @@ export function ProjectWorkspace({
     };
   }, [initialChapterId, project.id]);
 
+  // Open project → land in a writable document without volume/chapter ritual.
+  useEffect(() => {
+    if (initialChapterId || !projectWritable || autoDraftStartedRef.current) {
+      return;
+    }
+    autoDraftStartedRef.current = true;
+    void startOrOpenDraft();
+  }, [initialChapterId, projectWritable, startOrOpenDraft]);
+
   async function handleBack() {
     if (leaving) {
       return;
@@ -127,36 +224,94 @@ export function ProjectWorkspace({
 
   return (
     <div className="project-workspace">
-      <div className="panel project-workspace__header">
-        <div className="panel-toolbar">
-          <div>
-            <button
-              type="button"
-              className="linkish"
-              disabled={leaving}
-              onClick={() => void handleBack()}
-            >
-              {translate("writing.workspace.back")}
-            </button>
-            <PageHeader
-              title={project.name}
-              description={`${formatProjectStatus(project.status)}${
-                project.description ? ` · ${project.description}` : ""
-              }`}
-            />
-          </div>
+      <header className="project-workspace__toolbar">
+        <div className="project-workspace__toolbar-start">
+          <button
+            type="button"
+            className="button--ghost button--sm project-workspace__back"
+            disabled={leaving}
+            onClick={() => void handleBack()}
+          >
+            <Icon name="arrowLeft" size={14} />
+            {translate("writing.workspace.back")}
+          </button>
+          <h2 className="project-workspace__title">{project.name}</h2>
+          <span className="status-chip" data-status={project.status}>
+            {formatProjectStatus(project.status)}
+          </span>
+          {project.description ? (
+            <span className="project-workspace__meta" title={project.description}>
+              {project.description}
+            </span>
+          ) : null}
         </div>
-      </div>
+        <div className="project-workspace__toolbar-end">
+          <button
+            type="button"
+            className={
+              outlineOpen
+                ? "icon-button project-workspace__outline-toggle is-active"
+                : "icon-button project-workspace__outline-toggle"
+            }
+            aria-pressed={outlineOpen}
+            aria-label={
+              outlineOpen
+                ? translate("writing.workspace.hideOutline")
+                : translate("writing.workspace.showOutline")
+            }
+            title={
+              outlineOpen
+                ? translate("writing.workspace.hideOutline")
+                : translate("writing.workspace.showOutline")
+            }
+            onClick={toggleOutline}
+          >
+            <Icon name="writing" size={16} />
+          </button>
+          <button
+            type="button"
+            className={
+              propertiesOpen
+                ? "icon-button project-workspace__properties-toggle is-active"
+                : "icon-button project-workspace__properties-toggle"
+            }
+            aria-pressed={propertiesOpen}
+            aria-label={
+              propertiesOpen
+                ? translate("writing.workspace.hideProperties")
+                : translate("writing.workspace.showProperties")
+            }
+            title={
+              propertiesOpen
+                ? translate("writing.workspace.hideProperties")
+                : translate("writing.workspace.showProperties")
+            }
+            onClick={toggleProperties}
+          >
+            <Icon name="panel" size={16} />
+          </button>
+        </div>
+      </header>
 
       {deepLinkError ? (
         <p className="status status--error banner-error">{deepLinkError}</p>
       ) : null}
+      {draftError ? (
+        <p className="status status--error banner-error">{draftError}</p>
+      ) : null}
 
       <WritingSplitLayout
+        leftCollapsed={!outlineOpen}
+        rightCollapsed={!propertiesOpen}
+        resizeLeftLabel={translate("writing.split.resizeVolumes")}
+        resizeRightLabel={translate("writing.split.resizeProperties")}
         left={
           <VolumeChapterTree
             projectId={project.id}
+            projectWritable={projectWritable}
             selectedChapterId={selectedChapter?.id ?? null}
+            reloadToken={outlineTick}
+            draftBusy={draftBusy}
             onSelectChapter={handleTreeSelect}
             onClearSelection={() => {
               editorRef.current?.discardAndClear();
@@ -171,6 +326,10 @@ export function ProjectWorkspace({
             chapter={selectedChapter}
             projectWritable={projectWritable}
             onSelectChapter={commitSelectChapter}
+            onStartWriting={
+              projectWritable ? () => void startOrOpenDraft() : undefined
+            }
+            startWritingBusy={draftBusy}
           />
         }
         right={
@@ -178,16 +337,18 @@ export function ProjectWorkspace({
             className="panel panel--detail"
             aria-label={translate("writing.workspace.aria.properties")}
           >
-            <PageHeader
-              title={translate("writing.workspace.properties")}
-              description={
-                selectedChapter
-                  ? translate("writing.workspace.propertiesStatus", {
-                      status: chapterStatusLabel(selectedChapter.status),
-                    })
-                  : undefined
-              }
-            />
+            <div className="rail-toolbar">
+              <h3 className="rail-title">
+                {translate("writing.related.title")}
+              </h3>
+              {selectedChapter ? (
+                <span className="rail-meta">
+                  {translate("writing.workspace.propertiesStatus", {
+                    status: chapterStatusLabel(selectedChapter.status),
+                  })}
+                </span>
+              ) : null}
+            </div>
             {!projectWritable ? (
               <p className="status">
                 {translate("writing.workspace.archivedNotice")}

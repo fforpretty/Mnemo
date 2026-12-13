@@ -1,5 +1,4 @@
 import { Icon } from "../../components/Icon";
-import { PageHeader } from "../../components/PageHeader";
 import { knowledgeTypeDisplayName, useT } from "../../i18n";
 import type { KnowledgeType } from "../../types/knowledgeType";
 
@@ -37,8 +36,8 @@ export function KnowledgeTypeList({
       className="panel panel--rail"
       aria-label={t("knowledge.workspace.aria.types")}
     >
-      <div className="panel-toolbar">
-        <PageHeader title={t("knowledge.types.title")} />
+      <div className="rail-toolbar">
+        <h3 className="rail-title">{t("knowledge.types.title")}</h3>
         <button
           type="button"
           className="button--quiet button--sm"

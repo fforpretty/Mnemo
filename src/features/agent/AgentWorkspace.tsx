@@ -8,15 +8,23 @@ import {
   type KeyboardEvent,
 } from "react";
 import { useT } from "../../i18n";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import {
+  agentAppendAskTurn,
   agentCancelTask,
+  agentClearPersistedSession,
   agentConfirmProposal,
+  agentLoadPersistedSession,
   agentNotifyBindCleared,
   agentNotifyRestoreSucceeded,
   agentRejectProposal,
   agentStartTask,
 } from "../../services/agentRuntime";
-import type { AgentProposalView, AgentTaskSnapshot } from "../../types/agent";
+import type {
+  AgentJournalEntry,
+  AgentProposalView,
+  AgentTaskSnapshot,
+} from "../../types/agent";
 import { AgentProposalCard } from "./AgentProposalCard";
 import { askAiAboutProject } from "../../services/aiService";
 import { listAiProviderConfigs } from "../../services/aiProviders";
@@ -37,14 +45,13 @@ import {
   type AskAiNavErrorKind,
 } from "../ai/projectAskAi";
 import { AgentAskTranscript } from "./AgentAskTranscript";
+import { AgentGlobalTranscript } from "./AgentGlobalTranscript";
 import { AgentProjectPicker } from "./AgentProjectPicker";
 import { AgentSearchHits } from "./AgentSearchHits";
 import {
   AGENT_SEARCH_DEBOUNCE_MS,
   agentRequestScopesEqual,
   canInvokeProjectScopedAgentApis,
-  clearGlobalTranscript,
-  createInitialGlobalTranscript,
   projectRequestScope,
   resolveCurrentAgentRequestScope,
   shouldApplyAgentResult,
@@ -104,13 +111,15 @@ export const AgentWorkspace = forwardRef<
   const [pickerOpen, setPickerOpen] = useState(false);
 
   /**
-   * Global Transcript (C2-B2): survives agentBoundProjectId changes.
-   * Cleared on Restore success via restoreGeneration (C2-B4-B1).
+   * Global Transcript: survives agentBoundProjectId changes.
+   * Cleared on Restore / explicit clear chat.
    */
-  const [globalTranscript, setGlobalTranscript] = useState(
-    createInitialGlobalTranscript,
-  );
-  void globalTranscript;
+  const [transcriptEntries, setTranscriptEntries] = useState<
+    AgentJournalEntry[]
+  >([]);
+  const [projectNameById, setProjectNameById] = useState<
+    Record<string, string>
+  >({});
 
   // —— Project Results (cleared only when binding identity changes) ——
   const [projectName, setProjectName] = useState<string | null>(null);
@@ -135,6 +144,8 @@ export const AgentWorkspace = forwardRef<
     useState<AgentProposalView | null>(null);
   const [proposalBusy, setProposalBusy] = useState(false);
   const [proposalError, setProposalError] = useState<string | null>(null);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [clearBusy, setClearBusy] = useState(false);
 
   const searchRequestIdRef = useRef(0);
   const askRequestIdRef = useRef(0);
@@ -192,6 +203,17 @@ export const AgentWorkspace = forwardRef<
     setPendingProposal(null);
     setProposalBusy(false);
     setProposalError(null);
+    // transcriptEntries intentionally retained across bind changes.
+  }
+
+  function clearTranscriptLocal() {
+    setTranscriptEntries([]);
+    setJournalSummary(null);
+    setAnswer("");
+    setSources([]);
+    setAskError(null);
+    setHasAsked(false);
+    setPendingProposal(null);
   }
 
   useEffect(() => {
@@ -205,6 +227,19 @@ export const AgentWorkspace = forwardRef<
       }
     })();
   }, [restoreGeneration]);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const session = await agentLoadPersistedSession();
+        if (session?.journal?.length) {
+          setTranscriptEntries(session.journal);
+        }
+      } catch {
+        // Hydration is best-effort; empty transcript is fine.
+      }
+    })();
+  }, []);
 
   useEffect(() => {
     const previousBound = previousBoundRef.current;
@@ -240,6 +275,10 @@ export const AgentWorkspace = forwardRef<
           return;
         }
         setProjectName(project.name);
+        setProjectNameById((prev) => ({
+          ...prev,
+          [projectId]: project.name,
+        }));
       } catch (error) {
         if (
           !shouldApplyAgentResult({
@@ -278,7 +317,7 @@ export const AgentWorkspace = forwardRef<
       return;
     }
 
-    setGlobalTranscript((prev) => clearGlobalTranscript(prev));
+    clearTranscriptLocal();
     void agentNotifyRestoreSucceeded();
     // Bound A→null also resets Project Results via the projectId effect; when
     // bound was already null that path is a no-op, so clear UI + gens here too.
@@ -416,6 +455,7 @@ export const AgentWorkspace = forwardRef<
   }
 
   function applyAgentSnapshot(snap: AgentTaskSnapshot) {
+    setTranscriptEntries(snap.journal);
     const toolCount = snap.journal.filter(
       (e) => e.kind === "tool_result" || e.kind === "tool_error",
     ).length;
@@ -442,6 +482,19 @@ export const AgentWorkspace = forwardRef<
       );
     }
     setAskLoading(false);
+  }
+
+  async function handleClearTranscript() {
+    setClearBusy(true);
+    try {
+      await agentClearPersistedSession();
+      clearTranscriptLocal();
+      setClearConfirmOpen(false);
+    } catch {
+      // Keep dialog open; user can retry or cancel.
+    } finally {
+      setClearBusy(false);
+    }
   }
 
   function proposalStillCurrent(requestId: number): boolean {
@@ -580,6 +633,28 @@ export const AgentWorkspace = forwardRef<
         }
         setAnswer(result.answer);
         setSources(result.sources);
+        try {
+          const session = await agentAppendAskTurn({
+            userText: trimmed,
+            answerText: result.answer,
+            boundProjectId: boundId,
+          });
+          setTranscriptEntries(session.journal);
+        } catch {
+          setTranscriptEntries((prev) => [
+            ...prev,
+            {
+              kind: "user_message",
+              text: trimmed,
+              bound_project_id: boundId,
+            },
+            {
+              kind: "final_answer",
+              text: result.answer,
+              bound_project_id: boundId,
+            },
+          ]);
+        }
         setAskLoading(false);
       } catch (err) {
         if (
@@ -681,6 +756,14 @@ export const AgentWorkspace = forwardRef<
             {projectLabel}
           </button>
         </div>
+        <button
+          type="button"
+          className="button--ghost button--sm"
+          disabled={transcriptEntries.length === 0 || askLoading || clearBusy}
+          onClick={() => setClearConfirmOpen(true)}
+        >
+          {t("agent.workspace.clearTranscript")}
+        </button>
       </header>
 
       {pickerOpen ? (
@@ -702,9 +785,13 @@ export const AgentWorkspace = forwardRef<
       <div className="agent-workspace__body" aria-live="polite">
         {!projectBound ? (
           <p className="status">{t("agent.workspace.hintUnbound")}</p>
-        ) : !query.trim() && !hasAsked ? (
+        ) : !query.trim() && transcriptEntries.length === 0 ? (
           <p className="status">{t("agent.workspace.hint")}</p>
         ) : null}
+        <AgentGlobalTranscript
+          entries={transcriptEntries}
+          projectNames={projectNameById}
+        />
         {journalSummary ? (
           <p className="status status--ok">{journalSummary}</p>
         ) : null}
@@ -728,12 +815,15 @@ export const AgentWorkspace = forwardRef<
             onSelect={onSelectSearchHit}
           />
         ) : null}
-        {projectBound || hasAsked ? (
+        {askLoading || askError != null || (hasAsked && sources.length > 0) ? (
           <AgentAskTranscript
             loading={askLoading}
             error={askError}
-            hasAsked={hasAsked}
-            answer={answer}
+            hasAsked={hasAsked && !askLoading && askError == null}
+            answer={
+              // Prefer Global Transcript for the answer body; keep sources here.
+              sources.length > 0 ? answer : ""
+            }
             sources={sources}
             navigatingSourceId={navigatingSourceId}
             navigationErrorKind={navigationErrorKind}
@@ -743,6 +833,18 @@ export const AgentWorkspace = forwardRef<
           />
         ) : null}
       </div>
+
+      {clearConfirmOpen ? (
+        <ConfirmDialog
+          title={t("agent.workspace.clearTranscriptTitle")}
+          message={t("agent.workspace.clearTranscriptMessage")}
+          confirmLabel={t("agent.workspace.clearTranscript")}
+          busy={clearBusy}
+          danger
+          onCancel={() => setClearConfirmOpen(false)}
+          onConfirm={() => void handleClearTranscript()}
+        />
+      ) : null}
 
       <form className="agent-workspace__footer" onSubmit={handleSubmit}>
         <label className="agent-workspace__input-label">

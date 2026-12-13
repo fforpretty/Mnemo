@@ -1,5 +1,4 @@
 import { Icon } from "../../components/Icon";
-import { PageHeader } from "../../components/PageHeader";
 import { useT } from "../../i18n";
 import type { Tag } from "../../types/tag";
 
@@ -37,8 +36,8 @@ export function KnowledgeTagList({
       className="panel knowledge-tag-panel"
       aria-label={t("knowledge.workspace.aria.tags")}
     >
-      <div className="panel-toolbar">
-        <PageHeader title={t("knowledge.tags.title")} />
+      <div className="rail-toolbar">
+        <h3 className="rail-title">{t("knowledge.tags.title")}</h3>
         <button
           type="button"
           className="button--quiet button--sm"

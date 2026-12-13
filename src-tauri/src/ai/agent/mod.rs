@@ -23,7 +23,9 @@ pub use budgets::{
 #[allow(unused_imports)]
 pub use policy::{authorize_agent_call, authorize_tool_call};
 pub use runtime::{confirm_proposal, reject_proposal, run_agent_task, AgentRuntimeState};
-pub use persistence::{clear_session, load_persisted_session, PersistedAgentSession};
+pub use persistence::{
+    append_ask_turn, clear_session, load_persisted_session, load_session, PersistedAgentSession,
+};
 pub use proposal::{ProposalStatus, ProposalView};
 pub use types::{AgentTaskSnapshot, AgentTaskStatus, StartAgentTaskInput};
 #[allow(unused_imports)]

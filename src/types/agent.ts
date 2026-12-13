@@ -8,7 +8,11 @@ export type AgentTaskStatus =
   | "cancelled";
 
 export type AgentJournalEntry =
-  | { kind: "user_message"; text: string }
+  | {
+      kind: "user_message";
+      text: string;
+      bound_project_id?: string | null;
+    }
   | {
       kind: "model_turn";
       round: number;
@@ -37,7 +41,11 @@ export type AgentJournalEntry =
       message: string;
       security: boolean;
     }
-  | { kind: "final_answer"; text: string }
+  | {
+      kind: "final_answer";
+      text: string;
+      bound_project_id?: string | null;
+    }
   | { kind: "task_failed"; code: string; message: string }
   | {
       kind: "proposal_created";

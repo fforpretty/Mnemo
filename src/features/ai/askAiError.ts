@@ -77,6 +77,15 @@ export function formatAskAiValidationMessage(
   if (normalized.includes("api_key is required")) {
     return t("errors.askAi.validation.apiKeyRequired", locale);
   }
+  if (
+    normalized.includes("check model id") ||
+    normalized.includes("rejected the request")
+  ) {
+    return t("errors.askAi.validation.modelOrUrl", locale);
+  }
+  if (normalized.includes("rate limit")) {
+    return t("errors.askAi.validation.rateLimit", locale);
+  }
 
   return t("errors.askAi.validation.generic", locale);
 }

@@ -58,6 +58,10 @@ export const enUS = {
     "The current project is invalid. Re-open the project and try again.",
   "errors.askAi.validation.apiKeyRequired":
     "No API key is available for this request. Set a key in Settings → AI Provider.",
+  "errors.askAi.validation.modelOrUrl":
+    "The provider rejected the request. Check the model ID and base URL (for DeepSeek use deepseek-chat or deepseek-flash, not just deepseek).",
+  "errors.askAi.validation.rateLimit":
+    "The provider rate-limited the request. Try again shortly.",
   "errors.askAi.validation.generic":
     "The request could not be validated. Check your question and AI provider settings.",
   "errors.askAi.nav.chapter":
@@ -167,8 +171,12 @@ export const enUS = {
   "settings.ai.baseUrlNote":
     "Enter just the service root URL (no /v1 or /chat/completions). Use HTTPS except for local addresses.",
   "settings.ai.model": "Model",
+  "settings.ai.modelPlaceholder": "e.g. deepseek-chat",
+  "settings.ai.modelNote":
+    "Use the exact model ID from the provider docs. For DeepSeek, common IDs are deepseek-chat / deepseek-flash — not just deepseek.",
   "settings.ai.supportsTools": "Enable Agent tool calling",
   "settings.ai.supportsToolsNote": "Only enable this when the service truly supports tool calling. Off by default.",
+  "settings.ai.toolsBadge": "Agent tools",
   "settings.ai.editMetaNote": "Editing these details won't change or reveal the saved key.",
   "settings.ai.createMetaNote": "New services start disabled — set a key after creating.",
   "settings.ai.fieldsRequired":
@@ -214,6 +222,7 @@ export const enUS = {
   "nav.settings": "Settings",
   "nav.settings.description": "Appearance, editor, and data",
   "nav.aria.primary": "Primary",
+  "nav.resize": "Resize navigation",
 
   "header.search": "Search",
   "header.askAi": "Ask AI",
@@ -226,14 +235,30 @@ export const enUS = {
   "agent.workspace.noProject": "No project selected",
   "agent.workspace.hint":
     "Type to search this project, then send to ask the AI.",
-  "agent.workspace.hintUnbound": "Pick a project to search it and ask the AI.",
+  "agent.workspace.hintUnbound":
+    "Without a bound project you can still ask the Agent to create one (confirmation required). Bind a project to search its text and ask about it.",
   "agent.workspace.placeholder": "Search or ask about this project… (Ctrl+Enter to send)",
-  "agent.workspace.placeholderUnbound": "Select a project, then ask…",
+  "agent.workspace.placeholderUnbound": "Create a project, or select one first…",
   "agent.workspace.toolsUnsupportedUnbound":
     "The current AI service doesn't support tool calling. Select a project to ask, or turn on tool calling in Settings.",
   "agent.workspace.journalTools": "Tools used: {count}",
   "agent.workspace.submit": "Submit",
   "agent.workspace.submitting": "Working…",
+  "agent.workspace.clearTranscript": "Clear chat",
+  "agent.workspace.clearTranscriptTitle": "Clear Agent chat?",
+  "agent.workspace.clearTranscriptMessage":
+    "This deletes the global conversation history that survives project binding changes. This cannot be undone.",
+  "agent.transcript.title": "Conversation",
+  "agent.transcript.aria": "Agent global conversation",
+  "agent.transcript.empty": "No messages yet. Send something to start.",
+  "agent.transcript.you": "You",
+  "agent.transcript.assistant": "Agent",
+  "agent.transcript.scopeGlobal": "Global",
+  "agent.transcript.scopeProject": "Project: {name}",
+  "agent.transcript.toolOk": "Tool done: {tool}",
+  "agent.transcript.toolErr": "Tool failed: {tool} ({code})",
+  "agent.transcript.proposal": "Awaiting confirm: {summary}",
+  "agent.transcript.proposalResolved": "Proposal: {status}",
   "agent.proposal.aria": "Pending change proposal",
   "agent.proposal.riskWrite": "Change awaiting confirmation",
   "agent.proposal.riskDanger": "Dangerous change",
@@ -316,21 +341,31 @@ export const enUS = {
   "writing.projects.edit": "Edit project",
   "writing.projects.nameRequired": "Project name is required.",
 
-  "writing.workspace.back": "← Back to projects",
+  "writing.workspace.back": "Back to projects",
   "writing.workspace.chapterNotFound": "Chapter not found in this project.",
   "writing.workspace.properties": "Properties",
   "writing.workspace.propertiesStatus": "Status: {status}",
   "writing.workspace.archivedNotice":
     "This project is archived. Editing is disabled.",
   "writing.workspace.aria.properties": "Chapter properties",
+  "writing.workspace.showProperties": "Show properties",
+  "writing.workspace.hideProperties": "Hide properties",
+  "writing.workspace.showOutline": "Show outline",
+  "writing.workspace.hideOutline": "Hide outline",
+  "writing.workspace.defaultVolume": "Drafts",
+  "writing.workspace.defaultDocument": "Untitled",
+  "writing.workspace.startWritingFailed":
+    "Could not start a draft. Try again.",
 
-  "writing.tree.title": "Volumes & chapters",
-  "writing.tree.aria": "Volumes and chapters",
+  "writing.tree.title": "Outline",
+  "writing.tree.aria": "Writing outline",
+  "writing.tree.newDocument": "New document",
   "writing.tree.newVolume": "New volume",
   "writing.tree.loading": "Loading structure…",
-  "writing.tree.empty.title": "No volumes yet",
+  "writing.tree.empty.title": "No documents yet",
   "writing.tree.empty.description":
-    "Create a volume, then add nested chapters underneath it.",
+    "Start writing right away, or add a volume if you prefer a longer structured work.",
+  "writing.tree.startWriting": "Start writing",
   "writing.tree.noChapters": "No chapters in this volume.",
   "writing.tree.expand": "Expand",
   "writing.tree.collapse": "Collapse",
@@ -345,6 +380,7 @@ export const enUS = {
   "writing.volume.create": "Create volume",
   "writing.volume.edit": "Edit volume",
   "writing.volume.titleRequired": "Volume title is required.",
+  "writing.volume.deleteTitle": "Delete volume",
   "writing.volume.deleteConfirm":
     "Delete volume “{title}”? This will permanently remove {count} chapter(s) in this volume.",
   "writing.volume.deleteConfirmUnsaved":
@@ -352,6 +388,7 @@ export const enUS = {
   "writing.chapter.create": "Create chapter",
   "writing.chapter.rename": "Rename chapter",
   "writing.chapter.titleRequired": "Chapter title is required.",
+  "writing.chapter.deleteTitle": "Delete chapter",
   "writing.chapter.deleteConfirm":
     "Delete chapter “{title}”? This will permanently remove {count} chapter(s) including nested children.",
   "writing.chapter.deleteConfirmUnsaved":
@@ -360,9 +397,10 @@ export const enUS = {
   "writing.editor.aria": "Editor",
   "writing.editor.title": "Editor",
   "writing.editor.selectHint": "Select a chapter from the tree to edit.",
-  "writing.editor.empty.title": "Select a chapter",
+  "writing.editor.empty.title": "Ready when you are",
   "writing.editor.empty.description":
-    "Choose a chapter from the tree to edit Markdown here.",
+    "Open the outline or start a new document to begin writing.",
+  "writing.editor.startWriting": "Start writing",
   "writing.editor.loading": "Loading chapter…",
   "writing.editor.archivedNotice":
     "This project is archived. Editing is disabled.",
@@ -447,13 +485,18 @@ export const enUS = {
   "knowledge.page.note":
     "Open a project to manage its types and entries. This choice is separate from Writing.",
 
-  "knowledge.workspace.back": "← Back to projects",
+  "knowledge.workspace.back": "Back to projects",
   "knowledge.workspace.aria.types": "Knowledge types",
   "knowledge.workspace.aria.tags": "Knowledge tags",
   "knowledge.workspace.aria.entries": "Knowledge entries",
   "knowledge.workspace.aria.detail": "Entry detail",
   "knowledge.workspace.archivedNotice":
     "This project is archived. Editing is disabled.",
+  "knowledge.split.resizeFilters": "Resize filters pane",
+  "knowledge.split.resizeDetail": "Resize detail pane",
+  "knowledge.split.resizeBodyTags": "Resize body and tags panels",
+  "knowledge.split.resizeTagsRelationships":
+    "Resize tags and relationships panels",
 
   "knowledge.types.title": "Types",
   "knowledge.types.new": "New type",

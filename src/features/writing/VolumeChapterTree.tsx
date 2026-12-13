@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
-import { PageHeader } from "../../components/PageHeader";
 import { getLocale, t, useT } from "../../i18n";
 import {
   createChapter,
@@ -37,7 +37,11 @@ import {
 
 type VolumeChapterTreeProps = {
   projectId: string;
+  projectWritable?: boolean;
   selectedChapterId: string | null;
+  /** Bump to force a structure reload (e.g. after external draft create). */
+  reloadToken?: number;
+  draftBusy?: boolean;
   onSelectChapter: (chapter: ChapterSummary | null) => void;
   /** Bypass unsaved guard after the selected chapter/volume was deleted. */
   onClearSelection: () => void;
@@ -60,9 +64,27 @@ type ChapterDialog =
     }
   | { kind: "edit"; chapter: ChapterSummary };
 
+type DeleteConfirm =
+  | { kind: "closed" }
+  | {
+      kind: "volume";
+      volume: Volume;
+      message: string;
+      clearsSelection: boolean;
+    }
+  | {
+      kind: "chapter";
+      chapter: ChapterSummary;
+      message: string;
+      clearsSelection: boolean;
+    };
+
 export function VolumeChapterTree({
   projectId,
+  projectWritable = true,
   selectedChapterId,
+  reloadToken = 0,
+  draftBusy = false,
   onSelectChapter,
   onClearSelection,
 }: VolumeChapterTreeProps) {
@@ -75,7 +97,11 @@ export function VolumeChapterTree({
   const [collapsedChapters, setCollapsedChapters] = useState<Record<string, boolean>>({});
   const [volumeDialog, setVolumeDialog] = useState<VolumeDialog>({ kind: "closed" });
   const [chapterDialog, setChapterDialog] = useState<ChapterDialog>({ kind: "closed" });
+  const [deleteConfirm, setDeleteConfirm] = useState<DeleteConfirm>({
+    kind: "closed",
+  });
   const [dialogBusy, setDialogBusy] = useState(false);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -97,7 +123,7 @@ export function VolumeChapterTree({
 
   useEffect(() => {
     void refresh();
-  }, [refresh]);
+  }, [refresh, reloadToken]);
 
   const chaptersByParent = useMemo(() => {
     const map = new Map<string, ChapterSummary[]>();
@@ -166,7 +192,7 @@ export function VolumeChapterTree({
     }
   }
 
-  async function handleDeleteVolume(volume: Volume) {
+  async function requestDeleteVolume(volume: Volume) {
     try {
       const preview = await previewDeleteVolume(volume.id);
       const clearsSelection =
@@ -176,28 +202,23 @@ export function VolumeChapterTree({
             item.id === selectedChapterId && item.volume_id === volume.id,
         );
       const losesUnsavedDraft = clearsSelection && isEditorDirty();
-      const confirmed = window.confirm(
-        volumeDeleteConfirmMessage(
+      setDeleteConfirm({
+        kind: "volume",
+        volume,
+        clearsSelection,
+        message: volumeDeleteConfirmMessage(
           volume.title,
           preview.chapter_count,
           losesUnsavedDraft,
           getLocale(),
         ),
-      );
-      if (!confirmed) {
-        return;
-      }
-      await deleteVolume(volume.id);
-      if (clearsSelection) {
-        onClearSelection();
-      }
-      await refresh();
+      });
     } catch {
       setError(t("errors.generic", getLocale()));
     }
   }
 
-  async function handleDeleteChapter(chapter: ChapterSummary) {
+  async function requestDeleteChapter(chapter: ChapterSummary) {
     try {
       const preview = await previewDeleteChapter(chapter.id);
       const clearsSelection = isChapterInSubtree(
@@ -206,24 +227,43 @@ export function VolumeChapterTree({
         selectedChapterId,
       );
       const losesUnsavedDraft = clearsSelection && isEditorDirty();
-      const confirmed = window.confirm(
-        chapterDeleteConfirmMessage(
+      setDeleteConfirm({
+        kind: "chapter",
+        chapter,
+        clearsSelection,
+        message: chapterDeleteConfirmMessage(
           chapter.title,
           preview.chapter_count,
           losesUnsavedDraft,
           getLocale(),
         ),
-      );
-      if (!confirmed) {
-        return;
+      });
+    } catch {
+      setError(t("errors.generic", getLocale()));
+    }
+  }
+
+  async function runConfirmedDelete() {
+    if (deleteConfirm.kind === "closed" || confirmBusy) {
+      return;
+    }
+    setConfirmBusy(true);
+    setError(null);
+    try {
+      if (deleteConfirm.kind === "volume") {
+        await deleteVolume(deleteConfirm.volume.id);
+      } else {
+        await deleteChapter(deleteConfirm.chapter.id);
       }
-      await deleteChapter(chapter.id);
-      if (clearsSelection) {
+      if (deleteConfirm.clearsSelection) {
         onClearSelection();
       }
+      setDeleteConfirm({ kind: "closed" });
       await refresh();
     } catch {
       setError(t("errors.generic", getLocale()));
+    } finally {
+      setConfirmBusy(false);
     }
   }
 
@@ -331,7 +371,7 @@ export function VolumeChapterTree({
                 className="icon-button icon-button--danger"
                 title={translate("common.delete")}
                 aria-label={translate("common.delete")}
-                onClick={() => void handleDeleteChapter(chapter)}
+                onClick={() => void requestDeleteChapter(chapter)}
               >
                 <Icon name="trash" size={14} />
               </button>
@@ -365,19 +405,22 @@ export function VolumeChapterTree({
       className="panel panel--rail volume-chapter-tree"
       aria-label={translate("writing.tree.aria")}
     >
-      <div className="panel-toolbar">
-        <PageHeader title={translate("writing.tree.title")} />
-        <button
-          type="button"
-          className="button--quiet button--sm"
-          onClick={() => {
-            setDialogError(null);
-            setVolumeDialog({ kind: "create" });
-          }}
-        >
-          <Icon name="plus" size={14} />
-          {translate("writing.tree.newVolume")}
-        </button>
+      <div className="rail-toolbar">
+        <h3 className="rail-title">{translate("writing.tree.title")}</h3>
+        {projectWritable ? (
+          <button
+            type="button"
+            className="button--ghost button--sm"
+            disabled={draftBusy}
+            onClick={() => {
+              setDialogError(null);
+              setVolumeDialog({ kind: "create" });
+            }}
+          >
+            <Icon name="plus" size={14} />
+            {translate("writing.tree.newVolume")}
+          </button>
+        ) : null}
       </div>
 
       {loading ? (
@@ -482,7 +525,7 @@ export function VolumeChapterTree({
                     className="icon-button icon-button--danger"
                     title={translate("common.delete")}
                     aria-label={translate("common.delete")}
-                    onClick={() => void handleDeleteVolume(volume)}
+                    onClick={() => void requestDeleteVolume(volume)}
                   >
                     <Icon name="trash" size={14} />
                   </button>
@@ -535,6 +578,26 @@ export function VolumeChapterTree({
             }
           }}
           onSubmit={handleChapterSubmit}
+        />
+      ) : null}
+
+      {deleteConfirm.kind !== "closed" ? (
+        <ConfirmDialog
+          title={
+            deleteConfirm.kind === "volume"
+              ? translate("writing.volume.deleteTitle")
+              : translate("writing.chapter.deleteTitle")
+          }
+          message={deleteConfirm.message}
+          confirmLabel={translate("common.delete")}
+          busy={confirmBusy}
+          danger
+          onCancel={() => {
+            if (!confirmBusy) {
+              setDeleteConfirm({ kind: "closed" });
+            }
+          }}
+          onConfirm={() => void runConfirmedDelete()}
         />
       ) : null}
     </aside>

@@ -324,9 +324,17 @@ impl ChatCompletionsAdapter {
 }
 
 fn map_http_status(status: u16) -> AppError {
-    // 3xx with redirects disabled still maps to AI_HTTP (no follow, no re-auth).
-    let _ = status;
-    AppError::AiHttp
+    // Never surface provider response bodies (may contain secrets).
+    // Classify by status only so the UI can give actionable guidance.
+    match status {
+        401 | 403 => AppError::CredentialInvalid,
+        400 | 404 => AppError::Validation(
+            "AI provider rejected the request (check model id and base URL)".to_string(),
+        ),
+        429 => AppError::Validation("AI provider rate limit exceeded".to_string()),
+        // 3xx with redirects disabled, 5xx, and other non-2xx → generic AI_HTTP.
+        _ => AppError::AiHttp,
+    }
 }
 
 fn map_transport_error(transport: &ureq::Transport) -> AppError {
@@ -725,13 +733,14 @@ mod tests {
     }
 
     #[test]
-    fn http_error_statuses_map_to_ai_http_without_leaking_body_or_key() {
-        for status in [
-            "400 Bad Request",
-            "401 Unauthorized",
-            "429 Too Many Requests",
-            "500 Internal Server Error",
-        ] {
+    fn http_error_statuses_map_without_leaking_body_or_key() {
+        let cases = [
+            ("400 Bad Request", "VALIDATION"),
+            ("401 Unauthorized", "CREDENTIAL_INVALID"),
+            ("429 Too Many Requests", "VALIDATION"),
+            ("500 Internal Server Error", "AI_HTTP"),
+        ];
+        for (status, expected_code) in cases {
             let leak_body = format!(
                 r#"{{"error":{{"message":"secret {TEST_KEY} bearer leak","type":"invalid_request_error"}}}}"#
             );
@@ -749,10 +758,6 @@ mod tests {
                 .complete(&sample_request(&server.base_url()))
                 .expect_err("http error");
 
-            assert!(
-                matches!(err, AppError::AiHttp),
-                "status {status} -> {err:?}"
-            );
             let message = err.to_string();
             assert!(!message.contains(TEST_KEY), "leaked key in {message}");
             assert!(
@@ -760,7 +765,7 @@ mod tests {
                 "leaked bearer"
             );
             assert!(!message.contains("invalid_request_error"));
-            assert_eq!(CommandError::from(err).code, "AI_HTTP");
+            assert_eq!(CommandError::from(err).code, expected_code);
         }
     }
 

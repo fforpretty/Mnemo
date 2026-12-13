@@ -1,6 +1,5 @@
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
-import { PageHeader } from "../../components/PageHeader";
 import { useT } from "../../i18n";
 import type { KnowledgeEntrySummary } from "../../types/knowledgeEntry";
 
@@ -32,11 +31,11 @@ export function KnowledgeEntryList({
       className="panel"
       aria-label={t("knowledge.workspace.aria.entries")}
     >
-      <div className="panel-toolbar">
-        <PageHeader
-          title={t("knowledge.entries.title")}
-          description={filterLabel}
-        />
+      <div className="rail-toolbar">
+        <div className="rail-toolbar__lead">
+          <h3 className="rail-title">{t("knowledge.entries.title")}</h3>
+          <span className="rail-meta">{filterLabel}</span>
+        </div>
         <button
           type="button"
           className="button--quiet button--sm"

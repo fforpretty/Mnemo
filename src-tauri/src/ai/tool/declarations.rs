@@ -217,6 +217,50 @@ fn project_scoped_params(extra: serde_json::Value, required: &[&str]) -> serde_j
 /// WRITE + DANGER + protected-content declarations (Phase 7-F/7-G/7-H).
 pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
     vec![
+        // ——— WRITE: create project (global; works unbound) ———
+        ToolDeclaration {
+            id: ToolId::new("create_project"),
+            name: "create_project".into(),
+            description: "Create a new writing project (global WRITE; works without a bound project). Optionally seed a first volume + chapter with initial Markdown body. Requires user confirmation before it is applied.".into(),
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "Project title."
+                    },
+                    "description": {
+                        "type": "string",
+                        "maxLength": 4000,
+                        "description": "Optional project synopsis / description."
+                    },
+                    "volume_title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "Optional first volume title. If any seed field is set, a volume is created (default Volume 1)."
+                    },
+                    "chapter_title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "Optional first chapter title. If any seed field is set, a chapter is created (default Chapter 1)."
+                    },
+                    "chapter_content": {
+                        "type": "string",
+                        "maxLength": 8000,
+                        "description": "Optional Markdown body for the first chapter."
+                    }
+                },
+                "required": ["name"],
+                "additionalProperties": false
+            }),
+            risk_tier: RiskTier::Write,
+            scope_class: ScopeClass::GlobalMetadata,
+            requires_project: false,
+        },
         // ——— WRITE: tag family (7-F reference family) ———
         ToolDeclaration {
             id: ToolId::new("create_tag"),

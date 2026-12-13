@@ -21,6 +21,9 @@ pub enum AgentTaskStatus {
 pub enum JournalEntry {
     UserMessage {
         text: String,
+        /// Bind at the time of this turn (`None` = unbound / global).
+        #[serde(default)]
+        bound_project_id: Option<String>,
     },
     ModelTurn {
         round: u32,
@@ -49,6 +52,8 @@ pub enum JournalEntry {
     },
     FinalAnswer {
         text: String,
+        #[serde(default)]
+        bound_project_id: Option<String>,
     },
     TaskFailed {
         code: String,

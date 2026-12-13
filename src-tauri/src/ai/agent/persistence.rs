@@ -94,6 +94,26 @@ pub fn clear_session(connection: &Connection) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Append Ask-path Q&A (no tools) into the Global Transcript and persist.
+pub fn append_ask_turn(
+    connection: &Connection,
+    session: &mut AgentSession,
+    user_text: &str,
+    answer_text: &str,
+    bound_project_id: Option<String>,
+) -> Result<(), AppError> {
+    session.bound_project_id = bound_project_id.clone();
+    session.journal.push(JournalEntry::UserMessage {
+        text: user_text.to_string(),
+        bound_project_id: bound_project_id.clone(),
+    });
+    session.journal.push(JournalEntry::FinalAnswer {
+        text: answer_text.to_string(),
+        bound_project_id,
+    });
+    save_session(connection, session)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -108,13 +128,20 @@ mod tests {
         let mut session = AgentSession::default();
         session.bound_project_id = Some("p1".into());
         session.messages.push(json!({"role": "user", "content": "hi"}));
-        session.journal.push(JournalEntry::UserMessage { text: "hi".into() });
+        session.journal.push(JournalEntry::UserMessage {
+            text: "hi".into(),
+            bound_project_id: Some("p1".into()),
+        });
+        session.journal.push(JournalEntry::FinalAnswer {
+            text: "hello".into(),
+            bound_project_id: Some("p1".into()),
+        });
         save_session(&conn, &session).unwrap();
 
         let loaded = load_session(&conn).unwrap().unwrap();
         assert_eq!(loaded.bound_project_id, Some("p1".into()));
         assert_eq!(loaded.messages.len(), 1);
-        assert_eq!(loaded.journal.len(), 1);
+        assert_eq!(loaded.journal.len(), 2);
 
         clear_session(&conn).unwrap();
         assert!(load_session(&conn).unwrap().is_none());

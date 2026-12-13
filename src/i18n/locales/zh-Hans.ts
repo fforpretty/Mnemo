@@ -46,6 +46,10 @@ export const zhHans: Record<MessageKey, string> = {
     "当前项目无效。请重新打开项目后重试。",
   "errors.askAi.validation.apiKeyRequired":
     "本次请求没有可用的 API 密钥。请在「设置 → AI 服务商」中设置。",
+  "errors.askAi.validation.modelOrUrl":
+    "服务商拒绝了请求。请检查模型 ID 与 Base URL（例如 DeepSeek 应填 deepseek-chat 或 deepseek-flash，不要只填 deepseek）。",
+  "errors.askAi.validation.rateLimit":
+    "服务商限流，请稍后再试。",
   "errors.askAi.validation.generic":
     "请求未通过校验。请检查问题与 AI 服务商设置。",
   "errors.askAi.nav.chapter":
@@ -142,8 +146,12 @@ export const zhHans: Record<MessageKey, string> = {
   "settings.ai.baseUrlNote":
     "只填服务的根地址（不要带 /v1 或 /chat/completions）。除本机地址外请使用 HTTPS。",
   "settings.ai.model": "模型",
+  "settings.ai.modelPlaceholder": "例如 deepseek-chat",
+  "settings.ai.modelNote":
+    "填写服务商文档中的模型 ID。DeepSeek 常用 deepseek-chat / deepseek-flash；不要只填 deepseek。",
   "settings.ai.supportsTools": "启用 Agent 工具调用",
   "settings.ai.supportsToolsNote": "只有该服务确实支持工具调用时才开启，默认关闭。",
+  "settings.ai.toolsBadge": "Agent 工具",
   "settings.ai.editMetaNote": "修改这些信息不会改动或显示已保存的密钥。",
   "settings.ai.createMetaNote": "新服务默认关闭，创建后记得设置密钥。",
   "settings.ai.fieldsRequired": "显示名称、Base URL 与模型均为必填。",
@@ -187,6 +195,7 @@ export const zhHans: Record<MessageKey, string> = {
   "nav.settings": "设置",
   "nav.settings.description": "外观、编辑器与数据",
   "nav.aria.primary": "主导航",
+  "nav.resize": "调整导航栏宽度",
 
   "header.search": "搜索",
   "header.askAi": "AI 问答",
@@ -198,14 +207,30 @@ export const zhHans: Record<MessageKey, string> = {
   "agent.workspace.projectLoading": "正在加载项目…",
   "agent.workspace.noProject": "未选择项目",
   "agent.workspace.hint": "输入即可搜索当前项目的内容，提交后向 AI 提问。",
-  "agent.workspace.hintUnbound": "先选择一个项目，就能搜索正文并向 AI 提问。",
+  "agent.workspace.hintUnbound":
+    "未绑定项目时仍可请 Agent 创建新项目（需确认）。选择项目后才能搜索正文并提问。",
   "agent.workspace.placeholder": "搜索内容，或向 AI 提问…（Ctrl+Enter 发送）",
-  "agent.workspace.placeholderUnbound": "先选择项目，再提问…",
+  "agent.workspace.placeholderUnbound": "创建项目，或先选择项目再提问…",
   "agent.workspace.toolsUnsupportedUnbound":
     "当前 AI 服务不支持工具调用。请先选择一个项目再问答，或在设置中开启工具调用。",
   "agent.workspace.journalTools": "已用工具：{count}",
   "agent.workspace.submit": "提交",
   "agent.workspace.submitting": "处理中…",
+  "agent.workspace.clearTranscript": "清空对话",
+  "agent.workspace.clearTranscriptTitle": "清空 Agent 对话？",
+  "agent.workspace.clearTranscriptMessage":
+    "将删除全局对话历史（跨项目仍保留的那段）。此操作无法撤销。",
+  "agent.transcript.title": "对话",
+  "agent.transcript.aria": "Agent 全局对话",
+  "agent.transcript.empty": "还没有对话。发送一条消息开始。",
+  "agent.transcript.you": "你",
+  "agent.transcript.assistant": "Agent",
+  "agent.transcript.scopeGlobal": "全局",
+  "agent.transcript.scopeProject": "项目：{name}",
+  "agent.transcript.toolOk": "工具完成：{tool}",
+  "agent.transcript.toolErr": "工具失败：{tool}（{code}）",
+  "agent.transcript.proposal": "待确认：{summary}",
+  "agent.transcript.proposalResolved": "提案结果：{status}",
   "agent.proposal.aria": "待确认的变更方案",
   "agent.proposal.riskWrite": "待确认的变更",
   "agent.proposal.riskDanger": "危险操作",
@@ -284,19 +309,29 @@ export const zhHans: Record<MessageKey, string> = {
   "writing.projects.edit": "编辑项目",
   "writing.projects.nameRequired": "请填写项目名称。",
 
-  "writing.workspace.back": "← 返回项目列表",
+  "writing.workspace.back": "返回项目列表",
   "writing.workspace.chapterNotFound": "在此项目中找不到该章节。",
   "writing.workspace.properties": "属性",
   "writing.workspace.propertiesStatus": "状态：{status}",
   "writing.workspace.archivedNotice": "此项目已归档。编辑已禁用。",
   "writing.workspace.aria.properties": "章节属性",
+  "writing.workspace.showProperties": "显示属性",
+  "writing.workspace.hideProperties": "隐藏属性",
+  "writing.workspace.showOutline": "显示目录",
+  "writing.workspace.hideOutline": "隐藏目录",
+  "writing.workspace.defaultVolume": "文稿",
+  "writing.workspace.defaultDocument": "未命名",
+  "writing.workspace.startWritingFailed": "无法开始写作，请重试。",
 
-  "writing.tree.title": "卷与章节",
-  "writing.tree.aria": "卷与章节",
+  "writing.tree.title": "目录",
+  "writing.tree.aria": "写作目录",
+  "writing.tree.newDocument": "新建文稿",
   "writing.tree.newVolume": "新建卷",
   "writing.tree.loading": "正在加载结构…",
-  "writing.tree.empty.title": "暂无卷",
-  "writing.tree.empty.description": "先创建卷，再在其下添加嵌套章节。",
+  "writing.tree.empty.title": "还没有文稿",
+  "writing.tree.empty.description":
+    "可以直接开始写；若是长篇，也可以先建卷再组织章节。",
+  "writing.tree.startWriting": "开始写作",
   "writing.tree.noChapters": "此卷下暂无章节。",
   "writing.tree.expand": "展开",
   "writing.tree.collapse": "折叠",
@@ -311,23 +346,26 @@ export const zhHans: Record<MessageKey, string> = {
   "writing.volume.create": "创建卷",
   "writing.volume.edit": "编辑卷",
   "writing.volume.titleRequired": "请填写卷标题。",
+  "writing.volume.deleteTitle": "删除卷",
   "writing.volume.deleteConfirm":
     "删除卷「{title}」？这将永久删除该卷中的 {count} 个章节。",
   "writing.volume.deleteConfirmUnsaved":
-    "\n\n当前章节有未保存的 Markdown。确认后将丢弃该草稿（其他章节已保存到 SQLite 的内容不受影响；此卷下的章节将被删除）。",
+    "\n\n当前章节有未保存的内容。确认后将丢弃该草稿（其他章节已保存的内容不受影响；此卷下的章节将被删除）。",
   "writing.chapter.create": "创建章节",
   "writing.chapter.rename": "重命名章节",
   "writing.chapter.titleRequired": "请填写章节标题。",
+  "writing.chapter.deleteTitle": "删除章节",
   "writing.chapter.deleteConfirm":
     "删除章节「{title}」？这将永久删除 {count} 个章节（含嵌套子章节）。",
   "writing.chapter.deleteConfirmUnsaved":
-    "\n\n当前章节有未保存的 Markdown。确认后将丢弃该草稿（删除范围外的已保存内容不受影响）。",
+    "\n\n当前章节有未保存的内容。确认后将丢弃该草稿（删除范围外的已保存内容不受影响）。",
 
   "writing.editor.aria": "编辑器",
   "writing.editor.title": "编辑器",
   "writing.editor.selectHint": "从左侧树中选择章节以编辑。",
-  "writing.editor.empty.title": "选择章节",
-  "writing.editor.empty.description": "从左侧树中选择章节，在此编辑 Markdown。",
+  "writing.editor.empty.title": "随时可以开始写",
+  "writing.editor.empty.description": "打开目录，或新建一篇文稿即可开写。",
+  "writing.editor.startWriting": "开始写作",
   "writing.editor.loading": "正在加载章节…",
   "writing.editor.archivedNotice": "此项目已归档。编辑已禁用。",
   "writing.editor.noChapter": "未选择章节",
@@ -409,12 +447,16 @@ export const zhHans: Record<MessageKey, string> = {
 
   "knowledge.page.note": "打开项目即可管理设定类型与条目。这里的项目选择与「写作」各自独立。",
 
-  "knowledge.workspace.back": "← 返回项目列表",
+  "knowledge.workspace.back": "返回项目列表",
   "knowledge.workspace.aria.types": "知识类型",
   "knowledge.workspace.aria.tags": "知识标签",
   "knowledge.workspace.aria.entries": "知识条目",
   "knowledge.workspace.aria.detail": "条目详情",
   "knowledge.workspace.archivedNotice": "此项目已归档。编辑已禁用。",
+  "knowledge.split.resizeFilters": "调整筛选栏宽度",
+  "knowledge.split.resizeDetail": "调整详情栏宽度",
+  "knowledge.split.resizeBodyTags": "调整正文与标签区域高度",
+  "knowledge.split.resizeTagsRelationships": "调整标签与关系区域高度",
 
   "knowledge.types.title": "类型",
   "knowledge.types.new": "新建类型",

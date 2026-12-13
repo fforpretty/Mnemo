@@ -59,6 +59,7 @@ pub fn run() {
             commands::agent::agent_get_task_snapshot,
             commands::agent::agent_load_persisted_session,
             commands::agent::agent_clear_persisted_session,
+            commands::agent::agent_append_ask_turn,
             commands::agent::agent_notify_bind_cleared,
             commands::agent::agent_notify_restore_succeeded,
             commands::ai_provider_configs::list_ai_provider_configs,

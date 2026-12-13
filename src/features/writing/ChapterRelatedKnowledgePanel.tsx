@@ -353,12 +353,6 @@ export function ChapterRelatedKnowledgePanel({
         className="knowledge-entry-relationships"
         aria-label={translate("writing.related.aria")}
       >
-        <div className="knowledge-entry-relationships__header">
-          <span className="field__label">
-            {translate("writing.related.title")}
-          </span>
-        </div>
-
         {typesError ? (
           <p className="status status--error">{typesError}</p>
         ) : null}

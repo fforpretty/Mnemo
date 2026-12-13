@@ -1,7 +1,7 @@
 # Mnemo — Software Architecture
 
-**Version:** 0.2  
-**Status:** Aligned with architecture review
+**Version:** 0.3  
+**Status:** Phase 5 Ask retained; Phase 7 Agent designed (ADR-028–031); ADR-028/029 Global Agent (7-C-B4)
 
 ## 1. Architecture Overview
 
@@ -90,38 +90,94 @@ Backup and restore (Phase 4.3, ADR-020 + ADR-022) live in a Backup/Restore servi
 - **Restore:** validate the candidate without writing that file (RO snapshot into app-owned staging; `schema_migrations` must be a continuous prefix of known `MIGRATIONS`); prove upgrades on staging only; take a safety `VACUUM INTO` of the live DB; exclusive close via fallible `Connection::close()`; clear live WAL/SHM; same-directory staging/displaced replace of the live main file; `open_and_migrate` again. On switch failure, restore the safety copy and reopen. If reopen/fail-back fails, leave `None` and report unavailable—never silent data loss.
 - Settings → Data is the UI entry; restore requires confirmation. Leave-guard runs when leaving Writing/Knowledge (not again on Restore click). On success, clear deep links / workspace selection and **stay on Settings**.
 
-### 3.4 AI Integration Layer (Rust, Phase 5)
+### 3.4 AI Integration Layer (Rust, Phase 5 — retained)
 
-**Status:** Implemented for MVP Q&A (ADR-023–026; Phase 5.2–5.4). Phase 5.5 regression and Deferred capabilities (streaming, chat history, write-back, FTS/embeddings, agents, local models) are not part of this architecture slice.
+**Status:** Implemented for MVP Q&A (ADR-023–026; Phase 5.2–5.4). This **Ask path remains** the compatible one-shot read-only orchestration. Phase 7 adds AgentRuntime beside it (ADR-028–031)—it does **not** delete or weaken Ask read-only rules (ADR-025).
 
-AI functionality stays independent of a specific model vendor. MVP is **project-grounded read-only Q&A** over **saved** SQLite Markdown/text. Unsaved editor drafts are not read. Ask path does **not** insert/update/delete chapter or knowledge rows.
+AI functionality stays independent of a specific model vendor. MVP Ask is **project-grounded read-only Q&A** over **saved** SQLite Markdown/text. Unsaved editor drafts are not read. Ask path does **not** insert/update/delete chapter or knowledge rows.
 
-Call chain:
+Call chain (Ask — current):
 
 ```text
-Header Ask AI Dialog (React)
+Header Ask AI Dialog (React)  [Phase 5; UI replaced by docked Agent Workspace in Phase 7-C]
   → TypeScript aiService (invoke only)
   → Tauri command ask_ai_about_project (sync / blocking pool)
   → AIService
        → search_project + chapter/entry load (Db mutex held only here)
        → context / prompt build; sources = materials inserted into the prompt
   → CredentialStore (OS keyring; after Db unlock)
-  → ChatCompletionsClient (ureq OpenAI-compatible adapter)
+  → ChatCompletionsClient::complete (ureq OpenAI-compatible adapter)
   → remote Provider (HTTPS, or loopback HTTP)
 ```
 
 Implemented responsibilities:
 
 - Provider **metadata** in SQLite (`ai_provider_configs`); API keys in the **OS credential store** (ADR-024)—never plaintext in business tables, never returned to the webview (`has_credential` only)
-- OpenAI-compatible Chat Completions adapter: **synchronous, non-streaming** HTTP with safety baseline (ADR-023)
+- OpenAI-compatible Chat Completions adapter: **synchronous, non-streaming** HTTP with safety baseline (ADR-023); `complete()` preserved for Ask
 - `AIService` orchestration: validate `project_id`, retrieve via `search_project` + getters, build bounded context, call provider, return answer + **sources** (ADR-026)
 - Context building lives inside `AIService` (not a separate public crate module)
 - Prompt sections separate system rules, user question, and **untrusted** retrieved materials
 - Do not hold the live DB mutex across the HTTP round-trip; do not put HTTP in repositories
-- Closing the dialog, leaving Writing/Knowledge, or switching project **abandons** late UI results (request id). Abandon does **not** guarantee aborting the in-flight HTTP request
+- Leaving Writing/Knowledge, switching project, or abandoning an in-flight ask **abandons** late UI results (request id). Abandon does **not** guarantee aborting the in-flight HTTP request
 - Model answers are suggestions; Sources do not prove the model cited correctly—users verify against project materials
 
-Frontend: Settings → AI Provider for configuration; Header Ask AI dialog (mutually exclusive with Search). TypeScript only wraps `invoke`.
+Frontend (Phase 5): Settings → AI Provider; Header Ask AI dialog (mutually exclusive with Search). TypeScript only wraps `invoke`. Phase 7-C replaces those dialogs with the docked Agent Workspace while keeping the same search/ask invoke backends.
+
+### 3.5 Docked Global Agent Workspace & Agent Runtime (Phase 7 — designed)
+
+**Status:** ADR-028–031 accepted; ADR-028/029 revised **7-C-B4** (Global Agent). 7-C UI slices in progress; Runtime not until 7-D+.
+
+**Product model:** Agent is **AppShell-global** (Home / Writing / Knowledge / Settings). Optional **`agentBoundProjectId`** gates project content Search/Ask—not panel visibility.
+
+**AppShell layout (ADR-028):**
+
+```text
+Sidebar | AppShell Main (Header + page) | Global Agent Workspace (expandable)
+```
+
+- AppShell-resident shared instance; not page-owned; does **not** replace Writing Properties or Knowledge Detail.
+- Expanded: independent width. Collapsed: zero width so Main expands.
+- Default **collapsed** at the default **960px** window; default **expanded** only when the window is wide enough for a usable Writing editor (breakpoint via GUI acceptance, not a fixed documentation pixel). Persist `agentPanelExpanded` in `localStorage`.
+- Header: one expand/collapse control on **all** pages. **Ctrl+K:** expand if needed + focus input (ignore when modal `dialogDepth > 0`). Not a Modal; no Dialog focus-trap; Escape does not default-collapse the panel.
+
+**State (ADR-028):**
+
+| Concern | Role |
+|---|---|
+| `agentPanelExpanded` | Layout preference (`localStorage`) |
+| `agentBoundProjectId` | Optional project context; sync when opening Writing/Knowledge project; **retain** when leaving those pages; clear on user clear / delete / unavailable / Restore |
+| Global Transcript | Global/help/picker UI state; retain across project switches |
+| Project Results | Content search hits + Ask answer/sources for current bound project; clear/isolate + abandon in-flight on bound-id change |
+
+**7-C capabilities:**
+
+- Unbound: static help; `listProjects` (+ name filter); metadata; bind + navigate. No `search_project` / `ask_ai_about_project`. No new Global LLM channel in 7-C.
+- Bound: debounced `search_project` + explicit `ask_ai_about_project` for that id. No provider → project search still works. Navigate keeps panel expanded.
+- No cross-project body search. Services only—no direct SQL/Repository from Agent UI.
+
+**AgentRuntime (ADR-029):** Rust orchestration beside `AIService` (later phases). **Global `AgentSession`** with optional bound project (not per-project-only). Calls **Services** only (no direct SQL/Repository/arbitrary FS). Tauri commands are IPC. Internal tool protocol is provider-agnostic. Modules: ToolRegistry (with scope class), PolicyEngine, ProposalManager, ExecutionJournal, AgentSession, AgentTask. **Out of scope for 7-C.**
+
+**Risk & confirmation (ADR-030):** SAFE auto (global metadata vs project content per scope); WRITE/DANGER via Proposal + ticket (later); unbound forbids project-content/mutating tools. **Out of scope for 7-C.**
+
+**Chapter bodies (ADR-031):** Capability **closed** until 7-G. **Out of scope for 7-C.**
+
+**Persistence:** No chat tables through 7-H; 7-I needs a schema ADR first (nullable bound project / Global Session). Layout preference (`agentPanelExpanded`) may use `localStorage` only.
+
+Target call chain (Agent, post-7-E):
+
+```text
+Global Agent Workspace (React, AppShell column)
+  → invoke agent_* commands (IPC only)
+  → AgentRuntime (Global Session + optional bound_project_id)
+       → PolicyEngine + ToolRegistry (scope classes)
+       → existing *_service (Db lock only during Service)
+       → ProposalManager (WRITE/DANGER)
+  → CredentialStore (after Db unlock, for provider turns)
+  → ChatCompletionsClient::complete_turn (tools) or ::complete (degraded project Ask)
+  → remote Provider
+```
+
+Search architecture (§6) remains the substrate for **project-bound** content search: Agent Workspace and SAFE Agent tools reuse `search_project` only with a project id. Global project discovery uses `list_projects` metadata—not cross-project full-text.
 
 ## 4. Data Storage Strategy
 
@@ -166,6 +222,8 @@ Phase 4.2 (complete): project-scoped Search API on `LIKE` (ADR-017, ADR-018):
 - Every query requires `project_id`; Entry search may optionally filter by `type_id` and `tag_id`
 
 MVP Chinese search stays on `LIKE` without a third-party segmenter. Do not treat `unicode61` or trigram as a drop-in Chinese replacement for `LIKE`.
+
+Phase 7 (ADR-028/029): Project-scoped Search is the **docked Global Agent** instant-query path **when `agentBoundProjectId` is set**, and (later) a primary SAFE project-content tool. It is not a second product entry beside Agent. Unbound Agent uses project **metadata** listing (`list_projects`), not body search. Phase 5 Ask may still pre-call search for grounding; Phase 7-E Agent may call `search_project` as a tool only with an authorized project id.
 
 Phase 4.4: FTS5 evaluated and **deferred** (not cancelled). Revisit only after measured performance need and Chinese recall validation. If introduced, index updates share the business write transaction; migrations backfill; rebuild is required; source tables remain the source of truth (ADR-019).
 
@@ -259,6 +317,9 @@ mnemo/
 - Never silently discard user data.
 - Keep AI providers replaceable.
 - Do not introduce cloud dependencies into core local functionality.
+- Agent tools call Services only; models never gain raw SQL or arbitrary filesystem access (ADR-029).
+- Ask path stays read-only; confirmed writes use Proposal + ticket (ADR-025/030); chapter bodies gated by ADR-031.
+- Core writing/knowledge must work with **no** AI provider configured (ADR-028).
 
 ## 11. Security and Privacy
 
@@ -268,6 +329,8 @@ mnemo/
 - AI data transmission should be transparent to the user.
 - File system access should be restricted to necessary application capabilities.
 - Backup and restore operations must be handled safely (ADR-020, ADR-022): consistent snapshots, validated candidates, safety-copy fail-back, and an explicit unavailable state if fail-back cannot reopen the database.
+- Project materials and tool payloads are **untrusted**; they cannot grant tools or raise Policy tiers (ADR-026/029).
+- Logs must not include API keys, full prompts, or secrets (ADR-023/024).
 
 ## 12. Future Architecture Considerations
 
@@ -280,5 +343,7 @@ Potential future capabilities:
 - Semantic search
 - File-based Markdown storage
 - Cross-project knowledge sharing
+- Persisted Agent sessions / streaming (Phase 7-I; schema ADR first)
+- Chapter revision history entity (only with product evidence; ADR-031)
 
-These must not complicate the MVP.
+These must not complicate the MVP or bypass confirmation rules.

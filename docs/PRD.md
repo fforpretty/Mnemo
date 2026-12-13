@@ -1,7 +1,7 @@
 # Mnemo — Product Requirements Document
 
-**Version:** 0.2  
-**Status:** Aligned with architecture review  
+**Version:** 0.3  
+**Status:** Phase 5 Ask delivered; Phase 7 Global Agent direction (ADR-028–031; 7-C-B4)  
 **Project Type:** Open-source Desktop Application
 
 ## 1. Product Overview
@@ -108,7 +108,7 @@ These relationships provide context for future AI features and help writers main
 
 ### 3.4 AI Assistant
 
-AI is a **writing-assist** capability for managing and understanding the user's own creative materials. It is not an automatic novel-writing agent.
+AI is a **writing-assist / project operator** capability for managing and understanding the user's own creative materials. It is **not** an unattended novel-writing agent and **not** a prerequisite for using Mnemo’s local writing and knowledge tools.
 
 Core requirements (product direction):
 
@@ -118,6 +118,7 @@ Core requirements (product direction):
 - Summarize chapters and knowledge entries.
 - Help extract structured knowledge from writing content.
 - Identify potential inconsistencies between chapters and established settings.
+- Over time, help perform **confirmed** project operations through the same business services the UI uses (Phase 7 Agent).
 
 AI must distinguish between existing project information and generated suggestions.
 
@@ -137,7 +138,17 @@ AI integration follows after the writing and knowledge workflow is stable. It is
 - No automatic write-back into chapters or knowledge entries.
 - No chat-history persistence in MVP (ephemeral Ask AI dialog).
 
-Summarization, extraction, consistency checks, streaming, embeddings/agents, and any apply-to-document flows remain later and still require confirmation before changing user data.
+**Phase 7 direction (ADR-028–031; Global Agent locked 7-C-B4; implementation phased in ROADMAP):**
+
+- **Global Agent (AppShell right column):** available on Home, Writing, Knowledge, and Settings—not owned by a project workspace. One Header expand/collapse control (+ Ctrl+K focuses input on any page); not a Dialog/Modal; does not replace Writing Properties or Knowledge Detail. Default collapsed at the default 960px window width.
+- **Optional project context (`agentBoundProjectId`):** sync when opening a Writing/Knowledge project; retain when leaving those pages; user may clear; clear on delete/unavailable/Restore. Opening a workspace project must keep route workspace id and Agent bound id consistent. Selecting a project from Agent updates the bound id and navigates to that workspace.
+- **Unbound:** static product help; list/filter projects via existing project APIs; view metadata; bind and open a project. No project body search or Ask without a bound project. No separate Global LLM chat channel in 7-C (Runtime Global dialogue in 7-E+).
+- **Bound:** local content search on input (`search_project`); AI only after explicit submit (`ask_ai_about_project`); search works without a provider. Switch project: keep Global Transcript; clear/isolate Project Results; abandon stale project requests. No cross-project full-text body search.
+- **AgentRuntime** (later phases) in Rust with allowlisted tools calling existing Services; **Global Session** with optional bound project; internal tool protocol; provider adapters translate vendor tool-calls.
+- **Ask / one-shot Q&A path stays permanently read-only** (ADR-025). Confirmed writes use Proposal + Confirmation Ticket (ADR-030) in later phases. Chapter body apply is separately protected and **closed** until Phase 7-G (ADR-031).
+- Ephemeral Agent work state is **in-memory**; `agentPanelExpanded` may use `localStorage`. Persisted chat history is optional later (7-I + schema ADR allowing Global Session / nullable project)—not part of 7-C.
+
+Summarization, extraction, consistency checks, streaming, embeddings, and apply-to-document flows remain phased and still require confirmation before changing user data.
 
 ### 3.5 Data Management
 

@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { notifyAppAfterProjectListAction } from "../features/agent/projectDeletedNotify";
+import { notifyAppAfterProjectNotFound } from "../features/agent/projectNotFoundNotify";
 import {
   ProjectFormDialog,
   type ProjectFormValues,
 } from "../features/writing/ProjectFormDialog";
 import { ProjectList } from "../features/writing/ProjectList";
 import { ProjectWorkspace } from "../features/writing/ProjectWorkspace";
-import { getLocale, t, useT } from "../i18n";
+import { useT } from "../i18n";
 import type { WritingDeepLink } from "../navigation/writingDeepLink";
 import {
   archiveProject,
@@ -26,10 +29,22 @@ type DialogState =
   | { kind: "create" }
   | { kind: "edit"; project: Project };
 
+type ConfirmState =
+  | { kind: "closed" }
+  | { kind: "archive"; project: Project }
+  | { kind: "delete"; project: Project };
+
 type WritingPageProps = {
   deepLink?: WritingDeepLink | null;
   onDeepLinkConsumed?: () => void;
+  /** Reports Main route workspace project only (null = not in a project view). */
   onWorkspaceProjectIdChange?: (projectId: string | null) => void;
+  /** App-owned: card click binds Agent only (does not open workspace). */
+  onBindProjectToAgent?: (projectId: string) => void;
+  /** App-owned: notify only after deleteProject succeeds (never archive). */
+  onProjectDeleted?: (deletedProjectId: string) => void;
+  /** App-owned: notify only for explicit getProject NOT_FOUND. */
+  onProjectNotFound?: (failedProjectId: string) => void;
   onOpenKnowledgeEntry: (projectId: string, entryId: string) => void;
 };
 
@@ -37,6 +52,9 @@ export function WritingPage({
   deepLink = null,
   onDeepLinkConsumed,
   onWorkspaceProjectIdChange,
+  onBindProjectToAgent,
+  onProjectDeleted,
+  onProjectNotFound,
   onOpenKnowledgeEntry,
 }: WritingPageProps) {
   const translate = useT();
@@ -48,6 +66,8 @@ export function WritingPage({
   const [dialog, setDialog] = useState<DialogState>({ kind: "closed" });
   const [dialogBusy, setDialogBusy] = useState(false);
   const [dialogError, setDialogError] = useState<unknown | null>(null);
+  const [confirm, setConfirm] = useState<ConfirmState>({ kind: "closed" });
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [actionError, setActionError] = useState<unknown | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [pendingChapterId, setPendingChapterId] = useState<string | null>(null);
@@ -55,13 +75,15 @@ export function WritingPage({
   onDeepLinkConsumedRef.current = onDeepLinkConsumed;
   const onWorkspaceProjectIdChangeRef = useRef(onWorkspaceProjectIdChange);
   onWorkspaceProjectIdChangeRef.current = onWorkspaceProjectIdChange;
+  const onProjectNotFoundRef = useRef(onProjectNotFound);
+  onProjectNotFoundRef.current = onProjectNotFound;
 
   useEffect(() => {
     if (!deepLink) {
       return;
     }
     setView({ kind: "workspace", projectId: deepLink.projectId });
-    setPendingChapterId(deepLink.chapterId);
+    setPendingChapterId(deepLink.chapterId ?? null);
     onDeepLinkConsumedRef.current?.();
   }, [deepLink]);
 
@@ -116,6 +138,11 @@ export function WritingPage({
           setActionError(error);
           setPendingChapterId(null);
           setView({ kind: "list" });
+          notifyAppAfterProjectNotFound({
+            error,
+            projectId: tokenProjectId,
+            onProjectNotFound: onProjectNotFoundRef.current,
+          });
           await refreshProjects();
         }
       }
@@ -151,16 +178,27 @@ export function WritingPage({
     }
   }
 
-  async function handleArchive(project: Project) {
-    const confirmed = window.confirm(
-      t("writing.projects.archiveConfirm", getLocale(), { name: project.name }),
-    );
-    if (!confirmed) {
+  async function runConfirmedAction() {
+    if (confirm.kind === "closed" || confirmBusy) {
       return;
     }
+    const project = confirm.project;
+    const action = confirm.kind;
+    setConfirmBusy(true);
     setActionError(null);
     try {
-      await archiveProject(project.id);
+      if (action === "archive") {
+        await archiveProject(project.id);
+      } else {
+        await deleteProject(project.id);
+      }
+      setConfirm({ kind: "closed" });
+      // App clears Agent binding when deleted id matches; archive never notifies.
+      notifyAppAfterProjectListAction({
+        action,
+        projectId: project.id,
+        onProjectDeleted,
+      });
       if (view.kind === "workspace" && view.projectId === project.id) {
         setView({ kind: "list" });
         setPendingChapterId(null);
@@ -168,26 +206,8 @@ export function WritingPage({
       await refreshProjects();
     } catch (error) {
       setActionError(error);
-    }
-  }
-
-  async function handleDelete(project: Project) {
-    const confirmed = window.confirm(
-      t("writing.projects.deleteConfirm", getLocale(), { name: project.name }),
-    );
-    if (!confirmed) {
-      return;
-    }
-    setActionError(null);
-    try {
-      await deleteProject(project.id);
-      if (view.kind === "workspace" && view.projectId === project.id) {
-        setView({ kind: "list" });
-        setPendingChapterId(null);
-      }
-      await refreshProjects();
-    } catch (error) {
-      setActionError(error);
+    } finally {
+      setConfirmBusy(false);
     }
   }
 
@@ -211,12 +231,17 @@ export function WritingPage({
             setDialog({ kind: "create" });
           }}
           onOpen={(project) => setView({ kind: "workspace", projectId: project.id })}
+          onBindToAgent={(project) => onBindProjectToAgent?.(project.id)}
           onEdit={(project) => {
             setDialogError(null);
             setDialog({ kind: "edit", project });
           }}
-          onArchive={(project) => void handleArchive(project)}
-          onDelete={(project) => void handleDelete(project)}
+          onArchive={(project) =>
+            setConfirm({ kind: "archive", project })
+          }
+          onDelete={(project) =>
+            setConfirm({ kind: "delete", project })
+          }
         />
       ) : workspaceProject &&
         view.kind === "workspace" &&
@@ -250,6 +275,38 @@ export function WritingPage({
             }
           }}
           onSubmit={handleSubmit}
+        />
+      ) : null}
+
+      {confirm.kind !== "closed" ? (
+        <ConfirmDialog
+          title={
+            confirm.kind === "delete"
+              ? translate("writing.projects.deleteTitle")
+              : translate("writing.projects.archiveTitle")
+          }
+          message={
+            confirm.kind === "delete"
+              ? translate("writing.projects.deleteConfirm", {
+                  name: confirm.project.name,
+                })
+              : translate("writing.projects.archiveConfirm", {
+                  name: confirm.project.name,
+                })
+          }
+          confirmLabel={
+            confirm.kind === "delete"
+              ? translate("writing.projects.delete")
+              : translate("writing.projects.archive")
+          }
+          busy={confirmBusy}
+          danger={confirm.kind === "delete"}
+          onCancel={() => {
+            if (!confirmBusy) {
+              setConfirm({ kind: "closed" });
+            }
+          }}
+          onConfirm={() => void runConfirmedAction()}
         />
       ) : null}
     </>

@@ -11,6 +11,8 @@ type ProjectListProps = {
   onShowArchivedChange: (value: boolean) => void;
   onCreate: () => void;
   onOpen: (project: Project) => void;
+  /** Clicking the card binds Agent only — does not open the workspace. */
+  onBindToAgent: (project: Project) => void;
   onEdit: (project: Project) => void;
   onArchive: (project: Project) => void;
   onDelete: (project: Project) => void;
@@ -30,6 +32,7 @@ export function ProjectList({
   onShowArchivedChange,
   onCreate,
   onOpen,
+  onBindToAgent,
   onEdit,
   onArchive,
   onDelete,
@@ -105,7 +108,11 @@ export function ProjectList({
             {projects.map((project) => {
               const archived = project.status === "archived";
               return (
-                <li key={project.id} className="project-list__item">
+                <li
+                  key={project.id}
+                  className="project-list__item"
+                  onClick={() => onBindToAgent(project)}
+                >
                   <div className="project-list__body">
                     <h3 className="project-list__name">{project.name}</h3>
                     <p className="project-list__description">
@@ -126,7 +133,10 @@ export function ProjectList({
                       </div>
                     </dl>
                   </div>
-                  <div className="project-list__actions">
+                  <div
+                    className="project-list__actions"
+                    onClick={(event) => event.stopPropagation()}
+                  >
                     <button
                       type="button"
                       className="button--primary"

@@ -1,6 +1,10 @@
 export type WritingDeepLink = {
   projectId: string;
-  chapterId: string;
+  /**
+   * When omitted or null, open the Writing project workspace without selecting
+   * a chapter (C3 Agent project bind / project-only navigation).
+   */
+  chapterId?: string | null;
 };
 
 let pending: WritingDeepLink | null = null;

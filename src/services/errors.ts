@@ -27,3 +27,8 @@ export function toAppError(error: unknown): AppError {
 
   return new AppError("INVOKE_FAILED", "Unknown error");
 }
+
+/** True only for explicit NOT_FOUND — never for DATABASE / IO / INVOKE_FAILED etc. */
+export function isProjectNotFoundError(error: unknown): boolean {
+  return toAppError(error).code === "NOT_FOUND";
+}

@@ -220,6 +220,27 @@ export const enUS = {
 
   "header.search": "Search",
   "header.askAi": "Ask AI",
+  "header.agent.expand": "Agent",
+  "agent.workspace.title": "Agent",
+  "agent.workspace.aria": "Agent workspace",
+  "agent.workspace.collapse": "Collapse",
+  "agent.workspace.projectLoading": "Loading project…",
+  "agent.workspace.noProject": "No project selected",
+  "agent.workspace.hint":
+    "Search this project as you type. Press Ask to send a read-only question to AI.",
+  "agent.workspace.hintUnbound":
+    "Choose a project in Agent, or open one in Writing or Knowledge, to search materials and ask AI. Project search and Ask stay disabled until a project is selected.",
+  "agent.workspace.placeholder":
+    "Search or ask about this project… (Ctrl+Enter to ask)",
+  "agent.workspace.placeholderUnbound":
+    "Select a project to search or ask…",
+  "agent.picker.title": "Select project",
+  "agent.picker.search": "Search projects",
+  "agent.picker.loading": "Loading projects…",
+  "agent.picker.loadFailed": "Could not load projects. Try again.",
+  "agent.picker.noResults": "No projects match your search.",
+  "agent.picker.clear": "Clear project binding",
+  "agent.picker.archived": "Archived",
 
   "home.lede":
     "Local-first writing and project knowledge. Open Writing to create or continue a project.",
@@ -270,9 +291,11 @@ export const enUS = {
   "writing.projects.meta.updated": "Updated",
   "writing.projects.archive": "Archive",
   "writing.projects.archived": "Archived",
+  "writing.projects.archiveTitle": "Archive project",
   "writing.projects.archiveConfirm":
     "Archive “{name}”? It will leave the active list but will not be deleted.",
   "writing.projects.delete": "Delete",
+  "writing.projects.deleteTitle": "Delete project",
   "writing.projects.deleteConfirm":
     "Permanently delete “{name}”? Volumes, chapters, knowledge entries, and relationships under this project will be removed and cannot be recovered.",
   "writing.projects.opening": "Opening project…",

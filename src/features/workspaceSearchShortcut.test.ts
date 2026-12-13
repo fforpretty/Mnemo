@@ -4,10 +4,12 @@ import {
   resetDialogLayerStackForTests,
 } from "../components/dialogLayer";
 import {
-  handleWorkspaceSearchShortcutKeyDown,
+  handleWorkspaceAgentShortcutKeyDown,
   isWorkspaceSearchShortcutEvent,
-  resolveWorkspaceSearchShortcutAction,
+  resolveWorkspaceAgentShortcutAction,
 } from "./workspaceSearchShortcut";
+import type { AppPage } from "../navigation/types";
+import { isGlobalAgentPage } from "../layouts/appShellAgent";
 
 function keyEvent(
   init: Partial<KeyboardEvent> & { key: string },
@@ -60,204 +62,79 @@ describe("isWorkspaceSearchShortcutEvent", () => {
   });
 });
 
-describe("resolveWorkspaceSearchShortcutAction", () => {
-  it("ignores when search is unavailable", () => {
-    expect(
-      resolveWorkspaceSearchShortcutAction({
-        searchAvailable: false,
-        searchOpen: false,
-        askAiOpen: false,
-        dialogDepth: 0,
-      }),
-    ).toEqual({ kind: "ignore" });
+describe("resolveWorkspaceAgentShortcutAction", () => {
+  it("focuses on every Global Agent page (panel always visible)", () => {
+    const pages: AppPage[] = ["home", "writing", "knowledge", "settings"];
+    for (const page of pages) {
+      expect(isGlobalAgentPage(page)).toBe(true);
+      expect(
+        resolveWorkspaceAgentShortcutAction({ dialogDepth: 0 }),
+      ).toEqual({ kind: "focus" });
+    }
   });
 
-  it("opens when available and idle", () => {
+  it("ignores when a modal dialog is open", () => {
     expect(
-      resolveWorkspaceSearchShortcutAction({
-        searchAvailable: true,
-        searchOpen: false,
-        askAiOpen: false,
-        dialogDepth: 0,
-      }),
-    ).toEqual({ kind: "open" });
-  });
-
-  it("focuses when search is already open", () => {
-    expect(
-      resolveWorkspaceSearchShortcutAction({
-        searchAvailable: true,
-        searchOpen: true,
-        askAiOpen: false,
-        dialogDepth: 1,
-      }),
-    ).toEqual({ kind: "focus" });
-  });
-
-  it("opens (switches) when Ask AI is open", () => {
-    expect(
-      resolveWorkspaceSearchShortcutAction({
-        searchAvailable: true,
-        searchOpen: false,
-        askAiOpen: true,
-        dialogDepth: 1,
-      }),
-    ).toEqual({ kind: "open" });
-  });
-
-  it("ignores other dialogs when search is closed", () => {
-    expect(
-      resolveWorkspaceSearchShortcutAction({
-        searchAvailable: true,
-        searchOpen: false,
-        askAiOpen: false,
-        dialogDepth: 1,
-      }),
+      resolveWorkspaceAgentShortcutAction({ dialogDepth: 1 }),
     ).toEqual({ kind: "ignore" });
   });
 });
 
-describe("handleWorkspaceSearchShortcutKeyDown", () => {
-  it("opens search when available", () => {
-    const openSearch = vi.fn();
-    const focusSearchInput = vi.fn();
+describe("handleWorkspaceAgentShortcutKeyDown", () => {
+  it("focuses the agent input", () => {
+    const focusAgentInput = vi.fn();
     const event = keyEvent({ key: "k", ctrlKey: true });
     expect(
-      handleWorkspaceSearchShortcutKeyDown(event, {
-        searchAvailable: true,
-        searchOpen: false,
-        askAiOpen: false,
-        openSearch,
-        focusSearchInput,
-      }),
+      handleWorkspaceAgentShortcutKeyDown(event, { focusAgentInput }),
     ).toBe(true);
     expect(event.preventDefault).toHaveBeenCalledTimes(1);
-    expect(openSearch).toHaveBeenCalledTimes(1);
-    expect(focusSearchInput).not.toHaveBeenCalled();
+    expect(focusAgentInput).toHaveBeenCalledTimes(1);
   });
 
-  it("does not preventDefault when unavailable", () => {
-    const openSearch = vi.fn();
-    const event = keyEvent({ key: "k", ctrlKey: true });
-    expect(
-      handleWorkspaceSearchShortcutKeyDown(event, {
-        searchAvailable: false,
-        searchOpen: false,
-        askAiOpen: false,
-        openSearch,
-        focusSearchInput: vi.fn(),
-      }),
-    ).toBe(false);
-    expect(event.preventDefault).not.toHaveBeenCalled();
-    expect(openSearch).not.toHaveBeenCalled();
-  });
-
-  it("focuses without reopening when search is open", () => {
-    const openSearch = vi.fn();
-    const focusSearchInput = vi.fn();
-    const event = keyEvent({ key: "k", ctrlKey: true });
-    expect(
-      handleWorkspaceSearchShortcutKeyDown(event, {
-        searchAvailable: true,
-        searchOpen: true,
-        askAiOpen: false,
-        openSearch,
-        focusSearchInput,
-      }),
-    ).toBe(true);
-    expect(focusSearchInput).toHaveBeenCalledTimes(1);
-    expect(openSearch).not.toHaveBeenCalled();
-  });
-
-  it("switches from Ask AI to Search", () => {
-    const openSearch = vi.fn();
-    const event = keyEvent({ key: "k", ctrlKey: true });
-    expect(
-      handleWorkspaceSearchShortcutKeyDown(event, {
-        searchAvailable: true,
-        searchOpen: false,
-        askAiOpen: true,
-        openSearch,
-        focusSearchInput: vi.fn(),
-      }),
-    ).toBe(true);
-    expect(openSearch).toHaveBeenCalledTimes(1);
-  });
-
-  it("ignores other dialogs without preventDefault", () => {
+  it("ignores modal dialogs without preventDefault", () => {
     pushDialogLayer();
-    const openSearch = vi.fn();
+    const focusAgentInput = vi.fn();
     const event = keyEvent({ key: "k", ctrlKey: true });
     expect(
-      handleWorkspaceSearchShortcutKeyDown(event, {
-        searchAvailable: true,
-        searchOpen: false,
-        askAiOpen: false,
-        openSearch,
-        focusSearchInput: vi.fn(),
-      }),
+      handleWorkspaceAgentShortcutKeyDown(event, { focusAgentInput }),
     ).toBe(false);
     expect(event.preventDefault).not.toHaveBeenCalled();
-    expect(openSearch).not.toHaveBeenCalled();
+    expect(focusAgentInput).not.toHaveBeenCalled();
   });
 
   it("ignores IME composition without preventDefault", () => {
-    const openSearch = vi.fn();
+    const focusAgentInput = vi.fn();
     const composing = keyEvent({
       key: "k",
       ctrlKey: true,
       isComposing: true,
     });
     expect(
-      handleWorkspaceSearchShortcutKeyDown(composing, {
-        searchAvailable: true,
-        searchOpen: false,
-        askAiOpen: false,
-        openSearch,
-        focusSearchInput: vi.fn(),
-      }),
+      handleWorkspaceAgentShortcutKeyDown(composing, { focusAgentInput }),
     ).toBe(false);
     expect(composing.preventDefault).not.toHaveBeenCalled();
 
     const imeCode = keyEvent({ key: "k", ctrlKey: true, keyCode: 229 });
     expect(
-      handleWorkspaceSearchShortcutKeyDown(imeCode, {
-        searchAvailable: true,
-        searchOpen: false,
-        askAiOpen: false,
-        openSearch,
-        focusSearchInput: vi.fn(),
-      }),
+      handleWorkspaceAgentShortcutKeyDown(imeCode, { focusAgentInput }),
     ).toBe(false);
     expect(imeCode.preventDefault).not.toHaveBeenCalled();
   });
 
   it("rejects Shift+Ctrl+K and Alt+Ctrl+K", () => {
-    const openSearch = vi.fn();
+    const focusAgentInput = vi.fn();
     expect(
-      handleWorkspaceSearchShortcutKeyDown(
+      handleWorkspaceAgentShortcutKeyDown(
         keyEvent({ key: "k", ctrlKey: true, shiftKey: true }),
-        {
-          searchAvailable: true,
-          searchOpen: false,
-          askAiOpen: false,
-          openSearch,
-          focusSearchInput: vi.fn(),
-        },
+        { focusAgentInput },
       ),
     ).toBe(false);
     expect(
-      handleWorkspaceSearchShortcutKeyDown(
+      handleWorkspaceAgentShortcutKeyDown(
         keyEvent({ key: "k", ctrlKey: true, altKey: true }),
-        {
-          searchAvailable: true,
-          searchOpen: false,
-          askAiOpen: false,
-          openSearch,
-          focusSearchInput: vi.fn(),
-        },
+        { focusAgentInput },
       ),
     ).toBe(false);
-    expect(openSearch).not.toHaveBeenCalled();
+    expect(focusAgentInput).not.toHaveBeenCalled();
   });
 });

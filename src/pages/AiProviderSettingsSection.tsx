@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DialogBackdrop } from "../components/DialogBackdrop";
 import { EmptyState } from "../components/EmptyState";
 import {
@@ -371,57 +372,12 @@ export function AiProviderSettingsSection() {
           message={confirmMessage}
           confirmLabel={confirmLabel}
           busy={busy}
+          danger={confirmDialog.kind === "delete"}
           onCancel={() => setConfirmDialog({ kind: "closed" })}
           onConfirm={confirmAction}
         />
       ) : null}
     </div>
-  );
-}
-
-function ConfirmDialog({
-  title,
-  message,
-  confirmLabel,
-  busy,
-  onCancel,
-  onConfirm,
-}: {
-  title: string;
-  message: string;
-  confirmLabel: string;
-  busy: boolean;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  const t = useT();
-  const titleId = useId();
-
-  return (
-    <DialogBackdrop
-      onClose={busy ? () => undefined : onCancel}
-      escapeDismissible={!busy}
-    >
-      <div
-        className="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-      >
-        <h2 id={titleId} className="dialog__title">
-          {title}
-        </h2>
-        <p className="settings-note">{message}</p>
-        <div className="dialog__actions">
-          <button type="button" disabled={busy} onClick={onCancel}>
-            {t("common.cancel")}
-          </button>
-          <button type="button" disabled={busy} onClick={onConfirm}>
-            {confirmLabel}
-          </button>
-        </div>
-      </div>
-    </DialogBackdrop>
   );
 }
 

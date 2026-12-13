@@ -1,42 +1,42 @@
 import { dialogLayerDepth } from "../components/dialogLayer";
 import { isImeCompositionKeyEvent } from "./workspaceSaveShortcut";
 
-export type WorkspaceSearchShortcutContext = {
-  searchAvailable: boolean;
-  searchOpen: boolean;
-  askAiOpen: boolean;
-  openSearch: () => void;
-  focusSearchInput: () => void;
+export type WorkspaceAgentShortcutContext = {
+  focusAgentInput: () => void;
 };
 
-export type WorkspaceSearchShortcutAction =
+/** @deprecated Use WorkspaceAgentShortcutContext */
+export type WorkspaceSearchShortcutContext = WorkspaceAgentShortcutContext;
+
+export type WorkspaceAgentShortcutAction =
   | { kind: "ignore" }
-  | { kind: "open" }
   | { kind: "focus" };
 
 /**
- * Pure decision for Ctrl+K given app/dialog state.
- * Callers apply preventDefault only when action !== "ignore".
+ * Pure decision for Ctrl+K. Agent is always visible; shortcut only focuses input.
  */
+export function resolveWorkspaceAgentShortcutAction(input: {
+  dialogDepth: number;
+}): WorkspaceAgentShortcutAction {
+  if (input.dialogDepth > 0) {
+    return { kind: "ignore" };
+  }
+  return { kind: "focus" };
+}
+
+/** @deprecated Use resolveWorkspaceAgentShortcutAction */
 export function resolveWorkspaceSearchShortcutAction(input: {
   searchAvailable: boolean;
   searchOpen: boolean;
   askAiOpen: boolean;
   dialogDepth: number;
-}): WorkspaceSearchShortcutAction {
-  if (!input.searchAvailable) {
-    return { kind: "ignore" };
-  }
-  if (input.searchOpen) {
-    return { kind: "focus" };
-  }
-  if (input.askAiOpen) {
-    return { kind: "open" };
-  }
-  if (input.dialogDepth > 0) {
-    return { kind: "ignore" };
-  }
-  return { kind: "open" };
+}): WorkspaceAgentShortcutAction {
+  void input.searchAvailable;
+  void input.searchOpen;
+  void input.askAiOpen;
+  return resolveWorkspaceAgentShortcutAction({
+    dialogDepth: input.dialogDepth,
+  });
 }
 
 export function isWorkspaceSearchShortcutEvent(event: KeyboardEvent): boolean {
@@ -53,9 +53,9 @@ export function isWorkspaceSearchShortcutEvent(event: KeyboardEvent): boolean {
 /**
  * Returns true when Ctrl+K was handled (default prevented).
  */
-export function handleWorkspaceSearchShortcutKeyDown(
+export function handleWorkspaceAgentShortcutKeyDown(
   event: KeyboardEvent,
-  context: WorkspaceSearchShortcutContext,
+  context: WorkspaceAgentShortcutContext,
 ): boolean {
   if (!isWorkspaceSearchShortcutEvent(event)) {
     return false;
@@ -64,10 +64,7 @@ export function handleWorkspaceSearchShortcutKeyDown(
     return false;
   }
 
-  const action = resolveWorkspaceSearchShortcutAction({
-    searchAvailable: context.searchAvailable,
-    searchOpen: context.searchOpen,
-    askAiOpen: context.askAiOpen,
+  const action = resolveWorkspaceAgentShortcutAction({
     dialogDepth: dialogLayerDepth(),
   });
 
@@ -76,21 +73,35 @@ export function handleWorkspaceSearchShortcutKeyDown(
   }
 
   event.preventDefault();
-
-  if (action.kind === "focus") {
-    context.focusSearchInput();
-    return true;
-  }
-
-  context.openSearch();
+  context.focusAgentInput();
   return true;
 }
 
+/** @deprecated Use handleWorkspaceAgentShortcutKeyDown */
+export function handleWorkspaceSearchShortcutKeyDown(
+  event: KeyboardEvent,
+  context: {
+    searchAvailable: boolean;
+    searchOpen: boolean;
+    askAiOpen: boolean;
+    openSearch: () => void;
+    focusSearchInput: () => void;
+  },
+): boolean {
+  void context.searchAvailable;
+  void context.searchOpen;
+  void context.askAiOpen;
+  void context.openSearch;
+  return handleWorkspaceAgentShortcutKeyDown(event, {
+    focusAgentInput: context.focusSearchInput,
+  });
+}
+
 export function installWorkspaceSearchShortcut(
-  getContext: () => WorkspaceSearchShortcutContext,
+  getContext: () => WorkspaceAgentShortcutContext,
 ): () => void {
   const onKeyDown = (event: KeyboardEvent) => {
-    handleWorkspaceSearchShortcutKeyDown(event, getContext());
+    handleWorkspaceAgentShortcutKeyDown(event, getContext());
   };
   window.addEventListener("keydown", onKeyDown);
   return () => {

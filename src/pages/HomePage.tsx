@@ -5,7 +5,12 @@ import { useT } from "../i18n";
 import { listProjects } from "../services/projects";
 import { formatProjectStatus, type Project } from "../types/project";
 
-export function HomePage() {
+type HomePageProps = {
+  /** Bind project to Agent only — does not open Writing. */
+  onBindToAgent?: (project: Project) => void;
+};
+
+export function HomePage({ onBindToAgent }: HomePageProps) {
   const t = useT();
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
@@ -57,7 +62,11 @@ export function HomePage() {
         {!loading && projects.length > 0 ? (
           <ul className="project-list project-list--compact">
             {projects.map((project) => (
-              <li key={project.id} className="project-list__item">
+              <li
+                key={project.id}
+                className="project-list__item"
+                onClick={() => onBindToAgent?.(project)}
+              >
                 <div className="project-list__body">
                   <h3 className="project-list__name">{project.name}</h3>
                   <p className="project-list__description">

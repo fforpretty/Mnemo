@@ -200,6 +200,27 @@ export const zhHans: Record<MessageKey, string> = {
 
   "header.search": "搜索",
   "header.askAi": "AI 问答",
+  "header.agent.expand": "Agent",
+  "agent.workspace.title": "Agent",
+  "agent.workspace.aria": "Agent 工作区",
+  "agent.workspace.collapse": "收起",
+  "agent.workspace.projectLoading": "正在加载项目…",
+  "agent.workspace.noProject": "未选择项目",
+  "agent.workspace.hint":
+    "输入即搜索当前项目。点击「提问」才向 AI 发送只读问题。",
+  "agent.workspace.hintUnbound":
+    "请在 Agent 中选择项目，或在「写作」「知识库」打开项目，才能搜索材料或向 AI 提问。未选择项目时不会发起项目搜索或问答。",
+  "agent.workspace.placeholder":
+    "搜索或提问当前项目…（Ctrl+Enter 提问）",
+  "agent.workspace.placeholderUnbound":
+    "选择项目后即可搜索或提问…",
+  "agent.picker.title": "选择项目",
+  "agent.picker.search": "搜索项目",
+  "agent.picker.loading": "正在加载项目…",
+  "agent.picker.loadFailed": "无法加载项目列表，请重试。",
+  "agent.picker.noResults": "没有匹配的项目。",
+  "agent.picker.clear": "清除项目绑定",
+  "agent.picker.archived": "已归档",
 
   "home.lede":
     "本地优先的写作与项目知识管理。打开「写作」以创建或继续项目。",
@@ -250,9 +271,11 @@ export const zhHans: Record<MessageKey, string> = {
   "writing.projects.meta.updated": "更新时间",
   "writing.projects.archive": "归档",
   "writing.projects.archived": "已归档",
+  "writing.projects.archiveTitle": "归档项目",
   "writing.projects.archiveConfirm":
     "归档「{name}」？它将离开活动列表，但不会被删除。",
   "writing.projects.delete": "删除",
+  "writing.projects.deleteTitle": "删除项目",
   "writing.projects.deleteConfirm":
     "永久删除「{name}」？该项目下的卷、章节、知识条目与关系将被一并删除，且无法恢复。",
   "writing.projects.opening": "正在打开项目…",

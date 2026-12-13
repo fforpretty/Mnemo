@@ -4,15 +4,14 @@ import { Sidebar } from "../components/sidebar/Sidebar";
 import { useLocale } from "../i18n";
 import { getNavItem } from "../navigation/navItems";
 import type { AppPage } from "../navigation/types";
+import { agentColumnClassName, appShellRootClass } from "./appShellAgent";
 
 type AppShellProps = {
   activePage: AppPage;
   onNavigate: (page: AppPage) => void;
   navigationLocked?: boolean;
-  searchAvailable?: boolean;
-  onOpenSearch?: () => void;
-  askAiAvailable?: boolean;
-  onOpenAskAi?: () => void;
+  /** Always-mounted Global Agent panel. */
+  agentPanel: ReactNode;
   children: ReactNode;
 };
 
@@ -20,32 +19,24 @@ export function AppShell({
   activePage,
   onNavigate,
   navigationLocked = false,
-  searchAvailable = false,
-  onOpenSearch,
-  askAiAvailable = false,
-  onOpenAskAi,
+  agentPanel,
   children,
 }: AppShellProps) {
   const { locale } = useLocale();
   const item = getNavItem(activePage, locale);
 
   return (
-    <div className="app-shell">
+    <div className={appShellRootClass()}>
       <Sidebar
         activePage={activePage}
         onNavigate={onNavigate}
         navigationLocked={navigationLocked}
       />
       <div className="app-shell__main">
-        <Header
-          item={item}
-          searchAvailable={searchAvailable}
-          onOpenSearch={onOpenSearch}
-          askAiAvailable={askAiAvailable}
-          onOpenAskAi={onOpenAskAi}
-        />
+        <Header item={item} />
         <main className="app-shell__content">{children}</main>
       </div>
+      <div className={agentColumnClassName()}>{agentPanel}</div>
     </div>
   );
 }

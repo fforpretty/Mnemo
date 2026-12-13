@@ -1,7 +1,7 @@
 # Mnemo — Development Roadmap
 
-**Version:** 0.2  
-**Status:** Aligned with architecture review
+**Version:** 0.3  
+**Status:** Phase 5–6 as before; Phase 7 Agent (7-A/7-B complete; ADR-028/029 Global Agent revised 7-C-B4; 7-C implementation slices pending)
 
 ## Development Philosophy
 
@@ -261,16 +261,18 @@ A stable local-first writing and knowledge application with unified project sear
 - [x] Invoke contracts.
 - [x] Credential non-leak checks.
 
-### Deferred (not cancelled)
+### Deferred from Phase 5 (absorbed or still open)
 
-- [ ] Chat history persistence (`AIConversation` / `AIMessage`).
-- [ ] Streaming responses.
-- [ ] Chapter summarization, knowledge extraction suggestions, consistency checking (after Q&A).
-- [ ] AI writing assist / any write-back into Chapter/Knowledge (**requires explicit user confirmation**; separate design).
-- [ ] FTS5 / embeddings / vector retrieval.
-- [ ] Agent / tool calling.
-- [ ] Local model runtime.
-- [ ] General AppSettings persistence (Phase 1 gap)—**not** a blocker for `ai_provider_configs`.
+Moved into **Phase 7** (Global Agent Workspace / Agent) unless noted:
+
+- Chat history persistence → Phase **7-I** (schema ADR required then; Global Session + nullable project; not in 7-B).
+- Streaming responses → optional under **7-I** / separate ADR.
+- Chapter summarization / extraction / consistency → after read-only Agent (**7-E+**); write-back still needs confirmation (ADR-030/031).
+- AI writing assist / write-back → **7-F** / **7-G** (confirmed Proposal path; Ask path stays read-only per ADR-025).
+- Agent / tool calling → **7-D** / **7-E** (ADR-029).
+- FTS5 / embeddings / vector retrieval → still **Deferred** (Phase 4.4); not required for Phase 7.
+- Local model runtime → Future Development.
+- General AppSettings persistence (Phase 1 gap)—**not** a blocker for `ai_provider_configs` or Phase 7.
 
 Deliverable:
 
@@ -296,6 +298,137 @@ Tasks:
 Deliverable:
 
 Mnemo 1.0 — A usable open-source novel writing and knowledge workspace.
+
+## Phase 7 — Global Agent Workspace & Agent
+
+**Goal:** AppShell **Global Agent** as the natural-language entry on every page; optional project binding for content Search/Ask; later AgentRuntime that can search, reason, and (with confirmation) operate through existing Rust Services—without making AI a prerequisite to use Mnemo.
+
+**Architecture lock:** ADR-028–031 (Phase 7-B; ADR-028/029 revised **7-C-B4** for Global Agent + optional project context). Ask path remains permanently read-only (ADR-025). Provider keys stay in OS store (ADR-024). No arbitrary SQL/FS from the model. No cross-project body search.
+
+### 7-A — Read-only architecture audit
+
+**Status:** Complete.
+
+**Goal:** Code-backed inventory of Search/Ask, commands/services, provider limits, and ADR conflicts.
+
+**Non-goals:** Code changes; new ADRs (those are 7-B).
+
+- [x] Search + Ask wiring, `search_project` / `ask_about_project` chains, capability matrix, provider gaps, runtime feasibility notes.
+
+### 7-B — Architecture & ADR design
+
+**Status:** Complete (docs).
+
+**Goal:** Accept ADR-028–031; sync ARCHITECTURE / PRD / ROADMAP / DATA_MODEL stance; define Phase 7 slices.
+
+**Non-goals:** Implement Palette, Runtime, migrations, or behavior changes.
+
+- [x] ADR-028 (initially Command Center; **revised 7-C-B1** docked panel; **revised 7-C-B4** Global Agent); ADR-029 Runtime + tool protocol (**amended 7-C-B4** Global Session); ADR-030 Proposal/Ticket; ADR-031 protected chapter body (capability closed until 7-G).
+- [x] Amend ADR-023/025/026 for coexistence (do not delete Ask read-only rules).
+
+### 7-C — Global Agent Workspace (UI)
+
+**Status:** In progress (docs: **7-C-B4** Global Agent lock; code slices **7-C-C*** not started as complete). **Do not mark 7-C Done** until C1–C5 pass.
+
+**Goal:** AppShell-resident Global Agent on Home / Writing / Knowledge / Settings; optional `agentBoundProjectId`; Global Transcript vs Project Results; unbound project metadata UX via `listProjects`; bound reuse of `search_project` / `ask_ai_about_project`; Header expand/collapse + Ctrl+K globally; default collapsed at 960px; persist `agentPanelExpanded` only.
+
+**Prerequisites:** 7-B; ADR-028/029 (**7-C-B4**).
+
+**Slices:**
+
+| Slice | Status | Intent |
+|---|---|---|
+| **7-C-B3** | Complete | Read-only architecture correction review (Global Agent gap analysis) |
+| **7-C-B4** | Complete (docs) | Product decisions solidified; ADR/ARCHITECTURE/PRD/ROADMAP revised |
+| **7-C-C1** | Complete | AppShell global residency (panel on all pages; remove project visibility gate) |
+| **7-C-C2** | Not started | Global / Project context state (`agentBoundProjectId`, transcript vs results, abandon rules) |
+| **7-C-C3** | Not started | Global project query UX (list/filter/metadata/bind + navigate) |
+| **7-C-C4** | Not started | Project Search / Ask wiring only when bound |
+| **7-C-C5** | Not started | Automated tests + GUI acceptance |
+
+**Done when:**
+
+- Search and Ask AI are no longer separate Header buttons or mutually exclusive dialogs.
+- Agent is a docked AppShell panel on **all** main pages (not Modal/Dialog focus-trap); Escape does not default-collapse it.
+- Unbound: static help + project list/filter/bind; **no** `search_project` / `ask_ai_about_project`.
+- Bound: local hits and Sources navigate via existing openers; panel stays expanded after navigate; no provider → project search still works.
+- Entering Writing/Knowledge project syncs bound id; leaving those pages **retains** bound id; Agent project pick updates bound id **and** navigates; user clear / delete / Restore clears invalid context.
+- Switch/clear bound project: retain Global Transcript; clear/isolate Project Results; abandon stale project requests.
+- Collapse does not clear ephemeral state; restart does not restore conversation; design system unchanged (ADR-027/028).
+
+**Non-goals:** AgentRuntime; tool calling; WRITE/DANGER tools; Proposal/Confirmation Ticket; Global LLM chat channel; chat DB / session persistence; cross-project body search; replacing Writing Properties or Knowledge Detail; new visual language or UI framework.
+
+### 7-D — Provider tool protocol
+
+**Status:** Not started.
+
+**Goal:** Internal ToolCall/Result protocol (include **scope class**: global metadata vs project content); adapter `complete_turn` (name TBD) translating vendor tools; keep `complete()` for Ask; capability flag + degradation to Ask-style Q&A when bound.
+
+**Prerequisites:** 7-B; ADR-029 session/scope amendments (7-C-B4).
+
+**Done when:** Unit tests cover schema validation and adapter translation without requiring live paid calls; Ask path regression green; declarations encode whether a bound/explicit project is required.
+
+**Non-goals:** Full Runtime product UI; WRITE execution.
+
+### 7-E — Read-only Agent Runtime
+
+**Status:** Not started.
+
+**Goal:** AgentRuntime + ToolRegistry + PolicyEngine (SAFE tools: **global metadata** always; **project content** only when bound) + in-memory **Global** Session/Task/Journal with optional `bound_project_id`; budgets; cancel/abandon rules; DB lock not held across HTTP. Design true Global Context LLM dialogue here (not in 7-C).
+
+**Prerequisites:** 7-D; Agent Workspace can host transcript (7-C recommended in parallel or just before).
+
+**Done when:** Multi-turn SAFE tool use answers questions with journal visibility; unbound cannot call project-content tools; materials cannot grant tools or set bound project; no business row mutations from Agent.
+
+**Non-goals:** WRITE/DANGER; session SQLite persistence; streaming (optional later).
+
+### 7-F — Confirmed write Agent
+
+**Status:** Not started.
+
+**Goal:** WRITE tools via ProposalManager + Confirmation Ticket (ADR-030); execute through Services; read-back verify; sequential stop-on-first-failure.
+
+**Prerequisites:** 7-E.
+
+**Done when:** At least one WRITE family (e.g. tags or metadata) works end-to-end with confirm/reject/expiry/conflict; Ask path still cannot write.
+
+**Non-goals:** `save_chapter_content`; DANGER deletes; chat history tables.
+
+### 7-G — Protected chapter editing
+
+**Status:** Not started.
+
+**Goal:** Implement ADR-031: before/after + diff + hash precondition + confirm; no overwrite on conflict with newer saved content.
+
+**Prerequisites:** 7-F; ADR-031.
+
+**Done when:** Chapter body apply only through protected proposal path; dirty-editor policy documented and enforced.
+
+**Non-goals:** Full revision history table unless a new ADR adds it; Backup as undo substitute.
+
+### 7-H — Dangerous operations
+
+**Status:** Not started.
+
+**Goal:** DANGER tools (deletes/archive/etc.) with preview where available; add missing previews (at least design `preview_delete_project`); restore/key ops default deny or extra-gated.
+
+**Prerequisites:** 7-F.
+
+**Done when:** Policy denies FORBIDDEN; DANGER requires strong confirm; cascade risk visible.
+
+**Non-goals:** Autonomous mass delete; Agent-picked arbitrary filesystem paths.
+
+### 7-I — Session persistence & advanced Agent
+
+**Status:** Not started.
+
+**Goal:** Optional persisted **Global** sessions (schema ADR first—**nullable** bound/`project_id`; do not assume per-project-only rows); streaming / true HTTP cancel if not done earlier; advanced assist (summarize/extract) still confirmation-gated for writes.
+
+**Prerequisites:** 7-E; dedicated schema ADR before any `AIConversation` tables.
+
+**Done when:** Persistence and advanced features match accepted ADRs (Global Session + optional project) without breaking local-first no-provider use.
+
+**Non-goals:** Cloud Agent; multi-device sync; local model runtime (Future Development).
 
 ---
 

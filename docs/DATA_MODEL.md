@@ -1,7 +1,7 @@
 # Mnemo — Data Model
 
-**Version:** 0.2  
-**Status:** Aligned with architecture review
+**Version:** 0.3  
+**Status:** Aligned through Phase 5 AI metadata; Phase 7 Agent persistence stance (in-memory Global Session/Journal; no chat tables until 7-I; 7-C-B4)
 
 ## 1. Overview
 
@@ -301,7 +301,9 @@ There is no separate `credential_ref` column; the row `id` is the credential acc
 
 **API keys:** OS credential store (Windows Credential Manager via Rust `keyring` with `windows-native`)—see ADR-024. Must not appear in public config files, Git, frontend responses, or ordinary business-table plaintext. Frontend DTOs expose `has_credential` only.
 
-**Out of MVP schema:** `AIConversation` / `AIMessage` persistence. Ask AI keeps answers in ephemeral UI state only; chat history is Deferred, not an approved schema change.
+**Out of MVP schema:** `AIConversation` / `AIMessage` persistence. Ask AI keeps answers in ephemeral UI state only.
+
+**Phase 7 stance (ADR-029; amended 7-C-B4):** Agent `Session` / `Task` / `ExecutionJournal` are **in-memory** through Phase 7-H. Session is **application-level (Global)** with an **optional** bound project id—not “one SQLite conversation per project” by default. Do **not** add chat or journal tables in 7-B–7-H. Phase **7-I** may introduce persistence only with a dedicated schema ADR that allows Global sessions and **nullable** project binding; until then `AIConversation` / `AIMessage` remain Future Extensions, not approved migrations.
 
 ## 4. Entity Relationships
 
@@ -371,7 +373,9 @@ Cross-project knowledge sharing is not supported in the MVP.
 | Backup / restore; unified `LIKE` search | Phase 4 (complete; FTS5 deferred — ADR-017–022) |
 | AIProviderConfig metadata (`ai_provider_configs`) | Phase 5.2 (Migration `0007`; ADR-023/024) |
 | API keys | Phase 5.2 OS credential store (not SQLite plaintext — ADR-024) |
-| AI ask answers / chat history | Not persisted in MVP (ephemeral Dialog state; `AIConversation` / `AIMessage` Deferred) |
+| AI ask answers / chat history | Not persisted in MVP (ephemeral Global Agent UI state; `AIConversation` / `AIMessage` only if Phase 7-I + schema ADR) |
+| Agent Session / Task / Journal | In-memory Global Session (+ optional bound project) through Phase 7-H (ADR-029); not SQLite rows |
+| Chapter body Agent apply | No new table in 7-B; optional future `WritingVersion` only with evidence (ADR-031) |
 
 Phase 4.3 backup and restore (ADR-020, ADR-022) operate on the existing SQLite file and `schema_migrations` bookkeeping only. They **do not** add business tables or a new Migration version for backup metadata. Safety copies and staging files are filesystem artifacts outside the schema. Restore candidate acceptance requires applied migrations to be a non-empty **continuous prefix** of the known `MIGRATIONS` list (code order); the user candidate file is never migrated in place.
 

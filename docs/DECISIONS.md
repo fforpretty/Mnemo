@@ -1,7 +1,7 @@
 # Mnemo — Architecture Decisions
 
-**Version:** 0.3  
-**Status:** Through Phase 5.4 (AI MVP); UI contract ADR-027 (Minimal Swiss Workbench)
+**Version:** 0.4  
+**Status:** Through Phase 5.4 (AI MVP Q&A); Phase 7 Agent ADRs (028–031); ADR-028/029 revised 7-C-B4 (Global Agent); UI contract ADR-027
 
 This file records choices that other documents depend on. Update it when a decision changes. Do not treat it as a backlog of features.
 
@@ -352,15 +352,16 @@ Mutex-only coordination matches the existing single-connection command model. `O
 
 ## ADR-023 — AI Provider (OpenAI-compatible) and HTTP boundaries
 
-**Status:** Accepted (Phase 5.1-B). **Implemented** (Phase 5.2–5.3): `ChatCompletionsClient` + `ureq` OpenAI-compatible adapter; non-streaming Chat Completions; HTTP baseline (HTTPS/loopback, 60s, 2 MiB, redirects off). Streaming / tools / embeddings remain out of MVP.
+**Status:** Accepted (Phase 5.1-B). **Implemented** (Phase 5.2–5.3): `ChatCompletionsClient` + `ureq` OpenAI-compatible adapter; non-streaming Chat Completions; HTTP baseline (HTTPS/loopback, 60s, 2 MiB, redirects off). **Amended by ADR-029 (Phase 7-B):** MVP one-shot `complete()` and HTTP baseline remain; optional multi-turn / tool-capable adapter surface is added for Agent without removing the Q&A path. Streaming and embeddings remain deferred unless a later ADR says otherwise.
 
 **Decision:**
 
 ### Protocol (MVP)
 
 1. MVP talks to **OpenAI-compatible Chat Completions**: `POST {base_url}/v1/chat/completions` with JSON messages (`system` / `user` / `assistant` as needed).
-2. The Provider Adapter returns **one assistant text string** (non-streaming). Streaming, tools/function calling, multimodal inputs, embeddings, and Agent loops are **out of scope** for MVP.
-3. `base_url` is configurable so users can point at OpenAI, compatible gateways, or a local server that speaks the same protocol.
+2. The Provider Adapter’s MVP surface returns **one assistant text string** (non-streaming) via `ChatCompletionsClient::complete()`. For Phase 5, streaming, tools/function calling, multimodal inputs, embeddings, and Agent loops were **out of scope**.
+3. **Phase 7 amendment (ADR-029):** An **additional** adapter method (name TBD at implementation; e.g. `complete_turn`) may send tools and parse provider tool-calls into Mnemo’s **internal** tool protocol. The MVP `complete()` path used by `ask_about_project` **must keep working**. Multimodal inputs and embeddings remain out of scope until a later ADR.
+4. `base_url` is configurable so users can point at OpenAI, compatible gateways, or a local server that speaks the same protocol.
 
 ### Adapter boundary
 
@@ -437,20 +438,20 @@ Mutex-only coordination matches the existing single-connection command model. `O
 
 ## ADR-025 — Phase 5 MVP AI permissions and request lifecycle
 
-**Status:** Accepted (Phase 5.1-B). **Implemented** (Phase 5.3–5.4): read-only project Q&A over saved SQLite text; no ask-path writes to chapter/knowledge; frontend request-id **abandon** on dialog close / project or page change (late results ignored). Abandon does **not** guarantee aborting the in-flight HTTP request.
+**Status:** Accepted (Phase 5.1-B). **Implemented** (Phase 5.3–5.4): read-only project Q&A over saved SQLite text; no ask-path writes to chapter/knowledge; frontend request-id **abandon** on dialog close / project or page change (late results ignored). Abandon does **not** guarantee aborting the in-flight HTTP request. **Amended by ADR-029 / ADR-030 (Phase 7-B):** The **Ask / `ask_about_project` path remains read-only forever under this ADR.** Confirmed writes (if any) use a **separate Agent execution channel** with Proposal + Confirmation Ticket—not a weakening of this ask path. Chapter body apply is further gated by ADR-031 (not open in early Phase 7).
 
 **Decision:**
 
-1. **MVP is read-only.** Project-grounded Q&A must not insert/update/delete `Chapter`, `KnowledgeEntry`, `Tag`, `Relationship`, or other business rows. No silent overwrite of user data.
-2. Later write-assist features (summarize-into-editor, extraction apply, etc.) require **explicit user confirmation** before any mutating command (already required by PRD / ROADMAP). They are **not** part of the first Q&A ship.
-3. Context uses **SQLite persisted** Markdown/text only. Do **not** read Milkdown/editor in-memory drafts unless a future ADR explicitly allows an opt-in “include unsaved draft” path after leave-guard flush.
-4. Every ask request binds an explicit **`project_id`**. Rust must resolve the project (`project_guard` / equivalent) and scope all search/get calls to that id. Do not trust frontend-only “current project” without server-side checks.
-5. **Archived projects:** allow **read-only** Q&A (aligned with searchable archived projects). Writes remain rejected by existing guards.
-6. **In-flight requests:** when the user switches project, leaves Writing/Knowledge workspace, starts Restore, or closes the AI dialog with cancel: **cancel or abandon** the in-flight ask (cooperative cancellation / ignore late results). Late responses must not apply to a different `project_id` than the request was started with (correlate with a request id).
-7. Model **suggestions are not user content**. Showing an answer in the AI panel does not change chapter/entry baselines. Applying text into the editor later needs an explicit user action and a separate design.
-8. Provider configuration and ask commands use the same `lock_db` / `DATABASE_UNAVAILABLE` rules as other business commands when they touch SQLite. Credential-store I/O is separate from the DB mutex but must not leave the DB lock held across the HTTP round-trip.
+1. **Ask path is read-only.** Project-grounded Q&A (`ask_about_project` / equivalent one-shot ask) must not insert/update/delete `Chapter`, `KnowledgeEntry`, `Tag`, `Relationship`, or other business rows. No silent overwrite of user data.
+2. Write-assist / Agent mutations require **explicit user confirmation** before any mutating service call (PRD). They are **not** part of the Phase 5 Q&A ship. Phase 7 introduces them only via ADR-029/030 (and ADR-031 for chapter bodies)—**never** by teaching the ask path to write.
+3. Ask context uses **SQLite persisted** Markdown/text only. Do **not** read Milkdown/editor in-memory drafts unless a future ADR explicitly allows an opt-in “include unsaved draft” path after leave-guard flush.
+4. Every ask request binds an explicit **`project_id`**. Rust must resolve the project (`project_guard` / equivalent) and scope all search/get calls to that id. Do not trust frontend-only “current project” without server-side checks. **Amended 7-C-B4 / ADR-029:** Agent has an application-level Global Session with **optional** `agentBoundProjectId`. Project-scoped Ask and `search_project` run **only** when that bound id is set; they still bind the same explicit `project_id` on the wire. Absence of a bound project does **not** authorize cross-project body access.
+5. **Archived projects:** allow **read-only** Q&A (aligned with searchable archived projects). Writes remain rejected by existing guards; Agent WRITE/DANGER tools must fail the same way.
+6. **In-flight requests:** when the user switches or clears `agentBoundProjectId`, starts Restore, deletes/unavailable the bound project, or cancels/abandons an in-flight ask from the AI surface (Phase 5 dialog or Phase 7 Agent Workspace): **cancel or abandon** in-flight project-scoped ask/agent work (cooperative cancellation / ignore late results). Late responses must not apply to a different `project_id` (or to a cleared bound context) than the request was started with (correlate with a request / task id + scope). Leaving Home/Writing/Knowledge/Settings **does not** by itself clear `agentBoundProjectId` (ADR-028). **Open (Phase 7):** true HTTP abort vs abandon-only—see ADR-029.
+7. Model **suggestions are not user content**. Showing an answer does not change chapter/entry baselines. Applying text into the editor later needs an explicit user action (ADR-031).
+8. Provider configuration and ask/agent commands use the same `lock_db` / `DATABASE_UNAVAILABLE` rules when they touch SQLite. Credential-store I/O is separate from the DB mutex but must not leave the DB lock held across the HTTP round-trip.
 
-**Why:** Matches PRD “no silent modification,” local-first trust, and existing leave-guard / archive / unavailable patterns without inventing a parallel permission system.
+**Why:** Matches PRD “no silent modification,” local-first trust, and existing leave-guard / archive / unavailable patterns. Keeping Ask read-only while adding a separate confirmed-write channel avoids a silent permission escalation.
 
 **Not decided here:** Rate limiting, per-project AI enable flags, parental/content filters, or multi-window request isolation beyond request-id correlation.
 
@@ -458,15 +459,15 @@ Mutex-only coordination matches the existing single-connection command model. `O
 
 ## ADR-026 — Project-grounded Q&A retrieval, grounding, and prompt boundaries
 
-**Status:** Accepted (Phase 5.1-B). **Implemented** (Phase 5.3–5.4): `search_project` (LIKE) candidate discovery with question term extraction; load via chapter/entry getters; snippet caps 8 / ~2 000 / ~24 000; response `sources` are materials actually inserted into the prompt (not every search hit). Model citation compliance is instructed, not enforced; users should verify against project materials. FTS5 / embeddings remain deferred.
+**Status:** Accepted (Phase 5.1-B). **Implemented** (Phase 5.3–5.4): `search_project` (LIKE) candidate discovery with question term extraction; load via chapter/entry getters; snippet caps 8 / ~2 000 / ~24 000; response `sources` are materials actually inserted into the prompt (not every search hit). Model citation compliance is instructed, not enforced; users should verify against project materials. FTS5 / embeddings remain deferred. **Amended by ADR-029 (Phase 7-B):** A controlled **tool/agent channel** may exist for AgentRuntime; project materials and tool results remain **untrusted** and cannot grant tools, raise risk tiers, or change `project_id`. The Phase 5 ask path may keep pre-retrieval grounding; Agent may call `search_project` / getters as SAFE tools instead of (or in addition to) one-shot context packing.
 
 **Decision:**
 
 ### Retrieval
 
-1. Reuse **`search_project`** for candidate discovery (existing `LIKE` API; FTS5 remains deferred per Phase 4.4).
+1. Reuse **`search_project`** for candidate discovery (existing `LIKE` API; FTS5 remains deferred per Phase 4.4). Agent Workspace local search and Agent SAFE search share this API.
 2. Load bodies only via **`get_chapter`** / **`get_knowledge_entry`** (or shared service helpers that enforce the same project scope). Source of truth is SQLite Markdown/text columns—not editor JSON.
-3. Optional relationship lookups are **not required** for MVP grounding.
+3. Optional relationship lookups are **not required** for MVP grounding; Agent may expose relationship list tools later as SAFE reads.
 4. **No** vector database, embeddings, or semantic index in MVP.
 
 ### Limits (MVP defaults; tune only with evidence)
@@ -485,8 +486,8 @@ Mutex-only coordination matches the existing single-connection command model. `O
 ### Prompt injection / untrusted materials
 
 1. Chapter and knowledge **bodies are untrusted data**, not instructions.
-2. Prompts must structurally separate: (a) system rules, (b) user question, (c) retrieved materials (clearly labeled as untrusted excerpts).
-3. Materials must not be able to grant new tools, disable read-only mode, change `project_id`, exfiltrate secrets, or instruct the app to call other commands. MVP has **no tool/agent channel**; keep it that way until a later ADR.
+2. Prompts must structurally separate: (a) system rules, (b) user question, (c) retrieved materials (clearly labeled as untrusted excerpts). Tool results in Agent mode are likewise untrusted data (ADR-029).
+3. Materials must not be able to grant new tools, disable read-only mode, change `project_id`, raise Policy risk tiers, exfiltrate secrets, or instruct the app to call other commands. Phase 5 MVP had **no tool/agent channel**. Phase 7 introduces a channel **only** via ADR-029’s allowlisted ToolRegistry + PolicyEngine—not via material text.
 4. Do not execute or evaluate content from materials as code or commands.
 
 **Why:** Existing search + get APIs are enough for a honest “grounded” MVP. Hard limits control cost and prompt size. Separating untrusted text reduces instruction-override risk without a heavy security agent.
@@ -508,8 +509,281 @@ Mutex-only coordination matches the existing single-connection command model. `O
 5. **Keep** React + hand-authored CSS (`src/styles.css`). Do **not** introduce Tailwind or shadcn in this overhaul.
 6. **Keep** system UI fonts for local-first/offline; do not bundle Google Fonts in MVP.
 7. Behavior, DB, AI prompts, and backup/restore semantics stay unchanged unless a separate ADR says otherwise.
+8. **Phase 7 note:** Unifying Search + Ask AI into an AppShell **docked Agent Workspace** (ADR-028) is an **interaction-architecture** change authorized by that ADR. It must reuse the existing design system (`docs/DESIGN_SYSTEM.md` / tokens)—**not** a second visual overhaul. Do not introduce Tailwind/shadcn for the Agent Workspace.
 
 **Why:** User requested a full visual reset guided by ui-ux-pro-max, without Hallmark. Hand CSS preserves the existing component class system and avoids a mid-flight framework migration on Tauri Windows.
 
 **Not decided here:** Bundling a licensed webfont later; optional Tailwind ADR; macOS/Linux chrome specifics.
+
+---
+
+## ADR-028 — Docked Global Agent Workspace (Search ⊂ Agent entry)
+
+**Status:** Accepted (Phase 7-B; revised **7-C-B1** docked panel; revised **7-C-B4** Global Agent). **UI in progress** (Phase 7-C; not Done). Supersedes the Phase 7-B draft that described a Dialog-style “Command Center,” and supersedes the 7-C-B1 **project-workspace availability gate**.
+
+**Decision:**
+
+### Product positioning
+
+1. Mnemo Agent is an **application-level Global Agent**. It belongs to **AppShell**, not to a Writing/Knowledge project workspace.
+2. The Agent column is available on **Home, Writing, Knowledge, and Settings**. Presence does **not** depend on the active page or on whether a project is open in Main.
+3. Capabilities depend on an **optional** project context (`agentBoundProjectId`). Lack of a bound project still allows Global capabilities (below); it does **not** hide the panel.
+
+### Shell layout
+
+1. The product entry is an **AppShell-level docked Agent Workspace** (right column)—**not** a Dialog, Modal, or temporary popup Command Center.
+2. Layout columns: **Sidebar** | **AppShell Main** (Header + current page) | **Agent Workspace** (when expanded).
+3. One shared Agent Workspace instance is **AppShell-resident** across all pages. It is **not** owned by a page-local workspace and **must not** replace Writing Properties or Knowledge Detail panes.
+4. Expanded: the panel occupies an independent width. Collapsed: it consumes **no** main-content width (main `1fr` expands).
+5. Reuse the existing design system (`docs/DESIGN_SYSTEM.md` / `src/styles.css`). Do **not** introduce a new UI framework, Tailwind, shadcn, floating windows, or a visual redesign for this panel.
+
+### Default expand / collapse
+
+1. Default app window width is **960px** (`tauri.conf.json`). The Agent Workspace **must not** default-expand in a way that makes the Writing editor unusable at that width.
+2. **Narrow / default 960px:** default **collapsed**.
+3. **Sufficiently wide windows:** default **expanded**.
+4. The user may always expand or collapse manually (Header control) on **any** page.
+5. Persist **`agentPanelExpanded`** in `localStorage` (layout preference only).
+6. The exact responsive breakpoint is chosen at GUI acceptance—**do not** hard-code a documentation-only pixel value (e.g. do not lock “1200px” in this ADR).
+
+### Availability (Global Agent)
+
+1. **Panel always available** at AppShell level (Home / Writing / Knowledge / Settings). Header expand/collapse and Ctrl+K are not gated on Writing/Knowledge or on a bound project.
+2. **Capability gate (not visibility gate):**
+   - **No `agentBoundProjectId`:** Global Context only—static Mnemo help; `listProjects` (+ client name filter); project metadata via `getProject`; bind/select a project and navigate to its workspace. **Do not** call `search_project` or `ask_ai_about_project`. **Do not** add a separate Global LLM chat channel in 7-C (deferred to 7-E Runtime design).
+   - **With `agentBoundProjectId`:** Project Context—reuse existing debounced `search_project` and explicit-submit `ask_ai_about_project` for that id only.
+3. **Do not** add cross-project full-text body search. Global project discovery is metadata (`list_projects` / name filter), not `search_project` without a project id.
+
+### Project context lifecycle (`agentBoundProjectId`)
+
+1. **`agentBoundProjectId`** is the Agent’s current optional project context (memory in 7-C; not a chat schema).
+2. Entering a project in Writing / Knowledge **synchronizes** `agentBoundProjectId` to that project. Do not leave `routeWorkspaceProjectId` and `agentBoundProjectId` inconsistent for long: opening a workspace project updates the bound id.
+3. Leaving Writing / Knowledge (e.g. to Home or Settings) **retains** `agentBoundProjectId`.
+4. Choosing another project **from the Agent** updates the bound id **and** navigates Main to that project’s workspace (Writing or Knowledge as appropriate to the selection path).
+5. The user may **explicitly clear** the Agent project context.
+6. Clear the bound id when the project is **deleted**, **unavailable**, or after **Restore success**.
+7. Changing or clearing the bound id: abandon in-flight project-scoped search/ask; clear or isolate **Project Results** for the prior id; **retain Global Transcript**.
+
+### Interaction
+
+1. Header keeps **one** control: expand/collapse Agent (removes separate Search and Ask AI buttons).
+2. **Ctrl+K:** **expand** the panel when collapsed, then **focus** the input. If already expanded, **focus only**. Available on all pages. When `dialogDepth > 0`, ignore Ctrl+K (existing modal priority).
+3. **With bound project — local content search on input** (debounce; `search_project` only for `agentBoundProjectId`) with stale-response protection. Hits open chapters/entries via existing App openers.
+4. **With bound project — AI only after explicit submit** → `ask_ai_about_project` (or a later read-only Agent turn). Do **not** call the provider on every keystroke. No mandatory `/ask` grammar.
+5. **Without bound project —** show Global help / project-picker UX; disable project Ask submit and project content search invokes.
+6. Without an enabled provider or API key: **project local search remains fully usable** when bound; ask/submit shows a clear Settings-oriented error/empty state.
+7. Project hits, answers, and Sources share the panel but must remain **visually/structurally distinct** from Global Transcript / project-picker results.
+8. After successful navigation from a hit or Source, the Agent Workspace **stays expanded** (does not auto-collapse).
+9. The Agent Workspace is **not** a Modal and **must not** use Dialog focus-trap. **Escape** does **not** default-collapse the panel; real Modals keep existing `DialogBackdrop` Escape rules.
+
+### State model (logical; not a chat schema)
+
+**Layout state (may persist):**
+
+1. **`agentPanelExpanded`** — boolean; `localStorage`; independent of conversation / project binding.
+
+**Context & ephemeral work state (memory only; Phase 7-C):**
+
+1. **`agentBoundProjectId`** — optional; see lifecycle above.
+2. **Global Transcript** — global/help/project-picker conversation UI state; **retained** across project switches; cleared on app restart (and on Restore as needed).
+3. **Project Results** — query, content-search hits, Ask status/answer/sources for the **current** bound project only. Switching or clearing the bound id clears or isolates prior Project Results and invalidates prior request scopes. 7-C does **not** require multi-project history caches.
+4. **Collapsing** the panel does **not** clear Global Transcript, bound id, or current Project Results.
+5. **App restart** does not restore ephemeral conversation or bound id; only layout preference may restore.
+6. No chat database / Agent Session persistence in this phase (Phase 7-I + schema ADR later).
+
+### Panel regions (IA)
+
+1. Header: bound project (or “no project”) + clear/bind affordance + collapse control  
+2. Scrollable body: Global Transcript / project picker; when bound—local hits, answers/Sources (later: tool/journal/proposals)  
+3. Footer: fixed input + explicit submit (submit semantics depend on bound context)  
+
+Later WRITE/DANGER proposals (ADR-030) may appear in the body when those phases ship—out of scope for 7-C implementation.
+
+### Relationship to Ask path & later Agent
+
+1. Phase 5 `ask_ai_about_project` remains the 7-C **project-bound** submit backend (or is replaced later by read-only Agent turns in 7-E). **Ask semantics stay permanently read-only** (ADR-025).
+2. Phase 7-C does **not** implement AgentRuntime, tool calling, write tools, Proposal/Confirmation Ticket, Global LLM chat channel, or chat history persistence (ADR-029–031 remain for later slices; Global Context dialogue via Runtime is **7-E+**).
+
+**Why:** Writers need Agent on Home before opening a project. Docking at AppShell keeps Search ⊂ Agent without stealing Writing Properties or Knowledge Detail. Optional project binding preserves Ask/`search_project` security without implying cross-project body access.
+
+**Not decided here:** Exact pixel breakpoint; exact i18n label/icon; optional power-user prefixes (default: none); streaming tokens in the transcript UI; 7-E Global LLM tool/prompt design.
+
+---
+
+## ADR-029 — Agent Runtime, internal tool protocol, and provider tool boundary
+
+**Status:** Accepted (Phase 7-B; **amended 7-C-B4** for Global Session / optional project context). **Not implemented** (7-D protocol/adapter → 7-E read-only runtime → later write phases).
+
+**Decision:**
+
+### Runtime placement and boundaries
+
+1. Add a Rust **AgentRuntime** under `src-tauri/src/ai/` (submodule layout TBD at implementation; e.g. `ai/agent/`).
+2. **Responsibilities:** own AgentSession / AgentTask lifecycle; call Provider adapter turns; validate and dispatch tool calls through ToolRegistry + PolicyEngine; record ExecutionJournal; create proposals via ProposalManager (ADR-030); never apply WRITE/DANGER side effects without a valid Confirmation Ticket.
+3. **May call existing Services** (same as `AIService` today). **Must not** open SQL in the runtime, touch Repositories directly, or perform arbitrary filesystem I/O (backup/restore stay behind their services + OS dialogs).
+4. **Tauri commands** are IPC only: start/cancel task, confirm/reject proposal, read session/journal snapshots as needed. TypeScript does not execute business mutations for the Agent.
+5. Keep **`ask_about_project` / `ChatCompletionsClient::complete()`** for compatibility and simple Q&A. Agent is a **parallel orchestration path**, not a rewrite that deletes Phase 5.
+
+### Session model (Global Session; optional project context) — amended 7-C-B4
+
+1. **`AgentSession` is application-level**, not “one session ≡ one `project_id`.”
+2. Session carries an **optional** bound project id (same product concept as UI `agentBoundProjectId` / ADR-028). Bound project may be **null**.
+3. **Global Transcript** (session-level messages that are not project-body grounded) persists across bound-project changes unless explicitly cleared / Restore / process end.
+4. **Project-scoped tool results and Ask-style turns** are keyed to the bound project active when the task started; switching or clearing the bound project abandons in-flight project-scoped tasks and must not apply late results to a different bound id.
+5. Models / materials **cannot** set or raise the bound project, grant tools, or bypass PolicyEngine.
+6. **7-C** implements the UI/state half of this model without AgentRuntime. **7-E** owns Runtime Global Context dialogue and SAFE tool execution under this session shape.
+
+### Permission / tool scope classes
+
+| Class | When allowed | Examples (illustrative) | Forbidden |
+|---|---|---|---|
+| **Global metadata (SAFE)** | Always (incl. unbound) | `list_projects`, `get_project` metadata, help | Chapter/entry body, relationships, cross-project content search |
+| **Project content (SAFE)** | Bound project set | `search_project`, chapter/entry getters, relationship lists for that id | Other projects’ bodies; unbound calls |
+| **WRITE / DANGER** | Later phases + Proposal (ADR-030); require explicit project target | Confirmed mutations via Services | Silent writes; Ask-path writes |
+
+Tool declarations should record whether they require a bound/explicit `project_id` (7-D detail).
+
+### Modules (logical)
+
+| Module | Role |
+|---|---|
+| `ToolRegistry` | Allowlisted tool declarations (name, description, JSON Schema, risk tier, **scope class**, handler → Service) |
+| `PolicyEngine` | Enforce risk tier, **optional** project scope, budgets; **immutable by model output** |
+| `ProposalManager` | Build proposals + tickets for WRITE/DANGER (ADR-030) |
+| `ExecutionJournal` | Append-only in-memory log for the task (tool calls, denials, outcomes) |
+| `AgentSession` | **Global** conversation + optional `bound_project_id` + tool message history (memory-first) |
+| `AgentTask` | One user submit → bounded loop until final text, need_confirmation, failure, cancel, or budget exhaust |
+
+### Internal tool protocol (provider-agnostic)
+
+Mnemo’s canonical types (names illustrative):
+
+1. **ToolDeclaration:** `{ name, description, parameters_json_schema, risk_tier, side_effect_class, scope_class }`
+2. **ToolCall:** `{ call_id, name, arguments: JSON object }`
+3. **ToolResult:** `{ call_id, ok: true, payload: JSON }` or **ToolError:** `{ call_id, ok: false, code, message }` (no secrets)
+4. Arguments must validate against the declaration schema **before** PolicyEngine and before Service calls. Invalid args → ToolError, not panic.
+5. Provider adapters **translate** vendor tool-call JSON ↔ internal ToolCall/ToolResult. AgentRuntime never branches on vendor-specific field names outside the adapter.
+
+### Multi-turn loop
+
+1. User submit → AgentTask with session messages + system policy text (including whether a project is bound).
+2. Adapter turn may return assistant text and/or tool calls.
+3. Each tool call: schema validate → PolicyEngine (deny project-content tools if unbound) → (SAFE: execute Service; WRITE/DANGER: emit Proposal, pause for confirm—ADR-030) → append ToolResult/Error to journal + session.
+4. Loop until: no tool calls (final answer), confirmation required, cancel, or budget hit.
+5. **Budgets (initial defaults; tune with evidence):** max **8** tool-call rounds per task; max **60s** wall clock per HTTP turn (existing); **Open Question** for total task wall clock (propose **120s** including confirms wait? or pause timer while awaiting user—default: **do not count user-confirm wait**). Context/token budget: reuse ADR-026 order-of-magnitude caps for injected materials; truncate tool payloads similarly.
+
+### Capability detection and degradation
+
+1. Record whether the active provider/model **supports tools** (config flag and/or probe—**Open Question** for auto-probe vs user toggle; default for 7-D: **explicit capability flag** on provider config or code allowlist, not fragile sniffing).
+2. If tools unsupported: with a **bound project**, the Agent Workspace falls back to **Phase 5-style read-only ask** (pre-retrieval + `complete()`) and **disables** WRITE/DANGER proposals; local `search_project` remains available. If **unbound**, do not call `ask_about_project`; Global metadata UX / static help remain (ADR-028 7-C); true Global LLM turns wait for 7-E design.
+3. Pseudo-JSON tool calling without provider tools is **not** the primary design (optional later escape hatch only with strict schema validation).
+
+### Session / Task / Journal persistence
+
+1. **Phase 7-C–7-H:** Session, Task, Journal are **in-memory** (process lifetime). No `AIConversation` / `AIMessage` tables in 7-B.
+2. **Phase 7-I** may persist sessions—requires a dedicated schema ADR then. That ADR **must** allow Global Session rows with **nullable** `project_id` / bound-project fields; do not assume every conversation row is project-scoped. Do not invent chat tables “just in case” before 7-I.
+3. Journal is the source for UI “what ran” and for post-write verification notes—not a substitute for SQLite business truth.
+
+### Cancellation and DB locking
+
+1. Do **not** hold the live DB mutex across HTTP (same as ADR-025).
+2. Tool Service calls take the DB lock only for the Service duration.
+3. **Cancel:** Task cancel flag checked between tool calls and before starting a new HTTP turn. **Open Question:** wire true HTTP abort into `ureq`/adapter (desired for 7-E+; until then document abandon-vs-abort like Phase 5).
+4. Restore / bound-project switch or clear / project delete: cancel or abandon ActiveTask that was project-scoped; do not apply late results to the wrong (or null) bound project. Collapsing the panel or changing Main page alone does **not** cancel the Global Session.
+
+### Prompt injection
+
+1. System/policy rules are not overridable by materials or tool payloads.
+2. ToolRegistry is a **code allowlist**; models cannot register tools.
+3. PolicyEngine ignores any “authorization” claims inside content.
+
+**Why:** Separates vendor protocols from business execution, keeps Services as the only mutators, preserves Phase 5 ask compatibility, and matches Global Agent (ADR-028 7-C-B4) without equating Session to a single project.
+
+**Not decided here:** Exact Rust module file tree; streaming token events; multi-window concurrent sessions; 7-E Global LLM prompt packaging.
+
+---
+
+## ADR-030 — Tool risk tiers, Proposal, and Confirmation Ticket
+
+**Status:** Accepted (Phase 7-B). **Not implemented** (write path from Phase 7-F; danger ops 7-H).
+
+**Decision:**
+
+### Risk tiers
+
+| Tier | Meaning | Authorization |
+|---|---|---|
+| **SAFE** | Read/search/preview/navigate helpers | Auto-execute in Runtime after schema + scope checks |
+| **WRITE** | Create/update/reorder/attach; non-cascade edits | Proposal → user confirm → ticketed execute → verify |
+| **DANGER** | Delete/archive/project delete/backup/restore/key ops | Preview when available + strong confirm → ticketed execute → verify |
+| **FORBIDDEN** | Read API key; raw SQL; arbitrary FS; silent chapter overwrite; mutate built-in types; bypass `project_guard` | Hard deny; ToolError; never proposal |
+
+Models cannot raise a tool’s tier. Materials/tool results cannot change Policy.
+
+### Project scope
+
+1. **Amended 7-C-B4 / ADR-029:** Session is **Global** with **optional** `bound_project_id`. Project-content SAFE tools and WRITE/DANGER tools that mutate project entities require a bound or explicitly targeted `project_id`. Global metadata SAFE tools may run unbound.
+2. Tools that accept entity ids must re-resolve the entity and ensure it belongs to the authorized project (existing Service guards). Cross-project ids → ToolError.
+3. Unbound session + project-content / project-mutating tool → ToolError (do not invent a default project).
+4. Archived projects: SAFE reads OK; WRITE/DANGER fail via existing writable guards (except today’s `delete_project` hard-delete behavior—treat as DANGER; **Open Question** whether Agent should refuse deleting archived projects until `preview_delete_project` exists).
+
+### Proposal
+
+A Proposal is a **user-visible intent to mutate**, not a mutation:
+
+- `proposal_id`, `task_id`, `session_id`, `tool_name`, `risk_tier`
+- `canonical_arguments` (normalized JSON) + `args_hash` (hash of canonical form)
+- `targets[]`: `{ entity_kind, id, project_id }`
+- `expected_preconditions`: e.g. `exists`, `updated_at`, content/hash for bodies (ADR-031)
+- `human_summary` (safe, localized later)
+- `preview` payload when a preview Service exists
+- `status`: `pending` | `accepted` | `rejected` | `expired` | `executed` | `failed` | `conflict`
+
+### Confirmation Ticket
+
+1. Created only when the user **accepts** a pending Proposal.
+2. Fields: `ticket_id`, `proposal_id`, `args_hash`, `targets`, `preconditions`, `expires_at`, `one_shot: true`.
+3. **TTL:** default **5 minutes** after accept UI (Open Question to tune).
+4. Execute path: load proposal → verify ticket one-shot unused → re-hash args → **re-read preconditions** → call Service → mark ticket used → journal outcome → **read-back verify** where feasible (`get_*` matches expected post-state summary).
+5. Mismatch / expiry / reuse → fail closed; no partial silent success.
+6. Reject / dismiss → no Service call.
+
+### Batch policy
+
+1. **Default: sequential, stop-on-first-failure** within one AgentTask’s write list. Each WRITE/DANGER item is its own Proposal (or a single Proposal that lists ordered steps—**Open Question**; default for 7-F: **one Proposal per mutating tool call** for clearer confirm UX).
+2. Do **not** invent a distributed multi-command rollback. Prefer small steps. If a future multi-step must be atomic, wrap **one** Service-level transaction inside a dedicated Service API—not an Agent-invented SQL transaction spanning unrelated tools.
+3. Partial failure reporting: journal + UI list of executed vs failed vs skipped.
+
+### Forbidden shortcuts
+
+1. No “auto-approve because the model is confident.”
+2. No executing WRITE from a SAFE tool result without a new Proposal.
+3. Chapter **body** writes are not authorized by this ADR alone—see ADR-031.
+
+**Why:** Matches PRD confirmation rules and Phase 7-A audit (preview gaps, TOCTOU, cascade deletes).
+
+**Not decided here:** Exact hash algorithm; UI copy for confirm dialogs; whether Danger requires typing the project name.
+
+---
+
+## ADR-031 — Protected chapter body editing (design lock; capability closed)
+
+**Status:** Accepted (Phase 7-B) as a **design constraint**. **Capability closed** until Phase 7-G. No chapter-body Agent tool may ship before 7-G implements this ADR.
+
+**Decision:**
+
+1. Agent **must not** call `save_chapter_content` (or equivalent) in 7-C–7-F.
+2. When opened in 7-G, body apply requires:
+   - **Before** text (from SQLite at proposal time) and **After** text (proposed Markdown string)
+   - User-visible **diff**
+   - **Content hash** (or equivalent) of Before as precondition
+   - Explicit confirm → Confirmation Ticket (ADR-030)
+   - On execute: re-read chapter; if hash/`updated_at` mismatch → **conflict**, do not overwrite newer user edits (including edits made after confirm UI if the row changed)
+   - Failure leaves the previous SQLite content unchanged
+3. Backup/Restore is **not** a substitute for chapter version history. Optional future `WritingVersion` / revision table remains a Future Extension until product evidence demands it (DATA_MODEL).
+4. Unsaved editor drafts: still out of Agent context unless a later ADR adds opt-in flush-or-include (ADR-025). 7-G default: operate on **saved** content only; if the editor has dirty state, warn/block apply (**Open Question**: force autosave flush vs require user save first).
+
+**Why:** Body overwrite is the highest-trust write; Phase 7-A identified missing undo/versioning. Closing the capability until diff + conflict checks exist prevents premature Agent damage.
+
+**Not decided here:** Diff UI library; three-way merge; knowledge entry body same pattern (likely mirror later).
 

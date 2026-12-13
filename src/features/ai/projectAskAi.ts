@@ -1,12 +1,18 @@
 import type { AiSourceType } from "../../types/aiAsk";
 import { getLocale, t, type Locale } from "../../i18n";
+import {
+  projectRequestScope,
+  resolveCurrentAgentRequestScope,
+  shouldApplyAgentResult,
+} from "../agent/agentWorkspaceLogic";
 import { formatAskAiNavigationError } from "./askAiError";
 
 export { formatAskAiError } from "./askAiError";
 
 /**
- * Header tools (Search / Ask AI) share this gate:
- * Writing or Knowledge page with a bound workspace project.
+ * True when Writing/Knowledge has an open workspace project.
+ * C1+: Global Agent panel is always mounted; use
+ * `canInvokeProjectScopedAgentApis` for Search/Ask invoke gates.
  */
 export function isProjectWorkspaceActionAvailable(
   activePage: string,
@@ -22,17 +28,22 @@ export function canSubmitAskAi(question: string, loading: boolean): boolean {
   return !loading && question.trim().length > 0;
 }
 
-/** Apply a late response only when request token and project snapshot still match. */
+/** Apply a late Ask response only when requestId + project scope still match. */
 export function shouldApplyAskAiResult(input: {
   requestId: number;
   currentRequestId: number;
-  requestProjectId: string;
-  currentProjectId: string;
+  requestProjectId: string | null;
+  currentProjectId: string | null;
 }): boolean {
-  return (
-    input.requestId === input.currentRequestId &&
-    input.requestProjectId === input.currentProjectId
-  );
+  if (input.requestProjectId === null) {
+    return false;
+  }
+  return shouldApplyAgentResult({
+    requestId: input.requestId,
+    currentRequestId: input.currentRequestId,
+    requestScope: projectRequestScope(input.requestProjectId),
+    currentScope: resolveCurrentAgentRequestScope(input.currentProjectId),
+  });
 }
 
 export function sourceTypeLabel(

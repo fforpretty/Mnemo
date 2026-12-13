@@ -17,10 +17,11 @@
         "height": 760,
         "minWidth": 960,
         "minHeight": 620,
-        "maximized": true,
+        "maximized": false,
         "decorations": false,
         "transparent": false,
-        "visible": true
+        "visible": false,
+        "backgroundColor": "#F3EBE0"
       }
     ],
     "security": {

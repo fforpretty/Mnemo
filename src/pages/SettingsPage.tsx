@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { PageHeader } from "../components/PageHeader";
+import { Icon, type IconName } from "../components/Icon";
 import { Switch } from "../components/Switch";
 import { getLocale, useLocale, useT } from "../i18n";
 import {
@@ -144,60 +144,65 @@ export function SettingsPage({
 
   return (
     <div className="page-stack settings-page">
-      <SettingsGroup
-        title={t("settings.appearance.title")}
-        description={t("settings.appearance.description")}
-      >
-        <p className="settings-note">{t("settings.appearance.note")}</p>
-        <label className="settings-field">
-          <span>{t("settings.appearance.theme")}</span>
-          <select
-            value={theme}
-            aria-label={t("settings.appearance.theme")}
-            onChange={(event) => {
-              const next = event.target.value;
-              if (
-                next === "light" ||
-                next === "dark" ||
-                next === "system"
-              ) {
-                setAndPersistThemePreference(next);
-              }
-            }}
-          >
-            <option value="light">
-              {t("settings.appearance.theme.light")}
-            </option>
-            <option value="dark">{t("settings.appearance.theme.dark")}</option>
-            <option value="system">
-              {t("settings.appearance.theme.system")}
-            </option>
-          </select>
-        </label>
-      </SettingsGroup>
-
-      <SettingsGroup
-        title={t("settings.language.title")}
-        description={t("settings.language.description")}
-      >
-        <p className="settings-note">{t("settings.language.note")}</p>
-        <label className="settings-field">
-          <span>{t("settings.language.label")}</span>
-          <select
-            value={locale}
-            aria-label={t("settings.language.aria")}
-            onChange={(event) => handleLanguageChange(event.target.value)}
-          >
-            {LANGUAGE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
+      <div className="settings-grid">
+        <SettingsGroup
+          icon="appearance"
+          title={t("settings.appearance.title")}
+          description={t("settings.appearance.description")}
+        >
+          <p className="settings-note">{t("settings.appearance.note")}</p>
+          <label className="settings-field">
+            <span>{t("settings.appearance.theme")}</span>
+            <select
+              value={theme}
+              aria-label={t("settings.appearance.theme")}
+              onChange={(event) => {
+                const next = event.target.value;
+                if (
+                  next === "light" ||
+                  next === "dark" ||
+                  next === "system"
+                ) {
+                  setAndPersistThemePreference(next);
+                }
+              }}
+            >
+              <option value="light">
+                {t("settings.appearance.theme.light")}
               </option>
-            ))}
-          </select>
-        </label>
-      </SettingsGroup>
+              <option value="dark">{t("settings.appearance.theme.dark")}</option>
+              <option value="system">
+                {t("settings.appearance.theme.system")}
+              </option>
+            </select>
+          </label>
+        </SettingsGroup>
+
+        <SettingsGroup
+          icon="language"
+          title={t("settings.language.title")}
+          description={t("settings.language.description")}
+        >
+          <p className="settings-note">{t("settings.language.note")}</p>
+          <label className="settings-field">
+            <span>{t("settings.language.label")}</span>
+            <select
+              value={locale}
+              aria-label={t("settings.language.aria")}
+              onChange={(event) => handleLanguageChange(event.target.value)}
+            >
+              {LANGUAGE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </SettingsGroup>
+      </div>
 
       <SettingsGroup
+        icon="editor"
         title={t("settings.editor.title")}
         description={t("settings.editor.description")}
       >
@@ -223,6 +228,7 @@ export function SettingsPage({
       </SettingsGroup>
 
       <SettingsGroup
+        icon="sparkles"
         title={t("settings.ai.sectionTitle")}
         description={t("settings.ai.sectionDescription")}
       >
@@ -230,6 +236,7 @@ export function SettingsPage({
       </SettingsGroup>
 
       <SettingsGroup
+        icon="database"
         title={t("settings.data.title")}
         description={t("settings.data.description")}
       >
@@ -254,6 +261,7 @@ export function SettingsPage({
       </SettingsGroup>
 
       <SettingsGroup
+        icon="info"
         title={t("settings.about.title")}
         description={t("settings.about.description")}
       >
@@ -277,17 +285,29 @@ export function SettingsPage({
 }
 
 function SettingsGroup({
+  icon,
   title,
   description,
   children,
 }: {
+  icon?: IconName;
   title: string;
   description: string;
   children: ReactNode;
 }) {
   return (
     <section className="panel settings-group">
-      <PageHeader title={title} description={description} />
+      <div className="settings-group__head">
+        {icon ? (
+          <span className="settings-group__icon" aria-hidden="true">
+            <Icon name={icon} size={18} />
+          </span>
+        ) : null}
+        <div className="settings-group__heading">
+          <h2 className="settings-group__title">{title}</h2>
+          <p className="settings-group__description">{description}</p>
+        </div>
+      </div>
       {children}
     </section>
   );

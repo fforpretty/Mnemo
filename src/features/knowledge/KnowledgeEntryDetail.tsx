@@ -1,4 +1,5 @@
 import { EmptyState } from "../../components/EmptyState";
+import { Icon } from "../../components/Icon";
 import { PageHeader } from "../../components/PageHeader";
 import { useT } from "../../i18n";
 import {
@@ -371,11 +372,15 @@ export function KnowledgeEntryDetail({
                     {projectWritable ? (
                       <button
                         type="button"
+                        className="icon-button icon-button--sm"
                         title={t("knowledge.tags.remove", { name: tag.name })}
+                        aria-label={t("knowledge.tags.remove", {
+                          name: tag.name,
+                        })}
                         disabled={tagsLocked}
                         onClick={() => onDetachTag(tag.id)}
                       >
-                        ×
+                        <Icon name="close" size={12} />
                       </button>
                     ) : null}
                   </li>

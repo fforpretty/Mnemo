@@ -1,4 +1,5 @@
 import { EmptyState } from "../../components/EmptyState";
+import { Icon } from "../../components/Icon";
 import { PageHeader } from "../../components/PageHeader";
 import { useT } from "../../i18n";
 import type { KnowledgeEntrySummary } from "../../types/knowledgeEntry";
@@ -38,10 +39,11 @@ export function KnowledgeEntryList({
         />
         <button
           type="button"
-          className="button--secondary"
+          className="button--quiet button--sm"
           disabled={!projectWritable}
           onClick={onCreate}
         >
+          <Icon name="plus" size={14} />
           {t("knowledge.entries.new")}
         </button>
       </div>

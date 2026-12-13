@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
+import { Icon } from "../../components/Icon";
 import { PageHeader } from "../../components/PageHeader";
 import { getLocale, t, useT } from "../../i18n";
 import {
@@ -237,24 +238,31 @@ export function VolumeChapterTree({
       return (
         <div key={chapter.id} className="tree-node" style={{ ["--depth" as string]: depth }}>
           <div className={selected ? "tree-row is-selected" : "tree-row"}>
-            <button
-              type="button"
-              className="tree-toggle"
-              aria-label={
-                collapsed
-                  ? translate("writing.tree.expand")
-                  : translate("writing.tree.collapse")
-              }
-              disabled={!hasChildren}
-              onClick={() =>
-                setCollapsedChapters((current) => ({
-                  ...current,
-                  [chapter.id]: !current[chapter.id],
-                }))
-              }
-            >
-              {hasChildren ? (collapsed ? "\u25B8" : "\u25BE") : "\u00B7"}
-            </button>
+            {hasChildren ? (
+              <button
+                type="button"
+                className="tree-toggle"
+                aria-label={
+                  collapsed
+                    ? translate("writing.tree.expand")
+                    : translate("writing.tree.collapse")
+                }
+                aria-expanded={!collapsed}
+                onClick={() =>
+                  setCollapsedChapters((current) => ({
+                    ...current,
+                    [chapter.id]: !current[chapter.id],
+                  }))
+                }
+              >
+                <Icon
+                  name={collapsed ? "chevronRight" : "chevronDown"}
+                  size={14}
+                />
+              </button>
+            ) : (
+              <span className="tree-toggle tree-toggle--leaf" aria-hidden="true" />
+            )}
             <button
               type="button"
               className="tree-label"
@@ -265,29 +273,35 @@ export function VolumeChapterTree({
             <div className="tree-actions">
               <button
                 type="button"
+                className="icon-button"
                 title={translate("writing.tree.moveUp")}
+                aria-label={translate("writing.tree.moveUp")}
                 onClick={() =>
                   void moveChapter(chapter.id, "up")
                     .then(refresh)
                     .catch(() => setError(t("errors.generic", getLocale())))
                 }
               >
-                ↑
+                <Icon name="arrowUp" size={14} />
               </button>
               <button
                 type="button"
+                className="icon-button"
                 title={translate("writing.tree.moveDown")}
+                aria-label={translate("writing.tree.moveDown")}
                 onClick={() =>
                   void moveChapter(chapter.id, "down")
                     .then(refresh)
                     .catch(() => setError(t("errors.generic", getLocale())))
                 }
               >
-                ↓
+                <Icon name="arrowDown" size={14} />
               </button>
               <button
                 type="button"
+                className="icon-button"
                 title={translate("writing.tree.addChild")}
+                aria-label={translate("writing.tree.addChild")}
                 onClick={() => {
                   setDialogError(null);
                   setChapterDialog({
@@ -298,24 +312,28 @@ export function VolumeChapterTree({
                   });
                 }}
               >
-                +
+                <Icon name="plus" size={14} />
               </button>
               <button
                 type="button"
+                className="icon-button"
                 title={translate("writing.tree.rename")}
+                aria-label={translate("writing.tree.rename")}
                 onClick={() => {
                   setDialogError(null);
                   setChapterDialog({ kind: "edit", chapter });
                 }}
               >
-                ✎
+                <Icon name="pencil" size={14} />
               </button>
               <button
                 type="button"
+                className="icon-button icon-button--danger"
                 title={translate("common.delete")}
+                aria-label={translate("common.delete")}
                 onClick={() => void handleDeleteChapter(chapter)}
               >
-                ×
+                <Icon name="trash" size={14} />
               </button>
             </div>
           </div>
@@ -351,11 +369,13 @@ export function VolumeChapterTree({
         <PageHeader title={translate("writing.tree.title")} />
         <button
           type="button"
+          className="button--quiet button--sm"
           onClick={() => {
             setDialogError(null);
             setVolumeDialog({ kind: "create" });
           }}
         >
+          <Icon name="plus" size={14} />
           {translate("writing.tree.newVolume")}
         </button>
       </div>
@@ -381,6 +401,7 @@ export function VolumeChapterTree({
                 <button
                   type="button"
                   className="tree-toggle"
+                  aria-expanded={!collapsed}
                   onClick={() =>
                     setCollapsedVolumes((current) => ({
                       ...current,
@@ -388,7 +409,10 @@ export function VolumeChapterTree({
                     }))
                   }
                 >
-                  {collapsed ? "\u25B8" : "\u25BE"}
+                  <Icon
+                    name={collapsed ? "chevronRight" : "chevronDown"}
+                    size={14}
+                  />
                 </button>
                 <span className="tree-label tree-label--volume">
                   {volume.title}
@@ -396,7 +420,9 @@ export function VolumeChapterTree({
                 <div className="tree-actions">
                   <button
                     type="button"
+                    className="icon-button"
                     title={translate("writing.tree.moveUp")}
+                    aria-label={translate("writing.tree.moveUp")}
                     onClick={() =>
                       void moveVolume(volume.id, "up")
                         .then(refresh)
@@ -405,11 +431,13 @@ export function VolumeChapterTree({
                         )
                     }
                   >
-                    ↑
+                    <Icon name="arrowUp" size={14} />
                   </button>
                   <button
                     type="button"
+                    className="icon-button"
                     title={translate("writing.tree.moveDown")}
+                    aria-label={translate("writing.tree.moveDown")}
                     onClick={() =>
                       void moveVolume(volume.id, "down")
                         .then(refresh)
@@ -418,11 +446,13 @@ export function VolumeChapterTree({
                         )
                     }
                   >
-                    ↓
+                    <Icon name="arrowDown" size={14} />
                   </button>
                   <button
                     type="button"
+                    className="icon-button"
                     title={translate("writing.tree.addChapter")}
+                    aria-label={translate("writing.tree.addChapter")}
                     onClick={() => {
                       setDialogError(null);
                       setChapterDialog({
@@ -433,24 +463,28 @@ export function VolumeChapterTree({
                       });
                     }}
                   >
-                    +
+                    <Icon name="plus" size={14} />
                   </button>
                   <button
                     type="button"
+                    className="icon-button"
                     title={translate("common.edit")}
+                    aria-label={translate("common.edit")}
                     onClick={() => {
                       setDialogError(null);
                       setVolumeDialog({ kind: "edit", volume });
                     }}
                   >
-                    ✎
+                    <Icon name="pencil" size={14} />
                   </button>
                   <button
                     type="button"
+                    className="icon-button icon-button--danger"
                     title={translate("common.delete")}
+                    aria-label={translate("common.delete")}
                     onClick={() => void handleDeleteVolume(volume)}
                   >
-                    ×
+                    <Icon name="trash" size={14} />
                   </button>
                 </div>
               </div>

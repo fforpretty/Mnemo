@@ -5,26 +5,20 @@ export const zhHans: Record<MessageKey, string> = {
   "errors.generic": "操作失败，请重试。",
 
   "errors.backup.validation":
-    "无法开始备份。请确认目标是一个尚不存在的新文件，且所在文件夹已存在。",
-  "errors.backup.io":
-    "备份失败，无法写入目标位置。请检查磁盘空间和文件夹权限后重试。",
-  "errors.backup.database":
-    "复制数据库时备份失败。当前工作区未被修改。请重试，或更换目标路径。",
-  "errors.backup.databaseUnavailable":
-    "数据库未就绪，无法备份。请重启 Mnemo 后重试。",
+    "无法开始备份。请选择一个尚不存在的新文件，并确认它所在的文件夹已存在。",
+  "errors.backup.io": "备份没能写入目标位置。请检查磁盘空间和文件夹权限后再试。",
+  "errors.backup.database": "复制数据时备份失败，你的当前内容没有被改动。请重试，或换个保存位置。",
+  "errors.backup.databaseUnavailable": "数据暂时不可用，无法备份。请重启 Mnemo 后再试。",
 
-  "errors.restore.validation":
-    "无法开始恢复。所选文件不是有效或兼容的 Mnemo 备份。",
-  "errors.restore.aborted":
-    "恢复未完成。原始数据库未被替换，应仍可正常使用。",
-  "errors.restore.rolledBack":
-    "切换开始后恢复失败，但 Mnemo 已回滚到原始数据库。工作区应可再次使用。",
+  "errors.restore.validation": "无法开始恢复。所选文件不是有效的 Mnemo 备份。",
+  "errors.restore.aborted": "恢复没有完成，原有数据未被替换，应该还能正常使用。",
+  "errors.restore.rolledBack": "恢复中途失败，但 Mnemo 已自动还原到之前的数据，可以继续使用。",
   "errors.restore.databaseUnavailable":
-    "恢复失败，且无法自动恢复数据库。请勿关闭或反复重试 Mnemo。请保留备份文件并寻求恢复协助。不要假定数据已安全恢复。",
+    "恢复失败，且没能自动还原数据。请不要关闭或反复重试 Mnemo，保留好备份文件并寻求帮助。",
   "errors.restore.io":
-    "恢复因文件系统错误失败。若工作区仍能正常打开，原始数据库可能未被替换；否则请保留备份并寻求协助。",
+    "恢复因为文件读写问题失败了。如果 Mnemo 还能正常打开，说明原数据大概率没被替换；否则请保留备份并寻求帮助。",
   "errors.restore.database":
-    "恢复因数据库错误失败。若工作区仍能正常打开，原始数据库可能未被替换；否则请保留备份并寻求协助。",
+    "恢复因为数据问题失败了。如果 Mnemo 还能正常打开，说明原数据大概率没被替换；否则请保留备份并寻求帮助。",
 
   "errors.askAi.generic": "AI 问答出错，请重试。",
   "errors.askAi.timeout": "AI 服务超时，请稍后重试。",
@@ -33,11 +27,10 @@ export const zhHans: Record<MessageKey, string> = {
   "errors.askAi.protocol": "AI 服务返回了无法理解的响应。",
   "errors.askAi.responseTooLarge": "AI 服务响应超出允许大小。",
   "errors.askAi.credentialUnavailable":
-    "系统凭据存储不可用。请检查 Windows 凭据管理器访问权限后重试。",
+    "暂时读不到系统里的密钥。请检查 Windows 凭据管理器的访问权限后重试。",
   "errors.askAi.credentialInvalid":
-    "已保存的 API 密钥无效。请在「设置 → AI 服务商」中重新设置。",
-  "errors.askAi.credentialFailed":
-    "无法从系统凭据存储读取 API 密钥。请从设置中重试。",
+    "保存的密钥无效。请在「设置 → AI 服务商」里重新填写。",
+  "errors.askAi.credentialFailed": "没能读取系统里的密钥。请在设置中重试。",
   "errors.askAi.notFound": "找不到该项目，可能已被删除。",
   "errors.askAi.databaseUnavailable":
     "数据库暂时不可用。请待恢复完成后再试。",
@@ -87,12 +80,12 @@ export const zhHans: Record<MessageKey, string> = {
     "恢复成功。已应用迁移：{applied}；已知迁移：{known}。",
   "settings.data.backupSuccess": "备份成功。",
   "settings.data.title": "数据",
-  "settings.data.description": "本地数据库备份与恢复。",
+  "settings.data.description": "备份与恢复你的数据。",
   "settings.data.note":
-    "备份会将当前数据库复制到你选择的文件。恢复会在确认后用备份替换当前数据库。",
+    "备份会把当前数据另存为一个文件；恢复会用备份覆盖当前数据，操作前会先请你确认。",
   "settings.data.backup": "备份",
   "settings.data.restore": "恢复",
-  "settings.data.idle": "备份 / 恢复空闲。",
+  "settings.data.idle": "还没有进行备份或恢复。",
   "settings.data.backingUp": "正在备份…",
   "settings.data.restoring": "正在恢复…",
   "settings.data.backupDialogTitle": "备份数据库",
@@ -101,8 +94,7 @@ export const zhHans: Record<MessageKey, string> = {
 
   "settings.appearance.title": "外观",
   "settings.appearance.description": "选择浅色、深色，或跟随系统。",
-  "settings.appearance.note":
-    "主题偏好保存在本设备。选择「跟随系统」时，会随操作系统的浅色/深色模式切换。",
+  "settings.appearance.note": "主题只影响这台电脑。选择「跟随系统」会自动跟随系统的外观。",
   "settings.appearance.theme": "主题",
   "settings.appearance.theme.light": "浅色",
   "settings.appearance.theme.dark": "深色",
@@ -110,30 +102,27 @@ export const zhHans: Record<MessageKey, string> = {
 
   "settings.language.title": "语言",
   "settings.language.description": "界面语言偏好。",
-  "settings.language.note":
-    "更改会立即应用到界面。你的选择会保存在本设备。",
+  "settings.language.note": "切换后界面会立即生效，并记住在这台电脑上。",
   "settings.language.label": "语言",
   "settings.language.aria": "界面语言",
 
   "settings.editor.title": "编辑器",
-  "settings.editor.description": "Markdown 编辑器与自动保存偏好。",
-  "settings.editor.note": "关闭自动保存后，章节仍可手动保存；未保存的更改会保持为草稿状态。",
+  "settings.editor.description": "写作时的保存方式。",
+  "settings.editor.note": "关闭自动保存后，你仍可以随时手动保存。",
   "settings.editor.autosaveEnabled": "自动保存",
   "settings.editor.autosaveHint":
-    "开启后，编辑章节时会在短暂延迟后自动保存。关闭后仅在你手动保存时写入。",
+    "开启后，停笔片刻就会自动保存；关闭后只有点「保存」才会写入。",
   "settings.editor.autosaveDelay": "自动保存延迟（毫秒）",
 
   "settings.ai.sectionTitle": "AI 服务商",
-  "settings.ai.sectionDescription":
-    "OpenAI 兼容服务商元数据与 API 密钥。",
+  "settings.ai.sectionDescription": "配置 AI 服务与访问密钥。",
   "settings.ai.note":
-    "为项目问答配置 OpenAI 兼容服务商。API 密钥保存在系统凭据存储中，不会写入本地数据库或本界面。",
+    "添加一个 AI 服务，用于项目问答。密钥会安全地保存在系统凭据中，不会写进本地数据或界面。",
   "settings.ai.addProvider": "添加服务商",
   "settings.ai.refresh": "刷新",
   "settings.ai.loading": "正在加载服务商…",
   "settings.ai.empty.title": "暂无 AI 服务商",
-  "settings.ai.empty.description":
-    "添加带有 Base URL 与模型的服务商，然后保存 API 密钥。",
+  "settings.ai.empty.description": "添加服务地址和模型，再填入密钥即可。",
   "settings.ai.actionsIdle": "服务商操作空闲。",
   "settings.ai.working": "处理中…",
   "settings.ai.setApiKey": "设置 API 密钥",
@@ -151,14 +140,12 @@ export const zhHans: Record<MessageKey, string> = {
   "settings.ai.baseUrl": "Base URL",
   "settings.ai.baseUrlPlaceholder": "https://api.openai.com",
   "settings.ai.baseUrlNote":
-    "仅填写 API 根地址（不要带 /v1 或 /chat/completions）。除回环地址外须使用 HTTPS。",
+    "只填服务的根地址（不要带 /v1 或 /chat/completions）。除本机地址外请使用 HTTPS。",
   "settings.ai.model": "模型",
   "settings.ai.supportsTools": "启用 Agent 工具调用",
-  "settings.ai.supportsToolsNote":
-    "仅当该服务商/模型确实支持 OpenAI 兼容 Tools 时开启。默认关闭。",
-  "settings.ai.editMetaNote": "编辑元数据不会更改或显示已保存的 API 密钥。",
-  "settings.ai.createMetaNote":
-    "新服务商默认禁用。创建后请设置 API 密钥。",
+  "settings.ai.supportsToolsNote": "只有该服务确实支持工具调用时才开启，默认关闭。",
+  "settings.ai.editMetaNote": "修改这些信息不会改动或显示已保存的密钥。",
+  "settings.ai.createMetaNote": "新服务默认关闭，创建后记得设置密钥。",
   "settings.ai.fieldsRequired": "显示名称、Base URL 与模型均为必填。",
   "settings.ai.setApiKeyTitle": "设置 API 密钥 — {name}",
   "settings.ai.apiKey": "API 密钥",
@@ -206,19 +193,16 @@ export const zhHans: Record<MessageKey, string> = {
   "header.agent.expand": "Agent",
   "agent.workspace.title": "Agent",
   "agent.workspace.aria": "Agent 工作区",
+  "agent.workspace.resize": "调整 Agent 面板宽度",
   "agent.workspace.collapse": "收起",
   "agent.workspace.projectLoading": "正在加载项目…",
   "agent.workspace.noProject": "未选择项目",
-  "agent.workspace.hint":
-    "输入即搜索当前项目。提交后在已启用 Tools 时走 Agent，否则走只读 Ask。",
-  "agent.workspace.hintUnbound":
-    "选择项目可搜索正文；若已启用 Agent Tools，也可仅用全局项目元数据提问。未启用 Tools 时请先绑定项目以使用 Ask。",
-  "agent.workspace.placeholder":
-    "搜索或提问当前项目…（Ctrl+Enter 提交）",
-  "agent.workspace.placeholderUnbound":
-    "Agent Tools 提问，或先选择项目…",
+  "agent.workspace.hint": "输入即可搜索当前项目的内容，提交后向 AI 提问。",
+  "agent.workspace.hintUnbound": "先选择一个项目，就能搜索正文并向 AI 提问。",
+  "agent.workspace.placeholder": "搜索内容，或向 AI 提问…（Ctrl+Enter 发送）",
+  "agent.workspace.placeholderUnbound": "先选择项目，再提问…",
   "agent.workspace.toolsUnsupportedUnbound":
-    "当前 AI 服务商未启用 Agent Tools。请绑定项目以使用只读 Ask，或在设置中开启工具调用。",
+    "当前 AI 服务不支持工具调用。请先选择一个项目再问答，或在设置中开启工具调用。",
   "agent.workspace.journalTools": "已用工具：{count}",
   "agent.workspace.submit": "提交",
   "agent.workspace.submitting": "处理中…",
@@ -241,17 +225,15 @@ export const zhHans: Record<MessageKey, string> = {
   "agent.picker.clear": "清除项目绑定",
   "agent.picker.archived": "已归档",
 
-  "home.lede":
-    "本地优先的写作与项目知识管理。打开「写作」以创建或继续项目。",
+  "home.greeting": "欢迎回来",
+  "home.lede": "把故事和设定都收在一处，想写的时候随时接着写。",
   "home.recentProjects": "最近项目",
   "home.loading": "加载中…",
-  "home.empty.title": "暂无项目",
-  "home.empty.description":
-    "请在「写作」页面创建项目。项目保存在本地 SQLite 数据库中。",
+  "home.empty.title": "还没有项目",
+  "home.empty.description": "先去「写作」新建一个项目吧，内容都会保存在你自己的电脑上。",
   "home.recentlyEdited": "最近编辑",
-  "home.recentlyEdited.description":
-    "你打开过的章节与知识条目将显示在这里。",
-  "home.nothingEdited": "还没有编辑记录。",
+  "home.recentlyEdited.description": "你最近写过的章节和整理过的设定会出现在这里。",
+  "home.nothingEdited": "还没有最近编辑的内容。",
 
   "common.cancel": "取消",
   "common.close": "关闭",
@@ -262,6 +244,7 @@ export const zhHans: Record<MessageKey, string> = {
   "common.delete": "删除",
   "common.retry": "重试",
   "common.open": "打开",
+  "common.askAgent": "在 Agent 中提问",
   "common.name": "名称",
   "common.title": "标题",
   "common.description": "描述",
@@ -279,13 +262,12 @@ export const zhHans: Record<MessageKey, string> = {
   "writing.projects.new": "新建项目",
   "writing.projects.showArchived": "显示已归档项目",
   "writing.projects.loading": "正在加载项目…",
-  "writing.projects.empty.title": "暂无项目",
+  "writing.projects.empty.title": "还没有项目",
   "writing.projects.empty.description":
-    "创建项目以开始组织卷与章节。数据保存在本地 SQLite。已归档项目默认隐藏，可在上方开启筛选。",
-  "writing.projects.emptyFiltered.title": "未找到项目",
-  "writing.projects.emptyFiltered.description":
-    "数据库中没有项目，或没有符合当前筛选条件的项目。",
-  "writing.projects.noDescription": "无描述",
+    "新建一个项目，就能按卷和章节开始写作。已归档的项目默认隐藏，可在上方勾选显示。",
+  "writing.projects.emptyFiltered.title": "没有找到项目",
+  "writing.projects.emptyFiltered.description": "没有符合当前筛选条件的项目。",
+  "writing.projects.noDescription": "暂无简介",
   "writing.projects.meta.created": "创建时间",
   "writing.projects.meta.updated": "更新时间",
   "writing.projects.archive": "归档",
@@ -425,8 +407,7 @@ export const zhHans: Record<MessageKey, string> = {
   "knowledge.builtin.worldRule": "世界规则",
   "knowledge.builtin.suffix": "（内置）",
 
-  "knowledge.page.note":
-    "打开项目以管理其类型与条目。此处选择与「写作」相互独立。",
+  "knowledge.page.note": "打开项目即可管理设定类型与条目。这里的项目选择与「写作」各自独立。",
 
   "knowledge.workspace.back": "← 返回项目列表",
   "knowledge.workspace.aria.types": "知识类型",
@@ -496,7 +477,7 @@ export const zhHans: Record<MessageKey, string> = {
   "knowledge.entries.nothing.description": "选择一条目以查看和编辑。",
   "knowledge.entries.detail": "详情",
   "knowledge.entries.unsaved": "未保存的更改",
-  "knowledge.entries.saved": "已保存到 SQLite",
+  "knowledge.entries.saved": "已保存",
   "knowledge.entries.summary": "摘要",
   "knowledge.entries.content": "正文（Markdown）",
   "knowledge.entries.customFieldsBlocked":
@@ -578,16 +559,15 @@ export const zhHans: Record<MessageKey, string> = {
   "search.field.summary": "摘要",
 
   "askAi.title": "AI 问答",
-  "askAi.subtitle": "针对当前项目的只读问答",
+  "askAi.subtitle": "针对当前项目提问",
   "askAi.question": "问题",
-  "askAi.placeholder": "询问本项目中的角色、情节或笔记…",
+  "askAi.placeholder": "问问角色、情节或设定…",
   "askAi.aria.question": "向 AI 提问",
   "askAi.ask": "提问",
   "askAi.asking": "正在提问…",
-  "askAi.hint": "就本项目已保存的章节与知识提问。",
-  "askAi.noAnswer": "未返回回答。",
-  "askAi.disclaimer":
-    "AI 建议可能不准确。请对照所引用来源中的项目材料核实。",
+  "askAi.hint": "可以问这个项目里已保存的章节和设定。",
+  "askAi.noAnswer": "没有返回回答。",
+  "askAi.disclaimer": "AI 的回答可能不准确，建议对照下方来源核对。",
   "askAi.aria.answer": "AI 回答",
   "askAi.sources.title": "来源",
   "askAi.sources.empty": "本次回答未使用来源。",

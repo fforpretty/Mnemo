@@ -1,6 +1,6 @@
 # Mnemo — Design System
 
-**Version:** 1.1  
+**Version:** 1.2  
 **Status:** Active contract  
 **Visual direction:** Cream Gallery  
 **Skill lineage:** ui-ux-pro-max — NFT Art Gallery / Museum elegance (adapted for desktop workbench; cream palette)
@@ -73,16 +73,25 @@ Page titles can use slightly larger, lighter weight. Brand / header labels may u
 
 ## 5. Layout norms
 
-- App shell: cream sidebar + cream main (light).
+- App shell: cream sidebar + cream main (light); the Agent rail is resizable by dragging its left edge and its width is remembered.
 - Writing / Knowledge: edge-to-edge panes; rails vs editor via cream steps, not nested cards.
-- Panels & dialogs: sharp or near-sharp corners (gallery frame), hairline borders, minimal shadow (dialogs only).
-- Project rows: framed exhibition cards, square corners, ink border on hover.
+- Panels & dialogs: one radius scale (cards 8px, panels 12px, chips pill), hairline borders, minimal shadow (dialogs and hovering cards only).
+- Project rows: calm exhibition cards — a status chip, quiet metadata, and an explicit primary Open plus icon-only secondary actions.
+- Groups (Settings) sit on a responsive auto-fit grid so wide windows stay tidy instead of stretching narrow fields.
 
 ---
 
 ## 6. Interaction
 
-Visible `:focus-visible` ring (ink). Disabled ≠ opacity-only. Form errors near fields. No glass blur scrims.
+Visible `:focus-visible` ring (bronze). Disabled ≠ opacity-only. Form errors near fields. No glass blur scrims.
+
+### Icons
+
+Line icons only, from the in-house `components/Icon` set (24px grid, 1.7 stroke, `currentColor`). No emoji or text glyphs (`✎ × ↑ ↓`) as structural icons; icon-only controls always carry an `aria-label`.
+
+### Copy tone
+
+Write for writers, not engineers. Lead with the user's goal, keep sentences short, and avoid jargon (SQLite, JSON, Markdown tooling, credential store) in primary prompts and descriptions. Technical precision is still allowed inside rare edge-case errors.
 
 ---
 
@@ -101,3 +110,4 @@ Visible `:focus-visible` ring (ink). Disabled ≠ opacity-only. Form errors near
 | 0.1 | 2026-12-11 | Editorial Workbench (superseded) |
 | 1.0 | 2026-12-12 | Minimal Swiss Workbench |
 | 1.1 | 2026-12-12 | Cream Gallery (NFT/Museum mood + cream) |
+| 1.2 | 2026-12-13 | Unified radius/spacing tokens, SVG icon set, resizable Agent rail, clearer cards, friendlier copy |

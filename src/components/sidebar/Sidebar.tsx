@@ -1,3 +1,4 @@
+import { Icon, type IconName } from "../Icon";
 import { useLocale } from "../../i18n";
 import { localizedNavItems } from "../../navigation/navItems";
 import type { AppPage } from "../../navigation/types";
@@ -7,6 +8,13 @@ type SidebarProps = {
   onNavigate: (page: AppPage) => void;
   /** When true, non-active nav targets are disabled (e.g. restore in flight). */
   navigationLocked?: boolean;
+};
+
+const NAV_ICONS: Record<AppPage, IconName> = {
+  home: "home",
+  writing: "writing",
+  knowledge: "knowledge",
+  settings: "settings",
 };
 
 export function Sidebar({
@@ -25,6 +33,7 @@ export function Sidebar({
         </span>
         <div className="sidebar__brand-text">
           <span className="sidebar__brand-name">Mnemo</span>
+          <span className="sidebar__brand-tag">{t("nav.writing.description")}</span>
         </div>
       </div>
       <nav className="sidebar__nav">
@@ -41,6 +50,9 @@ export function Sidebar({
               onClick={() => onNavigate(item.id)}
             >
               <span className="sidebar__link-indicator" aria-hidden="true" />
+              <span className="sidebar__link-icon" aria-hidden="true">
+                <Icon name={NAV_ICONS[item.id]} size={18} />
+              </span>
               <span className="sidebar__link-label">{item.label}</span>
             </button>
           );

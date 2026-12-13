@@ -3,11 +3,11 @@ export const enUS = {
   "errors.generic": "Something went wrong. Please try again.",
 
   "errors.backup.validation":
-    "Backup could not start. Check that the destination is a new file in an existing folder, and that it does not already exist.",
+    "Backup could not start. Pick a new file name that does not already exist, inside a folder that already exists.",
   "errors.backup.io":
     "Backup failed because the destination could not be written. Check disk space and folder permissions, then try again.",
   "errors.backup.database":
-    "Backup failed while copying the database. Your current workspace was not changed. Try again, or choose a different destination.",
+    "Backup failed while copying your data. Your current workspace was not changed. Try again, or save somewhere else.",
   "errors.backup.databaseUnavailable":
     "Backup is unavailable because the local database is not ready. Restart Mnemo and try again.",
 
@@ -16,13 +16,13 @@ export const enUS = {
   "errors.restore.aborted":
     "Restore did not finish. Your original database was not replaced and should still be usable.",
   "errors.restore.rolledBack":
-    "Restore failed after the switch began, but Mnemo rolled back to your original database. Your workspace should be usable again.",
+    "Restore failed partway, but Mnemo rolled back to your original database. You should be able to keep working, and your workspace should be usable again.",
   "errors.restore.databaseUnavailable":
-    "Restore failed and the database could not be recovered automatically. Do not close or repeatedly retry Mnemo. Keep your backup files and contact support for recovery help. Do not assume your data was restored safely.",
+    "Restore failed and the database could not be recovered automatically. Do not close or repeatedly retry Mnemo. Keep your backup files and contact support for help. Do not assume your data was restored safely.",
   "errors.restore.io":
-    "Restore failed due to a file system error. If your workspace still opens normally, your original database was likely not replaced. Otherwise keep your backups and contact support.",
+    "Restore failed because of a file system error. If Mnemo still opens normally, your original data was likely kept; otherwise keep your backups and contact support.",
   "errors.restore.database":
-    "Restore failed due to a database error. If your workspace still opens normally, your original database was likely not replaced. Otherwise keep your backups and contact support.",
+    "Restore failed because of a database error. If Mnemo still opens normally, your original data was likely kept; otherwise keep your backups and contact support.",
 
   "errors.askAi.generic":
     "Something went wrong while asking AI. Please try again.",
@@ -35,9 +35,9 @@ export const enUS = {
   "errors.askAi.responseTooLarge":
     "The AI service response exceeded the allowed size.",
   "errors.askAi.credentialUnavailable":
-    "The system credential store is unavailable. Check Windows Credential Manager access, then retry.",
+    "The system credential store is unavailable. Check Windows Credential Manager access, then try again.",
   "errors.askAi.credentialInvalid":
-    "The saved API key is invalid. Set a new key in Settings → AI Provider.",
+    "The saved API key is invalid. Enter a new one in Settings → AI Provider.",
   "errors.askAi.credentialFailed":
     "Could not read the API key from the system credential store. Try again from Settings.",
   "errors.askAi.notFound":
@@ -101,12 +101,12 @@ export const enUS = {
     "Restore succeeded. Applied migrations: {applied}; known migrations: {known}.",
   "settings.data.backupSuccess": "Backup succeeded.",
   "settings.data.title": "Data",
-  "settings.data.description": "Local database backup and restore.",
+  "settings.data.description": "Back up and restore your data.",
   "settings.data.note":
-    "Backup copies the live database to a file you choose. Restore replaces the live database from a backup after confirmation.",
+    "Backup saves a copy of your data to a file. Restore replaces your current data with a backup, and asks you to confirm first.",
   "settings.data.backup": "Backup",
   "settings.data.restore": "Restore",
-  "settings.data.idle": "Backup / Restore idle.",
+  "settings.data.idle": "No backup or restore yet.",
   "settings.data.backingUp": "Backing up…",
   "settings.data.restoring": "Restoring…",
   "settings.data.backupDialogTitle": "Backup database",
@@ -117,7 +117,7 @@ export const enUS = {
   "settings.appearance.description":
     "Choose light, dark, or follow the system.",
   "settings.appearance.note":
-    "Theme preference is stored on this device. With System, the UI follows the OS light/dark setting.",
+    "The theme only affects this computer. System follows your OS light/dark setting.",
   "settings.appearance.theme": "Theme",
   "settings.appearance.theme.light": "Light",
   "settings.appearance.theme.dark": "Dark",
@@ -126,31 +126,28 @@ export const enUS = {
   "settings.language.title": "Language",
   "settings.language.description": "Interface language preferences.",
   "settings.language.note":
-    "Changes apply immediately to the interface. Your choice is remembered on this device.",
+    "The interface updates right away, and your choice is remembered on this computer.",
   "settings.language.label": "Language",
   "settings.language.aria": "Interface language",
 
   "settings.editor.title": "Editor",
-  "settings.editor.description":
-    "Markdown editor and autosave preferences.",
+  "settings.editor.description": "How your writing gets saved.",
   "settings.editor.note":
-    "With autosave off, chapters stay dirty until you save manually.",
+    "With autosave off, you can still save any time yourself.",
   "settings.editor.autosaveEnabled": "Autosave",
   "settings.editor.autosaveHint":
-    "When on, chapter edits save automatically after a short delay. When off, only manual save writes to disk.",
+    "On: saving happens shortly after you pause. Off: nothing is written until you press Save.",
   "settings.editor.autosaveDelay": "Autosave delay (ms)",
 
   "settings.ai.sectionTitle": "AI Provider",
-  "settings.ai.sectionDescription":
-    "OpenAI-compatible provider metadata and API keys.",
+  "settings.ai.sectionDescription": "Set up an AI service and access key.",
   "settings.ai.note":
-    "Configure OpenAI-compatible providers for project Q&A. API keys are stored in the system credential store, never in the local database or this UI.",
+    "Add an AI service for project Q&A. Keys are kept safely in the system credential store — never in your local data or this screen.",
   "settings.ai.addProvider": "Add provider",
   "settings.ai.refresh": "Refresh",
   "settings.ai.loading": "Loading providers…",
   "settings.ai.empty.title": "No AI providers yet",
-  "settings.ai.empty.description":
-    "Add a provider with a base URL and model, then save an API key.",
+  "settings.ai.empty.description": "Add a service address and model, then enter a key.",
   "settings.ai.actionsIdle": "Provider actions idle.",
   "settings.ai.working": "Working…",
   "settings.ai.setApiKey": "Set API key",
@@ -168,15 +165,12 @@ export const enUS = {
   "settings.ai.baseUrl": "Base URL",
   "settings.ai.baseUrlPlaceholder": "https://api.openai.com",
   "settings.ai.baseUrlNote":
-    "Use the API root only (no /v1 or /chat/completions). HTTPS required except loopback HTTP.",
+    "Enter just the service root URL (no /v1 or /chat/completions). Use HTTPS except for local addresses.",
   "settings.ai.model": "Model",
   "settings.ai.supportsTools": "Enable Agent tool calling",
-  "settings.ai.supportsToolsNote":
-    "Only turn this on when the provider/model actually supports OpenAI-compatible tools. Default is off.",
-  "settings.ai.editMetaNote":
-    "Editing metadata does not change or reveal the saved API key.",
-  "settings.ai.createMetaNote":
-    "New providers start disabled. Set an API key after creating.",
+  "settings.ai.supportsToolsNote": "Only enable this when the service truly supports tool calling. Off by default.",
+  "settings.ai.editMetaNote": "Editing these details won't change or reveal the saved key.",
+  "settings.ai.createMetaNote": "New services start disabled — set a key after creating.",
   "settings.ai.fieldsRequired":
     "Display name, base URL, and model are required.",
   "settings.ai.setApiKeyTitle": "Set API key — {name}",
@@ -226,19 +220,17 @@ export const enUS = {
   "header.agent.expand": "Agent",
   "agent.workspace.title": "Agent",
   "agent.workspace.aria": "Agent workspace",
+  "agent.workspace.resize": "Resize Agent panel",
   "agent.workspace.collapse": "Collapse",
   "agent.workspace.projectLoading": "Loading project…",
   "agent.workspace.noProject": "No project selected",
   "agent.workspace.hint":
-    "Search this project as you type. Submit to run Agent tools (when enabled) or Ask AI.",
-  "agent.workspace.hintUnbound":
-    "Choose a project for content search, or submit with Agent tools enabled for global project metadata. Without tools, bind a project to use Ask AI.",
-  "agent.workspace.placeholder":
-    "Search or ask about this project… (Ctrl+Enter to submit)",
-  "agent.workspace.placeholderUnbound":
-    "Ask about projects (Agent tools) or select a project…",
+    "Type to search this project, then send to ask the AI.",
+  "agent.workspace.hintUnbound": "Pick a project to search it and ask the AI.",
+  "agent.workspace.placeholder": "Search or ask about this project… (Ctrl+Enter to send)",
+  "agent.workspace.placeholderUnbound": "Select a project, then ask…",
   "agent.workspace.toolsUnsupportedUnbound":
-    "The active AI provider does not support Agent tools. Bind a project to use read-only Ask AI, or enable tool calling in Settings.",
+    "The current AI service doesn't support tool calling. Select a project to ask, or turn on tool calling in Settings.",
   "agent.workspace.journalTools": "Tools used: {count}",
   "agent.workspace.submit": "Submit",
   "agent.workspace.submitting": "Working…",
@@ -262,17 +254,17 @@ export const enUS = {
   "agent.picker.clear": "Clear project binding",
   "agent.picker.archived": "Archived",
 
-  "home.lede":
-    "Local-first writing and project knowledge. Open Writing to create or continue a project.",
+  "home.greeting": "Welcome back",
+  "home.lede": "Keep your story and notes in one place, ready whenever you are.",
   "home.recentProjects": "Recent projects",
   "home.loading": "Loading…",
   "home.empty.title": "No projects yet",
   "home.empty.description":
-    "Create a project from the Writing page. Projects are stored in the local SQLite database.",
+    "Head to Writing and create your first project — everything stays on your own computer.",
   "home.recentlyEdited": "Recently edited",
   "home.recentlyEdited.description":
-    "Chapters and knowledge entries you open will appear here.",
-  "home.nothingEdited": "Nothing edited yet.",
+    "Chapters and notes you've worked on lately show up here.",
+  "home.nothingEdited": "Nothing edited recently.",
 
   "common.cancel": "Cancel",
   "common.close": "Close",
@@ -283,6 +275,7 @@ export const enUS = {
   "common.delete": "Delete",
   "common.retry": "Retry",
   "common.open": "Open",
+  "common.askAgent": "Ask the Agent",
   "common.name": "Name",
   "common.title": "Title",
   "common.description": "Description",
@@ -302,11 +295,11 @@ export const enUS = {
   "writing.projects.loading": "Loading projects…",
   "writing.projects.empty.title": "No projects yet",
   "writing.projects.empty.description":
-    "Create a project to start organizing volumes and chapters. Data is saved locally in SQLite. Archived projects are hidden until you enable the filter above.",
+    "Create a project to start writing by volume and chapter. Archived projects stay hidden until you tick the filter above.",
   "writing.projects.emptyFiltered.title": "No projects found",
   "writing.projects.emptyFiltered.description":
-    "There are no projects in the database, or none match this filter.",
-  "writing.projects.noDescription": "No description",
+    "Nothing matches the current filter.",
+  "writing.projects.noDescription": "No description yet",
   "writing.projects.meta.created": "Created",
   "writing.projects.meta.updated": "Updated",
   "writing.projects.archive": "Archive",
@@ -452,7 +445,7 @@ export const enUS = {
   "knowledge.builtin.suffix": " (built-in)",
 
   "knowledge.page.note":
-    "Open a project to manage its types and entries. This selection is independent from Writing.",
+    "Open a project to manage its types and entries. This choice is separate from Writing.",
 
   "knowledge.workspace.back": "← Back to projects",
   "knowledge.workspace.aria.types": "Knowledge types",
@@ -528,7 +521,7 @@ export const enUS = {
     "Select an entry to inspect and edit.",
   "knowledge.entries.detail": "Detail",
   "knowledge.entries.unsaved": "Unsaved changes",
-  "knowledge.entries.saved": "Saved in SQLite",
+  "knowledge.entries.saved": "Saved",
   "knowledge.entries.summary": "Summary",
   "knowledge.entries.content": "Content (Markdown)",
   "knowledge.entries.customFieldsBlocked":
@@ -615,18 +608,15 @@ export const enUS = {
   "search.field.summary": "Summary",
 
   "askAi.title": "Ask AI",
-  "askAi.subtitle": "Read-only Q&A for the current project",
+  "askAi.subtitle": "Ask about this project",
   "askAi.question": "Question",
-  "askAi.placeholder":
-    "Ask about characters, plot, or notes in this project…",
+  "askAi.placeholder": "Ask about characters, plot, or notes…",
   "askAi.aria.question": "Question for AI",
   "askAi.ask": "Ask",
   "askAi.asking": "Asking…",
-  "askAi.hint":
-    "Ask a question about this project's saved chapters and knowledge.",
-  "askAi.noAnswer": "No answer returned.",
-  "askAi.disclaimer":
-    "AI suggestions may be inaccurate. Please verify against the cited project materials.",
+  "askAi.hint": "Ask about this project's saved chapters and notes.",
+  "askAi.noAnswer": "No answer came back.",
+  "askAi.disclaimer": "AI answers can be wrong — check them against the sources below.",
   "askAi.aria.answer": "AI answer",
   "askAi.sources.title": "Sources",
   "askAi.sources.empty": "No sources were used for this answer.",

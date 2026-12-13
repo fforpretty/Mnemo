@@ -1,3 +1,4 @@
+import { Icon } from "../../components/Icon";
 import { PageHeader } from "../../components/PageHeader";
 import { useT } from "../../i18n";
 import type { Tag } from "../../types/tag";
@@ -40,10 +41,11 @@ export function KnowledgeTagList({
         <PageHeader title={t("knowledge.tags.title")} />
         <button
           type="button"
-          className="button--secondary"
+          className="button--quiet button--sm"
           disabled={!projectWritable}
           onClick={onCreate}
         >
+          <Icon name="plus" size={14} />
           {t("knowledge.tags.new")}
         </button>
       </div>
@@ -97,17 +99,21 @@ export function KnowledgeTagList({
                     <div className="knowledge-type-list__actions">
                       <button
                         type="button"
+                        className="icon-button"
                         title={t("knowledge.tags.renameTitle")}
+                        aria-label={t("knowledge.tags.renameTitle")}
                         onClick={() => onRename(tag)}
                       >
-                        ✎
+                        <Icon name="pencil" size={14} />
                       </button>
                       <button
                         type="button"
+                        className="icon-button icon-button--danger"
                         title={t("common.delete")}
+                        aria-label={t("common.delete")}
                         onClick={() => onDelete(tag)}
                       >
-                        ×
+                        <Icon name="trash" size={14} />
                       </button>
                     </div>
                   ) : null}

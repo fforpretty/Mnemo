@@ -1,12 +1,10 @@
-# Mnemo
+# OPALUS
 
-Mnemo is a **local-first** desktop app for novelists and long-form writers. It keeps writing projects, chapters, and project knowledge on your own machine—so drafts and worldbuilding stay under your control instead of living only in someone else’s cloud.
-
-The name is short for **Mnemosyne**, the Greek Titaness of memory and mother of the Muses: a reminder that creative memory belongs with the writer.
+OPALUS is a **local-first** desktop app for novelists and long-form writers. It keeps writing projects, chapters, and project knowledge on your own machine—so drafts and worldbuilding stay under your control instead of living only in someone else’s cloud.
 
 ## Development status
 
-Mnemo is under **active development**. It is **not a formally released product**.
+OPALUS is under **active development**. It is **not a formally released product**.
 
 - There is **no official public installer download**.
 - Current users are expected to **build and deploy from source** (and optionally produce their own Windows bundle).
@@ -56,8 +54,8 @@ npm run tauri build
 
 With the default target directory, artifacts usually appear at:
 
-- `src-tauri/target/release/mnemo.exe`
-- `src-tauri/target/release/bundle/nsis/Mnemo_0.1.0_x64-setup.exe` (when NSIS bundling succeeds)
+- `src-tauri/target/release/opalus.exe`
+- `src-tauri/target/release/bundle/nsis/OPALUS_0.1.0_x64-setup.exe` (when NSIS bundling succeeds)
 
 If `CARGO_TARGET_DIR` is set, look under that directory’s `release/` tree instead.
 
@@ -65,9 +63,9 @@ Installer builds use WebView2 **downloadBootstrapper**: installing on a PC witho
 
 ## Data and privacy
 
-- **Database (Windows):** `%APPDATA%\com.mnemo.app\mnemo.sqlite`
-- **Logs (typical):** `%LOCALAPPDATA%\com.mnemo.app\logs\`
-- Writing and knowledge stay in the local SQLite file. There is no Mnemo cloud account or built-in sync.
+- **Database (Windows):** `%APPDATA%\com.opalus.app\opalus.sqlite`
+- **Logs (typical):** `%LOCALAPPDATA%\com.opalus.app\logs\`
+- Writing and knowledge stay in the local SQLite file. There is no OPALUS cloud account or built-in sync.
 - **Ask AI** sends only **already saved** project snippets that were selected into the prompt to **the provider URL you configure**. Unsaved editor drafts are not included. The assistant does not automatically modify chapters or knowledge entries.
 - **API keys** are stored in the **Windows Credential Manager** (not as plaintext in SQLite). Clear keys from Settings when possible; uninstall does not reliably remove credential-store entries.
 

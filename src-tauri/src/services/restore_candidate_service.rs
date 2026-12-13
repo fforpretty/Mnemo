@@ -249,7 +249,7 @@ fn allocate_staging_path(staging_dir: &Path) -> Result<PathBuf, AppError> {
         .unwrap_or(0);
     for attempt in 0..32 {
         let name = format!(
-            ".mnemo-restore-staging-{}-{}-{attempt}.sqlite",
+            ".opalus-restore-staging-{}-{}-{attempt}.sqlite",
             std::process::id(),
             nanos
         );
@@ -347,7 +347,7 @@ mod tests {
             .map(|d| d.as_nanos())
             .unwrap_or(0);
         let dir = std::env::temp_dir().join(format!(
-            "mnemo-restore-cand-{}-{}-{}",
+            "opalus-restore-cand-{}-{}-{}",
             label,
             std::process::id(),
             nanos

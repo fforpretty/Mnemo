@@ -1,0 +1,11 @@
+<svg width="320" height="360" viewBox="0 0 320 360" xmlns="http://www.w3.org/2000/svg">
+  <rect x="0" y="0" width="320" height="360" rx="24" fill="#ffffff"/>
+  <!-- M solid with folded page corner -->
+  <path d="M96 200 V80 H150 L160 150 L170 80 H224 V200 H204 V118 L178 190 H142 L116 118 V200 Z" fill="#0f172a"/>
+  <!-- folded right page corner (amber) -->
+  <path d="M204 80 H224 V200 H204 V80 Z" fill="#0f172a"/>
+  <path d="M224 80 L224 132 L204 112 L224 80 Z" fill="#f59e0b"/>
+  <path d="M204 80 L224 132 L224 80 Z" fill="#fbbf24"/>
+  <!-- book lines bottom -->
+  <text x="160" y="304" text-anchor="middle" font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="46" font-weight="700" letter-spacing="1.5" fill="#0f172a">OPALUS</text>
+</svg>

@@ -26,7 +26,7 @@ const RESTORE_ERROR_KEYS = {
   DATABASE: "errors.restore.database",
 } as const;
 
-/** Default Save Dialog filename: mnemo-backup-YYYYMMDD-HHmmss.sqlite */
+/** Default Save Dialog filename: opalus-backup-YYYYMMDD-HHmmss.sqlite */
 export function defaultBackupFileName(date: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   const yyyy = date.getFullYear();
@@ -35,7 +35,7 @@ export function defaultBackupFileName(date: Date = new Date()): string {
   const hh = pad(date.getHours());
   const mi = pad(date.getMinutes());
   const ss = pad(date.getSeconds());
-  return `mnemo-backup-${yyyy}${mm}${dd}-${hh}${mi}${ss}.sqlite`;
+  return `opalus-backup-${yyyy}${mm}${dd}-${hh}${mi}${ss}.sqlite`;
 }
 
 /**

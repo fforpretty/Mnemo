@@ -1,0 +1,10 @@
+<svg width="320" height="360" viewBox="0 0 320 360" xmlns="http://www.w3.org/2000/svg">
+  <rect x="0" y="0" width="320" height="360" rx="24" fill="#ffffff"/>
+  <!-- abstract open book forming M (two pages + spine) -->
+  <path d="M74 196 L74 84 L160 156 L160 196 Z" fill="#0d9488"/>
+  <path d="M246 196 L246 84 L160 156 L160 196 Z" fill="#2dd4bf"/>
+  <path d="M160 156 L160 196" stroke="#115e59" stroke-width="6"/>
+  <!-- M peaks accent lines -->
+  <path d="M74 84 L160 156 L246 84" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>
+  <text x="160" y="304" text-anchor="middle" font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="46" font-weight="700" letter-spacing="1.5" fill="#0f766e">OPALUS</text>
+</svg>

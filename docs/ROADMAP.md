@@ -1,11 +1,11 @@
-# Mnemo — Development Roadmap
+# OPALUS — Development Roadmap
 
 **Version:** 0.4  
 **Status:** Phase 5–6 as before; Phase 7 Global Agent delivered through 7-I (7-A–7-D complete; 7-C Global Workspace implemented; 7-E read-only Runtime; 7-F Confirmed WRITE; 7-G Protected chapter editing; 7-H Dangerous operations; 7-I persisted Global Session). Streaming and true HTTP abort remain optional follow-ups under 7-I.
 
 ## Development Philosophy
 
-Mnemo will be developed incrementally.
+OPALUS will be developed incrementally.
 
 The priority is to build a stable local-first novel writing and knowledge workspace before introducing AI.
 
@@ -234,7 +234,7 @@ A stable local-first writing and knowledge application with unified project sear
 
 **Status:** Complete.
 
-- [x] **5.2-A:** Credential store module + `keyring` (`windows-native`); service id `com.mnemo.app.ai-provider`; account = provider UUID (ADR-024). Ignored manual Windows Credential Manager round-trip test exists. **No** plaintext key columns.
+- [x] **5.2-A:** Credential store module + `keyring` (`windows-native`); service id `com.opalus.app.ai-provider`; account = provider UUID (ADR-024). Ignored manual Windows Credential Manager round-trip test exists. **No** plaintext key columns.
 - [x] **5.2-B:** `ai_provider_configs` Migration `0007` (metadata only) + Commands + Settings → AI Provider UI (list/create/edit/enable, set/replace/clear key without reading key back).
 
 ### 5.3 Backend ask path
@@ -297,11 +297,11 @@ Tasks:
 
 Deliverable:
 
-Mnemo 1.0 — A usable open-source novel writing and knowledge workspace.
+OPALUS 1.0 — A usable open-source novel writing and knowledge workspace.
 
 ## Phase 7 — Global Agent Workspace & Agent
 
-**Goal:** AppShell **Global Agent** as the natural-language entry on every page; optional project binding for content Search/Ask; later AgentRuntime that can search, reason, and (with confirmation) operate through existing Rust Services—without making AI a prerequisite to use Mnemo.
+**Goal:** AppShell **Global Agent** as the natural-language entry on every page; optional project binding for content Search/Ask; later AgentRuntime that can search, reason, and (with confirmation) operate through existing Rust Services—without making AI a prerequisite to use OPALUS.
 
 **Architecture lock:** ADR-028–031 (Phase 7-B; ADR-028/029 revised **7-C-B4** for Global Agent + optional project context). Ask path remains permanently read-only (ADR-025). Provider keys stay in OS store (ADR-024). No arbitrary SQL/FS from the model. No cross-project body search.
 

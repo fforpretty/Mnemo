@@ -1,4 +1,4 @@
-# Mnemo — Architecture Decisions
+# OPALUS — Architecture Decisions
 
 **Version:** 0.4  
 **Status:** Through Phase 5.4 (AI MVP Q&A); Phase 7 Agent ADRs (028–031); ADR-028/029 revised 7-C-B4 (Global Agent); UI contract ADR-027
@@ -258,7 +258,7 @@ Scope:
 - Test transaction, shutdown, restart, and backup behavior under WAL + FULL.
 - Do not assume copying only the main database file includes data still in the WAL.
 
-**Why:** Mnemo is a local writing and knowledge app; durability of user data outranks peak write throughput. With WAL, `synchronous = FULL` gives stronger durability on commit across power loss. Matching test and production connection settings prevents config-only drift. Default automatic checkpoint avoids extra operational complexity in MVP.
+**Why:** OPALUS is a local writing and knowledge app; durability of user data outranks peak write throughput. With WAL, `synchronous = FULL` gives stronger durability on commit across power loss. Matching test and production connection settings prevents config-only drift. Default automatic checkpoint avoids extra operational complexity in MVP.
 
 **Not decided here:** Custom checkpoint intervals, additional PRAGMA tuning, or other database performance projects beyond this WAL + FULL lock.
 
@@ -360,7 +360,7 @@ Mutex-only coordination matches the existing single-connection command model. `O
 
 1. MVP talks to **OpenAI-compatible Chat Completions**: `POST {base_url}/v1/chat/completions` with JSON messages (`system` / `user` / `assistant` as needed).
 2. The Provider Adapter’s MVP surface returns **one assistant text string** (non-streaming) via `ChatCompletionsClient::complete()`. For Phase 5, streaming, tools/function calling, multimodal inputs, embeddings, and Agent loops were **out of scope**.
-3. **Phase 7 amendment (ADR-029):** An **additional** adapter method (name TBD at implementation; e.g. `complete_turn`) may send tools and parse provider tool-calls into Mnemo’s **internal** tool protocol. The MVP `complete()` path used by `ask_about_project` **must keep working**. Multimodal inputs and embeddings remain out of scope until a later ADR.
+3. **Phase 7 amendment (ADR-029):** An **additional** adapter method (name TBD at implementation; e.g. `complete_turn`) may send tools and parse provider tool-calls into OPALUS’s **internal** tool protocol. The MVP `complete()` path used by `ask_about_project` **must keep working**. Multimodal inputs and embeddings remain out of scope until a later ADR.
 4. `base_url` is configurable so users can point at OpenAI, compatible gateways, or a local server that speaks the same protocol.
 
 ### Adapter boundary
@@ -395,7 +395,7 @@ Mutex-only coordination matches the existing single-connection command model. `O
 
 ## ADR-024 — API Key storage (OS credential store)
 
-**Status:** Accepted (Phase 5.1-B). **Implemented** (Phase 5.2-A): Rust `keyring` 3.x with `windows-native`; service name `com.mnemo.app.ai-provider`; account = provider config UUID; frontend sees `has_credential` only. Ignored manual Windows Credential Manager round-trip test documents OS verification outside ordinary CI.
+**Status:** Accepted (Phase 5.1-B). **Implemented** (Phase 5.2-A): Rust `keyring` 3.x with `windows-native`; service name `com.opalus.app.ai-provider`; account = provider config UUID; frontend sees `has_credential` only. Ignored manual Windows Credential Manager round-trip test documents OS verification outside ordinary CI.
 
 **Decision:**
 
@@ -411,7 +411,7 @@ Mutex-only coordination matches the existing single-connection command model. `O
 1. Prefer an **OS credential store** via the Rust **`keyring`** ecosystem (Windows: Credential Manager through `windows-native`; future macOS: Keychain via `apple-native`; future Linux: Secret Service / platform feature as documented by the crate).
 2. Prefer calling `keyring` **from Rust** (AIService / credential module), not a JS-facing Tauri keyring plugin that would encourage keys in the webview.
 3. Stable identifiers:
-   - Service name: a fixed app constant (e.g. `mnemo.ai.provider` or the app identifier)—**chosen once at 5.2-A** and not rotated lightly.
+   - Service name: a fixed app constant (e.g. `opalus.ai.provider` or the app identifier)—**chosen once at 5.2-A** and not rotated lightly.
    - Account / entry name: the provider config row **UUID**.
 4. SQLite `ai_provider_configs` may store a non-secret **credential reference** (e.g. the same UUID, or an explicit `credential_key` string equal to that id). It must not store the secret itself.
 5. Windows Credential Manager generic credentials have a **size limit** (on the order of **2560 bytes**, with UTF-16 encoding reducing character budget). Typical API keys fit; document failure if a user pastes an oversized secret.
@@ -503,7 +503,7 @@ Mutex-only coordination matches the existing single-connection command model. `O
 **Decision:**
 
 1. **Supersede** the Phase 6.1-B “Editorial Workbench” design contract and **stop using Hallmark** as a design or lint authority.
-2. Adopt **[ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)** for style/palette/UX guidance. Persist skill output under `design-system/mnemo/`; product contract is `docs/DESIGN_SYSTEM.md`.
+2. Adopt **[ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)** for style/palette/UX guidance. Persist skill output under `design-system/opalus/`; product contract is `docs/DESIGN_SYSTEM.md`.
 3. Locked style: **Minimalism & Swiss Style** (dials: variance 3, motion 2, density 8). Product name: **Minimal Swiss Workbench**.
 4. **Filter** skill landing/demo patterns and glass/blur chrome; keep Teal primary with softened neutrals for long writing sessions.
 5. **Keep** React + hand-authored CSS (`src/styles.css`). Do **not** introduce Tailwind or shadcn in this overhaul.
@@ -525,7 +525,7 @@ Mutex-only coordination matches the existing single-connection command model. `O
 
 ### Product positioning
 
-1. Mnemo Agent is an **application-level Global Agent**. It belongs to **AppShell**, not to a Writing/Knowledge project workspace.
+1. OPALUS Agent is an **application-level Global Agent**. It belongs to **AppShell**, not to a Writing/Knowledge project workspace.
 2. The Agent column is available on **Home, Writing, Knowledge, and Settings**. Presence does **not** depend on the active page or on whether a project is open in Main.
 3. Capabilities depend on an **optional** project context (`agentBoundProjectId`). Lack of a bound project still allows Global capabilities (below); it does **not** hide the panel.
 
@@ -550,7 +550,7 @@ Mutex-only coordination matches the existing single-connection command model. `O
 
 1. **Panel always available** at AppShell level (Home / Writing / Knowledge / Settings). Header expand/collapse and Ctrl+K are not gated on Writing/Knowledge or on a bound project.
 2. **Capability gate (not visibility gate):**
-   - **No `agentBoundProjectId`:** Global Context only—static Mnemo help; `listProjects` (+ client name filter); project metadata via `getProject`; bind/select a project and navigate to its workspace. **Do not** call `search_project` or `ask_ai_about_project`. **Do not** add a separate Global LLM chat channel in 7-C (deferred to 7-E Runtime design).
+   - **No `agentBoundProjectId`:** Global Context only—static OPALUS help; `listProjects` (+ client name filter); project metadata via `getProject`; bind/select a project and navigate to its workspace. **Do not** call `search_project` or `ask_ai_about_project`. **Do not** add a separate Global LLM chat channel in 7-C (deferred to 7-E Runtime design).
    - **With `agentBoundProjectId`:** Project Context—reuse existing debounced `search_project` and explicit-submit `ask_ai_about_project` for that id only.
 3. **Do not** add cross-project full-text body search. Global project discovery is metadata (`list_projects` / name filter), not `search_project` without a project id.
 
@@ -656,7 +656,7 @@ Tool declarations should record whether they require a bound/explicit `project_i
 
 ### Internal tool protocol (provider-agnostic)
 
-Mnemo’s canonical types (names illustrative):
+OPALUS’s canonical types (names illustrative):
 
 1. **ToolDeclaration:** `{ name, description, parameters_json_schema, risk_tier, side_effect_class, scope_class }`
 2. **ToolCall:** `{ call_id, name, arguments: JSON object }`

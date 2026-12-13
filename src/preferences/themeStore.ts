@@ -1,4 +1,4 @@
-export const THEME_STORAGE_KEY = "mnemo.theme";
+export const THEME_STORAGE_KEY = "opalus.theme";
 
 export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";

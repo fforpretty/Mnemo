@@ -3,7 +3,7 @@
  * Conversation / search ephemeral state lives in AgentWorkspace (memory only).
  */
 
-export const AGENT_PANEL_STORAGE_KEY = "mnemo.agent.panelExpanded";
+export const AGENT_PANEL_STORAGE_KEY = "opalus.agent.panelExpanded";
 
 /** Fixed width when the panel is expanded (px). */
 export const AGENT_PANEL_WIDTH_PX = 300;

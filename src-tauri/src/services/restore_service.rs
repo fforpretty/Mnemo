@@ -90,7 +90,7 @@ fn restore_database_with_faults_inner(
     }
 
     // S3: safety copy while connection is still Some.
-    let safety_path = allocate_unique_path(&live_dir, ".mnemo-restore-safety", "sqlite")?;
+    let safety_path = allocate_unique_path(&live_dir, ".opalus-restore-safety", "sqlite")?;
     let mut safety_guard = TempDbFileGuard::new(safety_path.clone());
 
     if faults.fail_safety_copy {
@@ -167,7 +167,7 @@ fn restore_database_with_faults_inner(
     let owned = prepared.transfer_staging();
     assert_same_dir(owned.path(), &db.path)?;
 
-    let displaced_path = allocate_unique_path(&live_dir, ".mnemo-restore-displaced", "sqlite")?;
+    let displaced_path = allocate_unique_path(&live_dir, ".opalus-restore-displaced", "sqlite")?;
     let mut displaced_guard = TempDbFileGuard::new(displaced_path.clone());
 
     if faults.fail_displace || displaced_path.exists() {
@@ -402,7 +402,7 @@ fn safety_rollback(
     let _ = remove_live_sidecars(&db.path, &RestoreFaults::default());
 
     // Move aside whatever currently occupies the live path (failed install).
-    let failed_slot = match allocate_unique_path(&live_dir, ".mnemo-restore-failed", "sqlite") {
+    let failed_slot = match allocate_unique_path(&live_dir, ".opalus-restore-failed", "sqlite") {
         Ok(path) => path,
         Err(error) => {
             return Err(AppError::Unavailable(format!(
@@ -662,7 +662,7 @@ mod tests {
             .map(|d| d.as_nanos())
             .unwrap_or(0);
         let dir = std::env::temp_dir().join(format!(
-            "mnemo-restore-svc-{}-{}-{}",
+            "opalus-restore-svc-{}-{}-{}",
             label,
             std::process::id(),
             nanos
@@ -676,7 +676,7 @@ mod tests {
     }
 
     fn make_db(dir: &Path, seed_key: &str, seed_value: &str) -> Db {
-        let path = dir.join("mnemo.sqlite");
+        let path = dir.join("opalus.sqlite");
         let conn = open_and_migrate(&path).expect("live");
         conn.execute(
             "INSERT INTO app_meta (key, value) VALUES (?1, ?2)
@@ -770,13 +770,13 @@ mod tests {
 
     fn classify_restore_artifact(name: &str) -> Option<&'static str> {
         // Match production prefixes from allocate_unique_path / allocate_staging_path.
-        if name.starts_with(".mnemo-restore-safety-") && name.ends_with(".sqlite") {
+        if name.starts_with(".opalus-restore-safety-") && name.ends_with(".sqlite") {
             Some("safety")
-        } else if name.starts_with(".mnemo-restore-displaced-") && name.ends_with(".sqlite") {
+        } else if name.starts_with(".opalus-restore-displaced-") && name.ends_with(".sqlite") {
             Some("displaced")
-        } else if name.starts_with(".mnemo-restore-failed-") && name.ends_with(".sqlite") {
+        } else if name.starts_with(".opalus-restore-failed-") && name.ends_with(".sqlite") {
             Some("failed")
-        } else if name.starts_with(".mnemo-restore-staging-") && name.ends_with(".sqlite") {
+        } else if name.starts_with(".opalus-restore-staging-") && name.ends_with(".sqlite") {
             Some("staging")
         } else {
             None
@@ -1317,7 +1317,7 @@ mod tests {
     #[test]
     fn windows_same_dir_displace_install_round_trip() {
         let dir = temp_dir("win-rename");
-        let live = dir.join("mnemo.sqlite");
+        let live = dir.join("opalus.sqlite");
         let staging = dir.join("staging.sqlite");
         let displaced = dir.join("displaced.sqlite");
         fs::write(&live, b"live-bytes").expect("live");
@@ -1345,7 +1345,7 @@ mod tests {
 
         let mut forbidden: Vec<String> = vec![
             dir.to_string_lossy().into_owned(),
-            ".mnemo-restore-".into(),
+            ".opalus-restore-".into(),
             "VACUUM".into(),
             "injected".into(),
         ];
@@ -1363,7 +1363,7 @@ mod tests {
         lines
             .iter()
             .filter(|line| {
-                line.contains("mnemo::restore|")
+                line.contains("opalus::restore|")
                     && (line.contains("event=restore_succeeded")
                         || line.contains("event=restore_validation_failed")
                         || line.contains("event=restore_aborted")
@@ -1389,13 +1389,13 @@ mod tests {
         assert!(
             lines
                 .iter()
-                .any(|line| line.contains("mnemo::restore|INFO|event=restore_started")),
+                .any(|line| line.contains("opalus::restore|INFO|event=restore_started")),
             "{joined}"
         );
         assert!(
             lines
                 .iter()
-                .any(|line| line.contains("mnemo::restore|INFO|event=restore_succeeded")),
+                .any(|line| line.contains("opalus::restore|INFO|event=restore_succeeded")),
             "{joined}"
         );
         assert_eq!(count_restore_terminal(&lines), 1, "{joined}");
@@ -1428,7 +1428,7 @@ mod tests {
         let joined = lines.join("\n");
         assert!(
             lines.iter().any(|line| {
-                line.contains("mnemo::restore|ERROR|event=restore_validation_failed")
+                line.contains("opalus::restore|ERROR|event=restore_validation_failed")
                     && line.contains("code=RESTORE_VALIDATION_FAILED")
             }),
             "{joined}"
@@ -1459,7 +1459,7 @@ mod tests {
         let joined = lines.join("\n");
         assert!(
             lines.iter().any(|line| {
-                line.contains("mnemo::restore|ERROR|event=restore_aborted")
+                line.contains("opalus::restore|ERROR|event=restore_aborted")
                     && line.contains("code=RESTORE_ABORTED")
             }),
             "{joined}"
@@ -1497,7 +1497,7 @@ mod tests {
         let joined = lines.join("\n");
         assert!(
             lines.iter().any(|line| {
-                line.contains("mnemo::restore|ERROR|event=restore_rolled_back")
+                line.contains("opalus::restore|ERROR|event=restore_rolled_back")
                     && line.contains("code=RESTORE_ROLLED_BACK")
             }),
             "{joined}"
@@ -1536,7 +1536,7 @@ mod tests {
         let joined = lines.join("\n");
         assert!(
             lines.iter().any(|line| {
-                line.contains("mnemo::restore|ERROR|event=restore_unavailable")
+                line.contains("opalus::restore|ERROR|event=restore_unavailable")
                     && line.contains("code=DATABASE_UNAVAILABLE")
             }),
             "{joined}"

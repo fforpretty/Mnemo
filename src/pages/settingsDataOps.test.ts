@@ -10,13 +10,13 @@ import {
 } from "./settingsDataOps";
 
 const SENSITIVE_MESSAGE =
-  'VACUUM INTO failed: C:\\Users\\Writer\\AppData\\Local\\com.mnemo.app\\' +
-  ".mnemo-restore-safety-123.tmp (os error 5) near \"UNIQUE\": syntax error";
+  'VACUUM INTO failed: C:\\Users\\Writer\\AppData\\Local\\com.opalus.app\\' +
+  ".opalus-restore-safety-123.tmp (os error 5) near \"UNIQUE\": syntax error";
 
 const SENSITIVE_FRAGMENTS = [
   "C:\\Users\\Writer",
   "AppData",
-  ".mnemo-restore-safety",
+  ".opalus-restore-safety",
   "VACUUM",
   "UNIQUE",
   "os error 5",
@@ -35,10 +35,10 @@ beforeEach(() => {
 });
 
 describe("defaultBackupFileName", () => {
-  it("formats mnemo-backup-YYYYMMDD-HHmmss.sqlite", () => {
+  it("formats opalus-backup-YYYYMMDD-HHmmss.sqlite", () => {
     const date = new Date(2026, 2, 11, 14, 7, 9);
     expect(defaultBackupFileName(date)).toBe(
-      "mnemo-backup-20260311-140709.sqlite",
+      "opalus-backup-20260311-140709.sqlite",
     );
   });
 });
@@ -82,14 +82,14 @@ describe("formatDataOpError", () => {
       new AppError("RESTORE_VALIDATION_FAILED", SENSITIVE_MESSAGE),
       "restore",
     );
-    expect(validation).toContain("not a valid or compatible Mnemo backup");
+    expect(validation).toContain("not a valid or compatible OPALUS backup");
     expectNoSensitiveLeak(validation);
 
     const validationAlias = formatDataOpError(
       new AppError("VALIDATION", SENSITIVE_MESSAGE),
       "restore",
     );
-    expect(validationAlias).toContain("not a valid or compatible Mnemo backup");
+    expect(validationAlias).toContain("not a valid or compatible OPALUS backup");
     expectNoSensitiveLeak(validationAlias);
 
     const aborted = formatDataOpError(

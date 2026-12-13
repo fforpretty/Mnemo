@@ -8,17 +8,17 @@ export const zhHans: Record<MessageKey, string> = {
     "无法开始备份。请选择一个尚不存在的新文件，并确认它所在的文件夹已存在。",
   "errors.backup.io": "备份没能写入目标位置。请检查磁盘空间和文件夹权限后再试。",
   "errors.backup.database": "复制数据时备份失败，你的当前内容没有被改动。请重试，或换个保存位置。",
-  "errors.backup.databaseUnavailable": "数据暂时不可用，无法备份。请重启 Mnemo 后再试。",
+  "errors.backup.databaseUnavailable": "数据暂时不可用，无法备份。请重启 OPALUS 后再试。",
 
-  "errors.restore.validation": "无法开始恢复。所选文件不是有效的 Mnemo 备份。",
+  "errors.restore.validation": "无法开始恢复。所选文件不是有效的 OPALUS 备份。",
   "errors.restore.aborted": "恢复没有完成，原有数据未被替换，应该还能正常使用。",
-  "errors.restore.rolledBack": "恢复中途失败，但 Mnemo 已自动还原到之前的数据，可以继续使用。",
+  "errors.restore.rolledBack": "恢复中途失败，但 OPALUS 已自动还原到之前的数据，可以继续使用。",
   "errors.restore.databaseUnavailable":
-    "恢复失败，且没能自动还原数据。请不要关闭或反复重试 Mnemo，保留好备份文件并寻求帮助。",
+    "恢复失败，且没能自动还原数据。请不要关闭或反复重试 OPALUS，保留好备份文件并寻求帮助。",
   "errors.restore.io":
-    "恢复因为文件读写问题失败了。如果 Mnemo 还能正常打开，说明原数据大概率没被替换；否则请保留备份并寻求帮助。",
+    "恢复因为文件读写问题失败了。如果 OPALUS 还能正常打开，说明原数据大概率没被替换；否则请保留备份并寻求帮助。",
   "errors.restore.database":
-    "恢复因为数据问题失败了。如果 Mnemo 还能正常打开，说明原数据大概率没被替换；否则请保留备份并寻求帮助。",
+    "恢复因为数据问题失败了。如果 OPALUS 还能正常打开，说明原数据大概率没被替换；否则请保留备份并寻求帮助。",
 
   "errors.askAi.generic": "AI 问答出错，请重试。",
   "errors.askAi.timeout": "AI 服务超时，请稍后重试。",
@@ -75,7 +75,7 @@ export const zhHans: Record<MessageKey, string> = {
   "errors.aiProvider.validation.generic": "请检查服务商设置后重试。",
 
   "settings.data.restoreConfirm":
-    "恢复将用所选备份替换当前本地数据库。切换前 Mnemo 会创建当前数据库的安全副本。若不确定，请先备份当前数据。是否继续？",
+    "恢复将用所选备份替换当前本地数据库。切换前 OPALUS 会创建当前数据库的安全副本。若不确定，请先备份当前数据。是否继续？",
   "settings.data.restoreSuccess":
     "恢复成功。已应用迁移：{applied}；已知迁移：{known}。",
   "settings.data.backupSuccess": "备份成功。",
@@ -165,7 +165,7 @@ export const zhHans: Record<MessageKey, string> = {
   "settings.ai.enabled": "已启用",
   "settings.ai.disabled": "已禁用",
   "settings.ai.deleteProviderConfirm":
-    "删除此 AI 服务商配置？Mnemo 也会尝试从系统凭据存储中移除其 API 密钥。此操作无法撤销。",
+    "删除此 AI 服务商配置？OPALUS 也会尝试从系统凭据存储中移除其 API 密钥。此操作无法撤销。",
   "settings.ai.clearApiKeyConfirm":
     "清除此服务商已保存的 API 密钥？配置将保留，但在设置新密钥前 AI 请求会失败。",
 

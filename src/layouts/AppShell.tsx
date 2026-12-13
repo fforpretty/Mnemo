@@ -14,7 +14,7 @@ import { getNavItem } from "../navigation/navItems";
 import type { AppPage } from "../navigation/types";
 import { agentColumnClassName, appShellRootClass } from "./appShellAgent";
 
-const AGENT_WIDTH_STORAGE_KEY = "mnemo.agent.width.v1";
+const AGENT_WIDTH_STORAGE_KEY = "opalus.agent.width.v1";
 const AGENT_DEFAULT_WIDTH = 320;
 const AGENT_MIN_WIDTH = 264;
 const AGENT_MAX_WIDTH = 520;

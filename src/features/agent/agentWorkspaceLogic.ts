@@ -101,7 +101,7 @@ export type AgentGlobalTranscriptState = {
 };
 
 export function createInitialGlobalTranscript(): AgentGlobalTranscriptState {
-  return { retainedMarker: "mnemo.agent.global", clearEpoch: 0 };
+  return { retainedMarker: "opalus.agent.global", clearEpoch: 0 };
 }
 
 /** Reset temporary Global Transcript; Project Results are handled separately. */
@@ -109,7 +109,7 @@ export function clearGlobalTranscript(
   state: AgentGlobalTranscriptState,
 ): AgentGlobalTranscriptState {
   return {
-    retainedMarker: "mnemo.agent.global",
+    retainedMarker: "opalus.agent.global",
     clearEpoch: state.clearEpoch + 1,
   };
 }

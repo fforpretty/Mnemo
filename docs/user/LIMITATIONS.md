@@ -1,8 +1,8 @@
-# Mnemo — Current Limitations
+# OPALUS — Current Limitations
 
-**Audience:** Developers and early adopters who build and run Mnemo themselves.
+**Audience:** Developers and early adopters who build and run OPALUS themselves.
 
-Mnemo is a **local-first writing and project knowledge application** that you can build and deploy yourself. It is **not** a formally released product. There is no public installer download, no signed distribution channel, and no promise of production-grade support.
+OPALUS is a **local-first writing and project knowledge application** that you can build and deploy yourself. It is **not** a formally released product. There is no public installer download, no signed distribution channel, and no promise of production-grade support.
 
 This document lists capabilities that are **out of scope or unfinished today**. Do not treat roadmap ideas elsewhere in the repository as shipped features.
 
@@ -14,7 +14,7 @@ This document lists capabilities that are **out of scope or unfinished today**. 
 - **No code signing** and no publisher identity for installers.
 - **No MSI / MSIX** packages and **no automatic updater**.
 - **No macOS or Linux** distribution packages in this project stage.
-- Building from source (and optionally bundling yourself) is the intended way to run Mnemo right now.
+- Building from source (and optionally bundling yourself) is the intended way to run OPALUS right now.
 
 ## Cloud, accounts, and collaboration
 
@@ -45,7 +45,7 @@ This document lists capabilities that are **out of scope or unfinished today**. 
 - The **Agent** can *propose* changes (tags, knowledge metadata, chapter bodies) and dangerous operations (deletes), but **nothing is applied without your explicit confirmation**. Chapter-body edits show a before/after diff and fail closed if the chapter changed since the proposal (no overwriting newer edits). The ask path itself never writes.
 - Context is built from **persisted** project content only. **Unsaved editor drafts are not included.**
 - There is **no conversation history** and **no streaming** responses in the current UI.
-- Ask AI needs a configured OpenAI-compatible provider. Remote providers require network access. Mnemo itself does not ship a local model runtime.
+- Ask AI needs a configured OpenAI-compatible provider. Remote providers require network access. OPALUS itself does not ship a local model runtime.
 - Related materials may be sent to **the provider URL you configured**. Treat that as leaving your machine when the endpoint is not loopback.
 
 ## Backup, restore, and uninstall

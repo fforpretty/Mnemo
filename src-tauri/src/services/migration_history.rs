@@ -246,7 +246,7 @@ mod tests {
             .map(|d| d.as_nanos())
             .unwrap_or(0);
         std::env::temp_dir().join(format!(
-            "mnemo-mig-hist-{}-{}-{}.sqlite",
+            "opalus-mig-hist-{}-{}-{}.sqlite",
             label,
             std::process::id(),
             nanos

@@ -19,7 +19,7 @@ use crate::services::search_service;
 
 /// Fixed seed documented in reports; content algorithms are pure functions of
 /// `(seed, entity_index)` so repeats are bit-stable for the same profile.
-pub const FIXED_SEED: u64 = 0x4D_4E_45_4D_4F_36_35; // "MNEMO65"
+pub const FIXED_SEED: u64 = 0x4F_50_41_4C_55_53_36_35; // "OPALUS65"
 
 const TIMESTAMP: &str = "2026-06-15T12:00:00Z";
 
@@ -146,13 +146,13 @@ impl Drop for GeneratedFixture {
     }
 }
 
-/// Generate into a unique temp path. Cleanup on drop unless `MNEMO_FIXTURE_KEEP=1`.
+/// Generate into a unique temp path. Cleanup on drop unless `OPALUS_FIXTURE_KEEP=1`.
 pub fn generate_fixture(profile: FixtureProfile) -> Result<GeneratedFixture, AppError> {
-    let keep = std::env::var("MNEMO_FIXTURE_KEEP")
+    let keep = std::env::var("OPALUS_FIXTURE_KEEP")
         .map(|value| value == "1" || value.eq_ignore_ascii_case("true"))
         .unwrap_or(false);
     let dir = fixture_temp_dir(profile, keep)?;
-    let path = dir.join(format!("mnemo-fixture-{}.sqlite", profile.as_str()));
+    let path = dir.join(format!("opalus-fixture-{}.sqlite", profile.as_str()));
     let report = generate_fixture_at(profile, &path)?;
     Ok(GeneratedFixture { path, report, keep })
 }
@@ -576,9 +576,9 @@ fn fixture_temp_dir(profile: FixtureProfile, keep: bool) -> Result<PathBuf, AppE
         .map(|duration| duration.as_nanos())
         .unwrap_or(0);
     let base = if keep {
-        std::env::temp_dir().join("mnemo-fixtures-keep")
+        std::env::temp_dir().join("opalus-fixtures-keep")
     } else {
-        std::env::temp_dir().join("mnemo-fixtures")
+        std::env::temp_dir().join("opalus-fixtures")
     };
     let dir = base.join(format!(
         "{}-{}-{}",
@@ -715,7 +715,7 @@ mod tests {
             first.report.db_file_bytes,
         );
         eprintln!("{report_line}");
-        if let Ok(path) = std::env::var("MNEMO_FIXTURE_REPORT") {
+        if let Ok(path) = std::env::var("OPALUS_FIXTURE_REPORT") {
             let _ = fs::write(path, report_line);
         }
         drop(conn_a);
@@ -729,11 +729,11 @@ mod tests {
         let fixture = generate_fixture(FixtureProfile::Medium).expect("generate");
         let path = fixture.path.to_string_lossy().to_ascii_lowercase();
         assert!(
-            path.contains("mnemo-fixtures"),
+            path.contains("opalus-fixtures"),
             "expected temp fixture dir, got {path}"
         );
         assert!(
-            !path.contains("com.mnemo.app"),
+            !path.contains("com.opalus.app"),
             "must not write under production app id path"
         );
         assert!(
@@ -753,10 +753,10 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "opt-in Large profile; set MNEMO_FIXTURE_LARGE=1 and run with --ignored"]
+    #[ignore = "opt-in Large profile; set OPALUS_FIXTURE_LARGE=1 and run with --ignored"]
     fn large_fixture_generates_expected_scale() {
-        if std::env::var("MNEMO_FIXTURE_LARGE").ok().as_deref() != Some("1") {
-            eprintln!("skip: set MNEMO_FIXTURE_LARGE=1 to run");
+        if std::env::var("OPALUS_FIXTURE_LARGE").ok().as_deref() != Some("1") {
+            eprintln!("skip: set OPALUS_FIXTURE_LARGE=1 to run");
             return;
         }
         let fixture = generate_fixture(FixtureProfile::Large).expect("large");
@@ -779,16 +779,16 @@ mod tests {
             fixture.report.db_file_bytes,
         );
         eprintln!("{report_line}");
-        if let Ok(path) = std::env::var("MNEMO_FIXTURE_REPORT") {
+        if let Ok(path) = std::env::var("OPALUS_FIXTURE_REPORT") {
             let _ = fs::write(path, &report_line);
         }
     }
 
     #[test]
-    #[ignore = "opt-in Extreme profile; set MNEMO_FIXTURE_EXTREME=1 and run with --ignored"]
+    #[ignore = "opt-in Extreme profile; set OPALUS_FIXTURE_EXTREME=1 and run with --ignored"]
     fn extreme_fixture_generates_expected_scale() {
-        if std::env::var("MNEMO_FIXTURE_EXTREME").ok().as_deref() != Some("1") {
-            eprintln!("skip: set MNEMO_FIXTURE_EXTREME=1 to run");
+        if std::env::var("OPALUS_FIXTURE_EXTREME").ok().as_deref() != Some("1") {
+            eprintln!("skip: set OPALUS_FIXTURE_EXTREME=1 to run");
             return;
         }
         let fixture = generate_fixture(FixtureProfile::Extreme).expect("extreme");
@@ -808,7 +808,7 @@ mod tests {
             fixture.report.db_file_bytes,
         );
         eprintln!("{report_line}");
-        if let Ok(path) = std::env::var("MNEMO_FIXTURE_REPORT") {
+        if let Ok(path) = std::env::var("OPALUS_FIXTURE_REPORT") {
             let _ = fs::write(path, &report_line);
         }
     }

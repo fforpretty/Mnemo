@@ -29,10 +29,10 @@ export function Sidebar({
     <aside className="sidebar" aria-label={t("nav.aria.primary")}>
       <div className="sidebar__brand">
         <span className="sidebar__brand-mark" aria-hidden="true">
-          M
+          O
         </span>
         <div className="sidebar__brand-text">
-          <span className="sidebar__brand-name">Mnemo</span>
+          <span className="sidebar__brand-name">OPALUS</span>
           <span className="sidebar__brand-tag">{t("nav.writing.description")}</span>
         </div>
       </div>

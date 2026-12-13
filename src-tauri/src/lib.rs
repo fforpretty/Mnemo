@@ -34,7 +34,7 @@ pub fn run() {
             diagnostics::emit_info(TARGET_STARTUP, DiagEvent::AppStart);
 
             let app_data_dir = app.path().app_data_dir()?;
-            let db_path = app_data_dir.join("mnemo.sqlite");
+            let db_path = app_data_dir.join("opalus.sqlite");
             // AppError Display may include paths for the setup failure surface; logs use codes only.
             let connection = db::open_and_migrate(&db_path)
                 .map_err(|error| Box::<dyn std::error::Error>::from(error.to_string()))?;

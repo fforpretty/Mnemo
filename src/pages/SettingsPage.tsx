@@ -268,7 +268,7 @@ export function SettingsPage({
         <dl className="settings-about">
           <div>
             <dt>{t("settings.about.name")}</dt>
-            <dd>Mnemo</dd>
+            <dd>OPALUS</dd>
           </div>
           <div>
             <dt>{t("settings.about.version")}</dt>

@@ -56,7 +56,7 @@ describe("applyLanguageSelection", () => {
 });
 
 describe("locale persistence for Settings language", () => {
-  it("persists via mnemo.locale and prefers stored over system", () => {
+  it("persists via opalus.locale and prefers stored over system", () => {
     const storage = new Map<string, string>();
     const adapter = {
       getItem: (key: string) => storage.get(key) ?? null,

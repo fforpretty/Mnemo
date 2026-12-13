@@ -1,12 +1,12 @@
 # Design System Master File
 
-> **LOGIC:** When building a specific page, first check `design-system/mnemo/pages/[page-name].md`.
+> **LOGIC:** When building a specific page, first check `design-system/opalus/pages/[page-name].md`.
 > If that file exists, its rules **override** this Master file.
 > Product adaptations and shipping contract: **`docs/DESIGN_SYSTEM.md`** (wins on conflicts).
 
 ---
 
-**Project:** Mnemo
+**Project:** OPALUS
 **Generated:** 2026-12-12 19:28:32
 **Category:** Productivity Tool / Notes & Writing App
 **Design Dials:** Variance 3/10 (Centered / Minimal) | Motion 2/10 (Subtle) | Density 8/10 (Dense / Dashboard)
@@ -19,7 +19,7 @@
 3. Sharp gallery frames (low radius); hairline borders; minimal shadow.
 4. Prose may use system serif (Georgia + CJK); **do not** ship Poiret One / Didact Gothic webfonts.
 5. **No** modal `backdrop-filter` blur / glassmorphism / aurora.
-6. Tokens file: `design-system/mnemo/tokens.css`. Contract: `docs/DESIGN_SYSTEM.md` v1.1.
+6. Tokens file: `design-system/opalus/tokens.css`. Contract: `docs/DESIGN_SYSTEM.md` v1.1.
 
 ---
 

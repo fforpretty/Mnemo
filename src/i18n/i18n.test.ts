@@ -193,7 +193,7 @@ describe("t / interpolate", () => {
     expect(
       t("settings.data.restoreSuccess", "en-US", { applied: 2, known: 4 }),
     ).toBe("Restore succeeded. Applied migrations: 2; known migrations: 4.");
-    expect(interpolate("Hello {name}", { name: "Mnemo" })).toBe("Hello Mnemo");
+    expect(interpolate("Hello {name}", { name: "OPALUS" })).toBe("Hello OPALUS");
     expect(interpolate("Keep {missing}", {})).toBe("Keep {missing}");
   });
 });

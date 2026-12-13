@@ -1,11 +1,11 @@
-# Mnemo — Data Model
+# OPALUS — Data Model
 
 **Version:** 0.3  
 **Status:** Aligned through Phase 5 AI metadata; Phase 7 Agent persistence stance (in-memory Global Session/Journal; no chat tables until 7-I; 7-C-B4)
 
 ## 1. Overview
 
-Mnemo uses SQLite as its primary structured data store.
+OPALUS uses SQLite as its primary structured data store.
 
 The data model is designed around two major domains:
 

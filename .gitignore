@@ -50,7 +50,7 @@ src-tauri/target/
 src-tauri/gen/schemas
 
 # App data / local workspaces (never commit user worlds)
-*.mnemo
+*.opalus
 *.sqlite
 *.sqlite-journal
 *.sqlite-wal

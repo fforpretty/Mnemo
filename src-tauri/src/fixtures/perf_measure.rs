@@ -114,7 +114,7 @@ pub fn emit_perf(
         line.push_str(value);
     }
     eprintln!("{line}");
-    if let Ok(path) = std::env::var("MNEMO_FIXTURE_REPORT") {
+    if let Ok(path) = std::env::var("OPALUS_FIXTURE_REPORT") {
         let _ = fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -137,7 +137,7 @@ pub fn perf_temp_dir(label: &str) -> PathBuf {
         .map(|duration| duration.as_nanos())
         .unwrap_or(0);
     let dir = std::env::temp_dir().join(format!(
-        "mnemo-perf-{}-{}-{}",
+        "opalus-perf-{}-{}-{}",
         label,
         std::process::id(),
         nanos
@@ -150,7 +150,7 @@ pub fn perf_temp_dir(label: &str) -> PathBuf {
 pub fn assert_temp_path(path: &Path) {
     let text = path.to_string_lossy().to_ascii_lowercase();
     assert!(
-        !text.contains("com.mnemo.app"),
+        !text.contains("com.opalus.app"),
         "perf path must not use production app id: {text}"
     );
     assert!(
@@ -159,7 +159,7 @@ pub fn assert_temp_path(path: &Path) {
     );
     let temp = std::env::temp_dir().to_string_lossy().to_ascii_lowercase();
     assert!(
-        text.contains("mnemo-perf") || text.contains("mnemo-fixtures") || text.starts_with(&temp),
+        text.contains("opalus-perf") || text.contains("opalus-fixtures") || text.starts_with(&temp),
         "perf path should stay under temp: {text}"
     );
 }

@@ -18,13 +18,13 @@ pub const MAX_LOG_FILE_BYTES: u128 = 1_048_576;
 /// Max number of **archived** log files kept under `KeepSome`.
 ///
 /// Semantic from `tauri-plugin-log` 2.10.2 `RotatingFile`:
-/// - Active file (`mnemo.log`) is **not** counted in this budget.
+/// - Active file (`opalus.log`) is **not** counted in this budget.
 /// - On init / prune: at most `N` dated archives remain.
 /// - On rotate: prune to `N - 1` archives, then rename the active file into a new
 ///   archive, so the post-rotate archive count is again at most `N`.
 pub const MAX_ARCHIVED_LOG_FILES: usize = 5;
 
-/// Shared builder: UTC, KeepSome(5), 1 MiB, LogDir `mnemo`, Info; Stdout in debug.
+/// Shared builder: UTC, KeepSome(5), 1 MiB, LogDir `opalus`, Info; Stdout in debug.
 fn configured_builder() -> tauri_plugin_log::Builder {
     let builder = tauri_plugin_log::Builder::new()
         .clear_targets()
@@ -33,7 +33,7 @@ fn configured_builder() -> tauri_plugin_log::Builder {
         .max_file_size(MAX_LOG_FILE_BYTES)
         .level(LevelFilter::Info)
         .target(Target::new(TargetKind::LogDir {
-            file_name: Some("mnemo".into()),
+            file_name: Some("opalus".into()),
         }));
 
     #[cfg(debug_assertions)]
@@ -99,12 +99,12 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        std::env::temp_dir().join(format!("mnemo-log-{label}-{nanos}"))
+        std::env::temp_dir().join(format!("opalus-log-{label}-{nanos}"))
     }
 
     #[test]
     fn keep_some_retention_is_five_archives_excluding_active() {
-        // Config contract: KeepSome(5) archives; active mnemo.log is separate
+        // Config contract: KeepSome(5) archives; active opalus.log is separate
         // (verified against tauri-plugin-log 2.10.2 RotatingFile::remove_old_files).
         assert_eq!(MAX_ARCHIVED_LOG_FILES, 5);
         assert_eq!(MAX_LOG_FILE_BYTES, 1_048_576);
@@ -118,14 +118,14 @@ mod tests {
     #[test]
     fn keep_some_archive_budget_excludes_active_file() {
         let keep = MAX_ARCHIVED_LOG_FILES;
-        let active = "mnemo.log";
+        let active = "opalus.log";
         let mut archives: Vec<&str> = vec![
-            "mnemo_2026-01-01_00-00-00.log",
-            "mnemo_2026-01-02_00-00-00.log",
-            "mnemo_2026-01-03_00-00-00.log",
-            "mnemo_2026-01-04_00-00-00.log",
-            "mnemo_2026-01-05_00-00-00.log",
-            "mnemo_2026-01-06_00-00-00.log",
+            "opalus_2026-01-01_00-00-00.log",
+            "opalus_2026-01-02_00-00-00.log",
+            "opalus_2026-01-03_00-00-00.log",
+            "opalus_2026-01-04_00-00-00.log",
+            "opalus_2026-01-05_00-00-00.log",
+            "opalus_2026-01-06_00-00-00.log",
         ];
         // Init prune: keep at most `keep` archives (oldest first).
         if archives.len() > keep {
@@ -140,9 +140,9 @@ mod tests {
             let drop_n = archives.len() - room;
             archives.drain(0..drop_n);
         }
-        archives.push("mnemo_2026-01-07_00-00-00.log");
+        archives.push("opalus_2026-01-07_00-00-00.log");
         assert_eq!(archives.len(), keep);
-        assert_eq!(active, "mnemo.log");
+        assert_eq!(active, "opalus.log");
         assert!(!archives.iter().any(|name| *name == active));
     }
 
@@ -150,7 +150,7 @@ mod tests {
     fn file_logger_writes_whitelist_startup_line() {
         let dir = unique_temp_dir("ok");
         fs::create_dir_all(&dir).expect("mkdir");
-        let path = dir.join("mnemo.log");
+        let path = dir.join("opalus.log");
         let logger = FileLogger { path: path.clone() };
         let message = format_diag_message(DiagEvent::AppStart, None, None);
         let line = format!("INFO {TARGET_STARTUP} {message}\n");
@@ -165,9 +165,9 @@ mod tests {
     #[test]
     fn file_logger_create_failure_is_soft() {
         let blocked = PathBuf::from(if cfg!(windows) {
-            r"Z:\mnemo-log-dir-should-not-exist\nested\mnemo.log"
+            r"Z:\opalus-log-dir-should-not-exist\nested\opalus.log"
         } else {
-            "/proc/mnemo-log-dir-should-not-exist/nested/mnemo.log"
+            "/proc/opalus-log-dir-should-not-exist/nested/opalus.log"
         });
         let logger = FileLogger { path: blocked };
         assert!(!logger.try_write("event=app_start\n"));
@@ -204,7 +204,7 @@ mod tests {
 
         let dir = unique_temp_dir("soft-start");
         fs::create_dir_all(&dir).expect("mkdir");
-        let db_path = dir.join("mnemo.sqlite");
+        let db_path = dir.join("opalus.sqlite");
         let connection = open_and_migrate(&db_path).expect("db must open without file logger");
         drop(connection);
         let _ = fs::remove_dir_all(&dir);

@@ -1,0 +1,8 @@
+<svg width="320" height="360" viewBox="0 0 320 360" xmlns="http://www.w3.org/2000/svg">
+  <rect x="0" y="0" width="320" height="360" rx="24" fill="#ffffff"/>
+  <!-- circle badge -->
+  <circle cx="160" cy="132" r="92" fill="none" stroke="#000000" stroke-width="12"/>
+  <!-- M -->
+  <path d="M120 184 V92 L160 134 L200 92 V184" fill="none" stroke="#000000" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="160" y="304" text-anchor="middle" font-family="'Helvetica Neue','Segoe UI',Arial,sans-serif" font-size="44" font-weight="600" letter-spacing="2" fill="#000000">OPALUS</text>
+</svg>

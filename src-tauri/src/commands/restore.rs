@@ -57,7 +57,7 @@ mod tests {
             .map(|d| d.as_nanos())
             .unwrap_or(0);
         let dir = std::env::temp_dir().join(format!(
-            "mnemo-restore-cmd-{}-{}-{}",
+            "opalus-restore-cmd-{}-{}-{}",
             label,
             std::process::id(),
             nanos
@@ -71,7 +71,7 @@ mod tests {
     }
 
     fn make_db(dir: &Path, seed: &str) -> Db {
-        let path = dir.join("mnemo.sqlite");
+        let path = dir.join("opalus.sqlite");
         let conn = open_and_migrate(&path).expect("live");
         conn.execute(
             "INSERT INTO app_meta (key, value) VALUES ('restore_probe', ?1)
@@ -159,7 +159,7 @@ mod tests {
         assert!(!text.contains("staging"));
         assert!(!text.contains("safety"));
         assert!(!text.contains("displaced"));
-        assert!(!text.contains("mnemo-restore"));
+        assert!(!text.contains("opalus-restore"));
 
         remove_tree(&dir);
     }

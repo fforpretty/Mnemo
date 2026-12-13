@@ -333,7 +333,7 @@ mod tests {
 
     fn temp_sqlite_path(label: &str) -> PathBuf {
         std::env::temp_dir().join(format!(
-            "mnemo-{label}-{}-{}.sqlite",
+            "opalus-{label}-{}-{}.sqlite",
             std::process::id(),
             unix_now()
         ))
@@ -518,12 +518,12 @@ mod tests {
     #[test]
     fn file_db_survives_close_and_reopen_under_wal() {
         let dir = std::env::temp_dir().join(format!(
-            "mnemo-wal-reopen-{}-{}",
+            "opalus-wal-reopen-{}-{}",
             std::process::id(),
             unix_now()
         ));
         fs::create_dir_all(&dir).expect("temp dir");
-        let path = dir.join("mnemo.sqlite");
+        let path = dir.join("opalus.sqlite");
         remove_sqlite_files(&path);
 
         {
@@ -1016,7 +1016,7 @@ mod tests {
     #[test]
     fn upgrades_from_0005_preserves_data_and_enforces_relationship_constraints() {
         let path = std::env::temp_dir().join(format!(
-            "mnemo-rel-upgrade-{}-{}.sqlite",
+            "opalus-rel-upgrade-{}-{}.sqlite",
             std::process::id(),
             unix_now()
         ));
@@ -1389,7 +1389,7 @@ mod tests {
     #[test]
     fn upgrades_from_0004_preserves_data_and_enforces_tag_fks() {
         let path = std::env::temp_dir().join(format!(
-            "mnemo-tag-upgrade-{}-{}.sqlite",
+            "opalus-tag-upgrade-{}-{}.sqlite",
             std::process::id(),
             unix_now()
         ));

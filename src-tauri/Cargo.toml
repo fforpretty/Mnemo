@@ -1,12 +1,12 @@
 [package]
-name = "mnemo"
+name = "opalus"
 version = "0.1.0"
 description = "Local-first writing and knowledge workspace"
-authors = ["Mnemo"]
+authors = ["OPALUS"]
 edition = "2021"
 
 [lib]
-name = "mnemo_lib"
+name = "opalus_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

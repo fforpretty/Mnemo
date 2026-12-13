@@ -9,20 +9,20 @@ export const enUS = {
   "errors.backup.database":
     "Backup failed while copying your data. Your current workspace was not changed. Try again, or save somewhere else.",
   "errors.backup.databaseUnavailable":
-    "Backup is unavailable because the local database is not ready. Restart Mnemo and try again.",
+    "Backup is unavailable because the local database is not ready. Restart OPALUS and try again.",
 
   "errors.restore.validation":
-    "Restore could not start. The selected file is not a valid or compatible Mnemo backup.",
+    "Restore could not start. The selected file is not a valid or compatible OPALUS backup.",
   "errors.restore.aborted":
     "Restore did not finish. Your original database was not replaced and should still be usable.",
   "errors.restore.rolledBack":
-    "Restore failed partway, but Mnemo rolled back to your original database. You should be able to keep working, and your workspace should be usable again.",
+    "Restore failed partway, but OPALUS rolled back to your original database. You should be able to keep working, and your workspace should be usable again.",
   "errors.restore.databaseUnavailable":
-    "Restore failed and the database could not be recovered automatically. Do not close or repeatedly retry Mnemo. Keep your backup files and contact support for help. Do not assume your data was restored safely.",
+    "Restore failed and the database could not be recovered automatically. Do not close or repeatedly retry OPALUS. Keep your backup files and contact support for help. Do not assume your data was restored safely.",
   "errors.restore.io":
-    "Restore failed because of a file system error. If Mnemo still opens normally, your original data was likely kept; otherwise keep your backups and contact support.",
+    "Restore failed because of a file system error. If OPALUS still opens normally, your original data was likely kept; otherwise keep your backups and contact support.",
   "errors.restore.database":
-    "Restore failed because of a database error. If Mnemo still opens normally, your original data was likely kept; otherwise keep your backups and contact support.",
+    "Restore failed because of a database error. If OPALUS still opens normally, your original data was likely kept; otherwise keep your backups and contact support.",
 
   "errors.askAi.generic":
     "Something went wrong while asking AI. Please try again.",
@@ -96,7 +96,7 @@ export const enUS = {
     "Check the provider settings and try again.",
 
   "settings.data.restoreConfirm":
-    "Restore will replace your current local database with the selected backup. Mnemo creates a safety copy of the current database before switching. Back up your current data first if you are unsure. Continue?",
+    "Restore will replace your current local database with the selected backup. OPALUS creates a safety copy of the current database before switching. Back up your current data first if you are unsure. Continue?",
   "settings.data.restoreSuccess":
     "Restore succeeded. Applied migrations: {applied}; known migrations: {known}.",
   "settings.data.backupSuccess": "Backup succeeded.",
@@ -191,7 +191,7 @@ export const enUS = {
   "settings.ai.enabled": "Enabled",
   "settings.ai.disabled": "Disabled",
   "settings.ai.deleteProviderConfirm":
-    "Delete this AI provider configuration? Mnemo will also try to remove its API key from the system credential store. This cannot be undone.",
+    "Delete this AI provider configuration? OPALUS will also try to remove its API key from the system credential store. This cannot be undone.",
   "settings.ai.clearApiKeyConfirm":
     "Clear the saved API key for this provider? The configuration will remain, but AI requests will fail until you set a new key.",
 

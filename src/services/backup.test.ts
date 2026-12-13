@@ -17,11 +17,11 @@ describe("backupDatabase invoke contract", () => {
   it("invokes backup_database with destinationPath", async () => {
     invoke.mockResolvedValue(undefined);
 
-    await backupDatabase("D:\\backups\\mnemo.sqlite");
+    await backupDatabase("D:\\backups\\opalus.sqlite");
 
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(invoke).toHaveBeenCalledWith("backup_database", {
-      destinationPath: "D:\\backups\\mnemo.sqlite",
+      destinationPath: "D:\\backups\\opalus.sqlite",
     });
   });
 

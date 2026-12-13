@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useT } from "../../i18n";
 
-const STORAGE_KEY = "mnemo.writing.split-widths.v1";
+const STORAGE_KEY = "opalus.writing.split-widths.v1";
 
 /** Balanced defaults: side panes stay readable on wide screens. */
 const DEFAULT_LEFT_PX = 300;

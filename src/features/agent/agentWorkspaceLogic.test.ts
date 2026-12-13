@@ -158,7 +158,7 @@ describe("Project Results vs Global Transcript (C2-B2)", () => {
     expect(applied.didResetProjectResults).toBe(true);
     expect(applied.projectResults).toEqual(createEmptyProjectResultsSnapshot());
     expect(applied.globalTranscript).toBe(global);
-    expect(applied.globalTranscript.retainedMarker).toBe("mnemo.agent.global");
+    expect(applied.globalTranscript.retainedMarker).toBe("opalus.agent.global");
   });
 
   it("clears Project Results when bound A→null and keeps Global Transcript", () => {
@@ -406,7 +406,7 @@ describe("Restore success invalidation (C2-B4-B1)", () => {
     const before = createInitialGlobalTranscript();
     const after = clearGlobalTranscript(before);
     expect(after.clearEpoch).toBe(before.clearEpoch + 1);
-    expect(after.retainedMarker).toBe("mnemo.agent.global");
+    expect(after.retainedMarker).toBe("opalus.agent.global");
   });
 
   it("bound A → null clears Project Results (reuses B2)", () => {

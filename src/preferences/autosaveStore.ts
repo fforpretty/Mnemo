@@ -1,4 +1,4 @@
-export const AUTOSAVE_STORAGE_KEY = "mnemo.autosave.enabled";
+export const AUTOSAVE_STORAGE_KEY = "opalus.autosave.enabled";
 
 let autosaveEnabled = true;
 const listeners = new Set<(enabled: boolean) => void>();

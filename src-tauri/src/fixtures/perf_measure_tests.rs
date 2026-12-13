@@ -226,7 +226,7 @@ fn run_core_matrix(harness: &PerfHarness) {
         );
     }
 
-    measure_search(harness, "search_no_hit", "ZZ_NO_HIT_MNEMO_9f3a", |n| {
+    measure_search(harness, "search_no_hit", "ZZ_NO_HIT_OPALUS_9f3a", |n| {
         assert_eq!(n, 0);
     });
     measure_search(harness, "search_few_hit", "SEARCH_HIT_CHAPTER_0001", |n| {
@@ -402,8 +402,8 @@ fn sweep_restore_sidecars(dir: &Path) {
     if let Ok(entries) = fs::read_dir(dir) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
-            if name.contains(".mnemo-restore")
-                || name.contains(".mnemo-backup")
+            if name.contains(".opalus-restore")
+                || name.contains(".opalus-backup")
                 || name.contains("staging")
                 || name.ends_with("-wal")
                 || name.ends_with("-shm")
@@ -778,10 +778,10 @@ fn medium_performance_matrix() {
 }
 
 #[test]
-#[ignore = "opt-in Large perf; set MNEMO_FIXTURE_LARGE=1 and run with --ignored"]
+#[ignore = "opt-in Large perf; set OPALUS_FIXTURE_LARGE=1 and run with --ignored"]
 fn large_performance_matrix() {
-    if std::env::var("MNEMO_FIXTURE_LARGE").ok().as_deref() != Some("1") {
-        eprintln!("skip: set MNEMO_FIXTURE_LARGE=1 to run");
+    if std::env::var("OPALUS_FIXTURE_LARGE").ok().as_deref() != Some("1") {
+        eprintln!("skip: set OPALUS_FIXTURE_LARGE=1 to run");
         return;
     }
     run_full_suite(FixtureProfile::Large);

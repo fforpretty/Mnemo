@@ -1,11 +1,11 @@
-# Mnemo — Design System
+# OPALUS — Design System
 
 **Version:** 1.2  
 **Status:** Active contract  
 **Visual direction:** Cream Gallery  
 **Skill lineage:** ui-ux-pro-max — NFT Art Gallery / Museum elegance (adapted for desktop workbench; cream palette)
 
-Product contract for UI. Runtime styles: `src/styles.css`, `design-system/mnemo/tokens.css`.
+Product contract for UI. Runtime styles: `src/styles.css`, `design-system/opalus/tokens.css`.
 
 Related: `PRD.md`, `ARCHITECTURE.md`, `DECISIONS.md` (ADR-027), `ROADMAP.md`.
 
@@ -13,7 +13,7 @@ Related: `PRD.md`, `ARCHITECTURE.md`, `DECISIONS.md` (ADR-027), `ROADMAP.md`.
 
 ## 1. Product visual positioning
 
-Mnemo is a **Windows desktop, local-first** writing and knowledge workspace.
+OPALUS is a **Windows desktop, local-first** writing and knowledge workspace.
 
 **Cream Gallery** means:
 

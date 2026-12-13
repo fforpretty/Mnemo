@@ -123,7 +123,7 @@ fn create_temp_backup_path(parent: &Path) -> Result<PathBuf, AppError> {
         .unwrap_or(0);
     for attempt in 0..32 {
         let name = format!(
-            ".mnemo-backup-{}-{}-{attempt}.tmp",
+            ".opalus-backup-{}-{}-{attempt}.tmp",
             std::process::id(),
             nanos
         );
@@ -213,7 +213,7 @@ mod tests {
 
     fn temp_dir(label: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "mnemo-backup-{}-{}-{}",
+            "opalus-backup-{}-{}-{}",
             label,
             std::process::id(),
             SystemTime::now()
@@ -249,7 +249,7 @@ mod tests {
         backup_database(&connection, &dest_path).expect("backup");
 
         assert!(dest_path.exists(), "final backup must exist");
-        assert!(!dir.join(".mnemo-backup-orphan").exists(), "sanity");
+        assert!(!dir.join(".opalus-backup-orphan").exists(), "sanity");
 
         let backup = Connection::open(&dest_path).expect("open backup");
         db::integrity_check(&backup).expect("backup integrity");
@@ -399,7 +399,7 @@ mod tests {
         assert!(temp
             .file_name()
             .and_then(|n| n.to_str())
-            .is_some_and(|n| n.starts_with(".mnemo-backup-") && n.ends_with(".tmp")));
+            .is_some_and(|n| n.starts_with(".opalus-backup-") && n.ends_with(".tmp")));
         remove_tree(&dir);
     }
 
@@ -497,13 +497,13 @@ mod tests {
         assert!(
             lines
                 .iter()
-                .any(|line| { line.contains("mnemo::backup|INFO|event=backup_started") }),
+                .any(|line| { line.contains("opalus::backup|INFO|event=backup_started") }),
             "missing backup_started: {joined}"
         );
         assert!(
             lines
                 .iter()
-                .any(|line| { line.contains("mnemo::backup|INFO|event=backup_succeeded") }),
+                .any(|line| { line.contains("opalus::backup|INFO|event=backup_succeeded") }),
             "missing backup_succeeded: {joined}"
         );
         assert_eq!(
@@ -521,7 +521,7 @@ mod tests {
                 source_path.to_string_lossy().as_ref(),
                 dest_path.to_string_lossy().as_ref(),
                 dir.to_string_lossy().as_ref(),
-                ".mnemo-backup-",
+                ".opalus-backup-",
                 "VACUUM",
             ],
         ));
@@ -549,12 +549,12 @@ mod tests {
         assert!(
             lines
                 .iter()
-                .any(|line| { line.contains("mnemo::backup|INFO|event=backup_started") }),
+                .any(|line| { line.contains("opalus::backup|INFO|event=backup_started") }),
             "{joined}"
         );
         assert!(
             lines.iter().any(|line| {
-                line.contains("mnemo::backup|ERROR|event=backup_failed")
+                line.contains("opalus::backup|ERROR|event=backup_failed")
                     && line.contains("code=VALIDATION")
             }),
             "{joined}"

@@ -1,16 +1,16 @@
-# Mnemo — User Guide (early build)
+# OPALUS — User Guide (early build)
 
-**Audience:** Developers and early adopters who build and run Mnemo themselves.
+**Audience:** Developers and early adopters who build and run OPALUS themselves.
 
-Mnemo is a **local-first writing and project knowledge application**. You organize novels (or other long-form work) with volumes and chapters, keep worldbuilding in a project knowledge base, search your own materials, and optionally ask an AI provider questions grounded in **saved** project content.
+OPALUS is a **local-first writing and project knowledge application**. You organize novels (or other long-form work) with volumes and chapters, keep worldbuilding in a project knowledge base, search your own materials, and optionally ask an AI provider questions grounded in **saved** project content.
 
-This guide describes **behavior that exists in the current codebase**. Mnemo is **not yet a formally released product**. There is no official public installer download. See [`LIMITATIONS.md`](./LIMITATIONS.md) for what is out of scope.
+This guide describes **behavior that exists in the current codebase**. OPALUS is **not yet a formally released product**. There is no official public installer download. See [`LIMITATIONS.md`](./LIMITATIONS.md) for what is out of scope.
 
 ---
 
-## 1. What is Mnemo?
+## 1. What is OPALUS?
 
-Mnemo helps you:
+OPALUS helps you:
 
 - Manage **projects**, **volumes**, and hierarchical **chapters** with a Markdown editor.
 - Maintain **knowledge entries** (characters, places, and more), **tags**, and **relationships**, including links between chapters and knowledge.
@@ -18,7 +18,7 @@ Mnemo helps you:
 - **Ask AI** (optional) using an OpenAI-compatible provider you configure, with citations back to materials that were included in the prompt.
 - **Back up and restore** your local database from Settings.
 
-Your writing and knowledge live in a **local SQLite database** on your machine. There is no Mnemo cloud account and no built-in sync.
+Your writing and knowledge live in a **local SQLite database** on your machine. There is no OPALUS cloud account and no built-in sync.
 
 ---
 
@@ -36,14 +36,14 @@ At this stage you are expected to:
 
 ### First launch and data location
 
-On first successful start, Mnemo opens (or creates) a database under the application data directory:
+On first successful start, OPALUS opens (or creates) a database under the application data directory:
 
-- Windows: `%APPDATA%\com.mnemo.app\mnemo.sqlite`  
-  (typically `C:\Users\<you>\AppData\Roaming\com.mnemo.app\mnemo.sqlite`)
+- Windows: `%APPDATA%\com.opalus.app\opalus.sqlite`  
+  (typically `C:\Users\<you>\AppData\Roaming\com.opalus.app\opalus.sqlite`)
 
 Logs (when file logging starts) usually go under Local AppData, for example:
 
-- `%LOCALAPPDATA%\com.mnemo.app\logs\`
+- `%LOCALAPPDATA%\com.opalus.app\logs\`
 
 ### Create a project and open a workspace
 
@@ -64,7 +64,7 @@ Logs (when file logging starts) usually go under Local AppData, for example:
 ### Markdown editing and saving
 
 - Edit chapter text in the built-in Markdown editor.
-- While you type, Mnemo **autosaves after a short idle delay**. It also saves when you switch chapters or leave the writing workspace through the normal leave flow (including prompts when there are unsaved changes).
+- While you type, OPALUS **autosaves after a short idle delay**. It also saves when you switch chapters or leave the writing workspace through the normal leave flow (including prompts when there are unsaved changes).
 - **Ctrl+S** (or **Meta+S**) triggers the same save path when a workspace save handler is active and a save is allowed (see [Keyboard Shortcuts](#8-keyboard-shortcuts)).
 
 Autosave lowers the chance of losing work; it is **not** a guarantee against crash or forced quit before the last save finishes. For important edits, use **Ctrl+S** and wait for a successful save.
@@ -128,7 +128,7 @@ Matching is **keyword / substring** based, not semantic search.
 
 1. Open **Settings → AI Provider**.
 2. Create or edit an OpenAI-compatible provider (display name, base URL, model).
-3. Set an API key. The key is stored in the **Windows Credential Manager** (service name used by Mnemo: `com.mnemo.app.ai-provider`). The app shows whether a key is saved; it does **not** show the secret again.
+3. Set an API key. The key is stored in the **Windows Credential Manager** (service name used by OPALUS: `com.opalus.app.ai-provider`). The app shows whether a key is saved; it does **not** show the secret again.
 4. Enable the provider you want to use (at most one enabled provider in the current design).
 
 You can **Clear key** from the provider row in Settings when a key is saved. Deleting a provider configuration also tries to remove its credential. If clearing fails (for example the credential store is unavailable), use **Windows Credential Manager** to remove leftover entries after uninstall or failed clears.
@@ -173,15 +173,15 @@ If restore validation fails, or the app reports that the database could not be r
 
 If you use an NSIS installer you built yourself:
 
-- **Default uninstall keeps application data** (including the database under `%APPDATA%\com.mnemo.app\`).
-- If you explicitly choose to **delete application data**, according to the NSIS uninstaller behavior this **typically removes** the app’s Roaming and LocalAppData folders for `com.mnemo.app` (database and usual logs). Treat that as the installer’s expected destructive option—not a guarantee re-verified on every machine in this guide.
+- **Default uninstall keeps application data** (including the database under `%APPDATA%\com.opalus.app\`).
+- If you explicitly choose to **delete application data**, according to the NSIS uninstaller behavior this **typically removes** the app’s Roaming and LocalAppData folders for `com.opalus.app` (database and usual logs). Treat that as the installer’s expected destructive option—not a guarantee re-verified on every machine in this guide.
 - **API keys in Windows Credential Manager are not removed by uninstall.** Clear keys in Settings before uninstall when possible, or remove leftovers in Credential Manager afterward.
 
 ---
 
 ## 8. Keyboard Shortcuts
 
-These shortcuts are **in-app** behaviors while Mnemo is focused. They are not global OS hotkeys.
+These shortcuts are **in-app** behaviors while OPALUS is focused. They are not global OS hotkeys.
 
 | Shortcut | Behavior | When it applies |
 |----------|----------|-----------------|

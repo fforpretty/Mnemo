@@ -1,11 +1,11 @@
-# Mnemo — Software Architecture
+# OPALUS — Software Architecture
 
 **Version:** 0.3  
 **Status:** Phase 5 Ask retained; Phase 7 Global Agent implemented through 7-I (Runtime, Proposals/confirmation, protected chapter editing, danger ops, persisted Global Session) per ADR-028–031
 
 ## 1. Architecture Overview
 
-Mnemo uses a local-first desktop architecture.
+OPALUS uses a local-first desktop architecture.
 
 The application separates the user interface, business logic, data access, and AI integration into independent layers.
 
@@ -273,7 +273,7 @@ Required-field engines, defaults, dependencies, extra field types, automatic orp
 Use the Tauri default layout. Frontend lives in `src/`. Rust backend lives in `src-tauri/` at the repository root.
 
 ```text
-mnemo/
+opalus/
 ├── .github/
 ├── .cursor/
 │   └── rules/

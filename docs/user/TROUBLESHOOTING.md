@@ -1,8 +1,8 @@
-# Mnemo — Troubleshooting
+# OPALUS — Troubleshooting
 
-**Audience:** Developers and early adopters who build and deploy Mnemo themselves.
+**Audience:** Developers and early adopters who build and deploy OPALUS themselves.
 
-Mnemo is **not a formally released product**. There is no official public installer download. Prefer fixing issues with backups, logs (after review), and the steps below—**do not** invent manual SQLite repairs or delete live database files.
+OPALUS is **not a formally released product**. There is no official public installer download. Prefer fixing issues with backups, logs (after review), and the steps below—**do not** invent manual SQLite repairs or delete live database files.
 
 Related reading: [`USER_GUIDE.md`](./USER_GUIDE.md), [`LIMITATIONS.md`](./LIMITATIONS.md), repository `README.md` (build commands).
 
@@ -62,14 +62,14 @@ Avoid guessing undocumented exit codes. Read the **last error lines** from the f
    Confirm WebView2 is installed (or allow the installer bootstrapper to run with network). Without it, the UI cannot load.
 
 2. **App data directory permissions**  
-   On startup Mnemo uses the app data directory and opens  
-   `%APPDATA%\com.mnemo.app\mnemo.sqlite`  
-   (see `lib.rs` + `tauri.conf.json` identifier `com.mnemo.app`).  
+   On startup OPALUS uses the app data directory and opens  
+   `%APPDATA%\com.opalus.app\opalus.sqlite`  
+   (see `lib.rs` + `tauri.conf.json` identifier `com.opalus.app`).  
    If that folder is not writable (enterprise lockdown, broken profile, ACL issues), startup can fail. Fix permissions or run under a normal user profile; do not “fix” by deleting an unknown database that may contain work.
 
 3. **Logs**  
-   File logging targets the OS app log directory (`LogDir`), with a base name of `mnemo`. On Windows this is typically under:  
-   `%LOCALAPPDATA%\com.mnemo.app\logs\`  
+   File logging targets the OS app log directory (`LogDir`), with a base name of `opalus`. On Windows this is typically under:  
+   `%LOCALAPPDATA%\com.opalus.app\logs\`  
    Debug builds may also mirror to stdout; **Release builds do not rely on a console window** for day-to-day use—check the log directory instead.  
    Logger install is soft: if logging cannot start, the app may still attempt to run without a global file logger.
 
@@ -84,9 +84,9 @@ Avoid guessing undocumented exit codes. Read the **last error lines** from the f
 
 | Item | Typical Windows path |
 |------|----------------------|
-| Live database | `%APPDATA%\com.mnemo.app\mnemo.sqlite` |
+| Live database | `%APPDATA%\com.opalus.app\opalus.sqlite` |
 | Related SQLite sidecars (when present) | same folder (`-wal` / `-shm` next to the main file) |
-| Logs | `%LOCALAPPDATA%\com.mnemo.app\logs\` |
+| Logs | `%LOCALAPPDATA%\com.opalus.app\logs\` |
 
 ### Database will not open / startup fails after open
 
@@ -94,7 +94,7 @@ Possible causes include permission problems, a failed integrity check on open, o
 
 ### What to do
 
-1. **Stop experimenting on the only copy.** Copy the entire `com.mnemo.app` Roaming folder (or at least `mnemo.sqlite` and any `-wal`/`-shm` beside it) to a safe backup location **before** further attempts.
+1. **Stop experimenting on the only copy.** Copy the entire `com.opalus.app` Roaming folder (or at least `opalus.sqlite` and any `-wal`/`-shm` beside it) to a safe backup location **before** further attempts.
 2. Prefer restoring from a **Backup you previously created** in Settings (see below), rather than hand-editing SQLite.
 3. **Do not** delete the live database, WAL, or SHM “to see if it helps.” That can destroy recoverable state.
 4. **Do not** run ad-hoc SQL repair scripts against the live file unless you are doing deliberate forensic work on a **copy**.
@@ -110,24 +110,24 @@ All of these operations live under **Settings → Data**. User-visible messages 
 ### Backup: destination already exists
 
 - Backup **refuses to overwrite** an existing destination file.
-- Choose a **new** path (the Save dialog suggests a timestamped name such as `mnemo-backup-YYYYMMDD-HHmmss.sqlite`).
+- Choose a **new** path (the Save dialog suggests a timestamped name such as `opalus-backup-YYYYMMDD-HHmmss.sqlite`).
 
 ### Backup: cannot create the file
 
 - Parent folder must exist and be writable.
 - Disk full, permission denied, or volumes that cannot complete the backup publish step can fail with I/O or database-oriented messages. Your **live** workspace should remain unchanged when backup fails as designed.
-- If the UI says the database is **unavailable**, finish or recover from any restore issue first, or restart Mnemo after the DB is healthy again.
+- If the UI says the database is **unavailable**, finish or recover from any restore issue first, or restart OPALUS after the DB is healthy again.
 
 ### Restore: validation failed
 
-Messages along the lines of “not a valid or compatible Mnemo backup” mean the selected file was rejected **before** replacing the live database (integrity / migration history / compatibility checks). Pick another backup or keep using the current DB.
+Messages along the lines of “not a valid or compatible OPALUS backup” mean the selected file was rejected **before** replacing the live database (integrity / migration history / compatibility checks). Pick another backup or keep using the current DB.
 
 ### Restore outcomes (known codes)
 
 | Situation (UI meaning) | Practical takeaway |
 |------------------------|--------------------|
 | **RESTORE_ABORTED** (or equivalent “did not finish… original not replaced”) | Live DB should still be the original; safe to continue after reading the message. |
-| **RESTORE_ROLLED_BACK** | Switch may have started, but Mnemo rolled back to the original DB; workspace should be usable again. |
+| **RESTORE_ROLLED_BACK** | Switch may have started, but OPALUS rolled back to the original DB; workspace should be usable again. |
 | **DATABASE_UNAVAILABLE** after restore | Automatic recovery failed. **Do not** close/retry blindly. Keep all backups. Do **not** assume data was restored safely. |
 | Generic **IO** / **DATABASE** during restore | If the app still opens normally, the original may be intact; otherwise keep backups and seek careful recovery help. |
 
@@ -181,8 +181,8 @@ Never send API keys, Authorization headers, or full private project bodies to su
 
 When using an NSIS installer **you built yourself** (not a public official release):
 
-- **Default uninstall keeps application data**, including the database under `%APPDATA%\com.mnemo.app\`.
-- If the uninstaller offers **delete application data** and you select it, that typically removes the app’s Roaming and LocalAppData folders for `com.mnemo.app` (database and usual logs). Treat that choice as **destructive**. This behavior follows the Tauri NSIS template; phrase it as “usually / according to the installer,” not as a guarantee measured on every machine in this doc.
+- **Default uninstall keeps application data**, including the database under `%APPDATA%\com.opalus.app\`.
+- If the uninstaller offers **delete application data** and you select it, that typically removes the app’s Roaming and LocalAppData folders for `com.opalus.app` (database and usual logs). Treat that choice as **destructive**. This behavior follows the Tauri NSIS template; phrase it as “usually / according to the installer,” not as a guarantee measured on every machine in this doc.
 - **API keys in Windows Credential Manager are not part of those folders.** Clear keys in Settings before uninstall when possible, or remove leftover entries in Credential Manager afterward.
 - **Backup files you saved elsewhere** are ordinary files you chose; uninstall does not manage them. Keep them safe deliberately.
 
@@ -198,7 +198,7 @@ When using an NSIS installer **you built yourself** (not a public official relea
 
 **Don’t**
 
-- Delete `mnemo.sqlite` / WAL / SHM to “reset” a problem.
+- Delete `opalus.sqlite` / WAL / SHM to “reset” a problem.
 - Overwrite or discard your only backup.
 - Paste secrets or manuscripts into public bug reports.
 - Assume an unknown error means the database is corrupt—read the message and preserve copies first.

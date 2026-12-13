@@ -10,8 +10,8 @@ use std::sync::{Mutex, MutexGuard};
 
 use keyring::Entry;
 
-/// Stable service name for Mnemo AI Provider credentials.
-pub const SERVICE_NAME: &str = "com.mnemo.app.ai-provider";
+/// Stable service name for OPALUS AI Provider credentials.
+pub const SERVICE_NAME: &str = "com.opalus.app.ai-provider";
 
 /// Credential store failures safe to surface (no secrets, no platform detail).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -461,8 +461,8 @@ mod tests {
     #[test]
     #[ignore = "manual Windows Credential Manager round-trip; writes a temporary test credential"]
     fn manual_windows_credential_round_trip() {
-        let id = format!("mnemo-test-{}", uuid::Uuid::new_v4());
-        let fictional_key = "mnemo-fictional-test-key-not-a-real-api-key";
+        let id = format!("opalus-test-{}", uuid::Uuid::new_v4());
+        let fictional_key = "opalus-fictional-test-key-not-a-real-api-key";
         let store = CredentialStore::new();
 
         store.set(&id, fictional_key).expect("set test credential");

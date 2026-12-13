@@ -39,7 +39,7 @@ mod tests {
             .map(|d| d.as_nanos())
             .unwrap_or(0);
         let dir = std::env::temp_dir().join(format!(
-            "mnemo-backup-cmd-{}-{}-{}",
+            "opalus-backup-cmd-{}-{}-{}",
             label,
             std::process::id(),
             nanos
@@ -53,7 +53,7 @@ mod tests {
     }
 
     fn make_db(dir: &Path) -> Db {
-        let path = dir.join("mnemo.sqlite");
+        let path = dir.join("opalus.sqlite");
         let conn = open_and_migrate(&path).expect("live");
         conn.execute(
             "INSERT INTO app_meta (key, value) VALUES ('backup_cmd_probe', 'live-seed')
@@ -72,7 +72,7 @@ mod tests {
     fn none_db(dir: &Path) -> Db {
         Db {
             connection: Mutex::new(None),
-            path: dir.join("mnemo.sqlite"),
+            path: dir.join("opalus.sqlite"),
         }
     }
 
@@ -91,7 +91,7 @@ mod tests {
             .map(|e| e.path())
             .filter(|p| {
                 let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                name.starts_with(".mnemo-backup-") && name.ends_with(".tmp")
+                name.starts_with(".opalus-backup-") && name.ends_with(".tmp")
             })
             .collect()
     }
@@ -219,7 +219,7 @@ mod tests {
         assert_eq!(fs::read(&dest).expect("read"), b"do-not-clobber");
         assert!(
             backup_temp_leftovers(&dir).is_empty(),
-            "reject-before-work must leave no .mnemo-backup-*.tmp"
+            "reject-before-work must leave no .opalus-backup-*.tmp"
         );
         assert_eq!(read_probe(&db), "live-seed");
 

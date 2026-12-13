@@ -43,6 +43,7 @@ pub fn run() {
                 path: db_path,
             });
             app.manage(CredentialStore::new());
+            app.manage(crate::ai::agent::AgentRuntimeState::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -51,6 +52,15 @@ pub fn run() {
             commands::backup::backup_database,
             commands::restore::restore_database,
             commands::ai::ask_ai_about_project,
+            commands::agent::agent_start_task,
+            commands::agent::agent_confirm_proposal,
+            commands::agent::agent_reject_proposal,
+            commands::agent::agent_cancel_task,
+            commands::agent::agent_get_task_snapshot,
+            commands::agent::agent_load_persisted_session,
+            commands::agent::agent_clear_persisted_session,
+            commands::agent::agent_notify_bind_cleared,
+            commands::agent::agent_notify_restore_succeeded,
             commands::ai_provider_configs::list_ai_provider_configs,
             commands::ai_provider_configs::get_ai_provider_config,
             commands::ai_provider_configs::create_ai_provider_config,

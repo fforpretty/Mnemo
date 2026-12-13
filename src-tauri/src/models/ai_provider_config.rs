@@ -7,6 +7,8 @@ pub struct AiProviderConfig {
     pub base_url: String,
     pub model: String,
     pub enabled: bool,
+    /// Trusted tool-calling capability (persisted). Default false.
+    pub supports_tools: bool,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -19,6 +21,7 @@ pub struct AiProviderConfigDto {
     pub base_url: String,
     pub model: String,
     pub enabled: bool,
+    pub supports_tools: bool,
     pub created_at: String,
     pub updated_at: String,
     pub has_credential: bool,
@@ -29,6 +32,8 @@ pub struct CreateAiProviderConfigInput {
     pub display_name: String,
     pub base_url: String,
     pub model: String,
+    #[serde(default)]
+    pub supports_tools: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -37,4 +42,6 @@ pub struct UpdateAiProviderConfigInput {
     pub display_name: String,
     pub base_url: String,
     pub model: String,
+    #[serde(default)]
+    pub supports_tools: bool,
 }

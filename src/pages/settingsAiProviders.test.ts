@@ -17,6 +17,7 @@ const sample: AiProviderConfig = {
   base_url: "https://example.com",
   model: "m",
   enabled: true,
+  supports_tools: false,
   created_at: "t",
   updated_at: "t",
   has_credential: true,

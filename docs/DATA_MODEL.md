@@ -303,7 +303,23 @@ There is no separate `credential_ref` column; the row `id` is the credential acc
 
 **Out of MVP schema:** `AIConversation` / `AIMessage` persistence. Ask AI keeps answers in ephemeral UI state only.
 
-**Phase 7 stance (ADR-029; amended 7-C-B4):** Agent `Session` / `Task` / `ExecutionJournal` are **in-memory** through Phase 7-H. Session is **application-level (Global)** with an **optional** bound project id—not “one SQLite conversation per project” by default. Do **not** add chat or journal tables in 7-B–7-H. Phase **7-I** may introduce persistence only with a dedicated schema ADR that allows Global sessions and **nullable** project binding; until then `AIConversation` / `AIMessage` remain Future Extensions, not approved migrations.
+**Phase 7 stance (ADR-029; amended 7-C-B4):** Agent `Session` / `Task` / `ExecutionJournal` are **in-memory** for the live task. Session is **application-level (Global)** with an **optional** bound project id—not “one SQLite conversation per project”. Phase **7-I** adds a minimal persisted Global Session (below). `AIConversation` / `AIMessage` normalized chat tables remain Future Extensions; `agent_sessions` is intentionally a single JSON-blob row, not a per-project conversation table.
+
+### 3.5 AgentSession (`agent_sessions`)
+
+**Status:** Migrated and in use (Phase 7-I; ADR-029). Migration `0009_agent_sessions`.
+
+Persists the **single Global Agent session** across process restarts. SQLite is **not** the source of truth for business entities; the row stores runtime-owned JSON.
+
+Columns (match `0009_agent_sessions.sql`):
+
+- `id` (text primary key; the single logical row is `'global'`)
+- `bound_project_id` (nullable — Global Session may have no bound project)
+- `messages_json` (OpenAI-shaped working messages; opaque to SQL)
+- `journal_json` (serialized `JournalEntry[]` for “what ran” / history)
+- `updated_at`
+
+Written best-effort after each task completes or pauses for confirmation. Read via `agent_load_persisted_session`; cleared via `agent_clear_persisted_session`.
 
 ## 4. Entity Relationships
 
@@ -372,6 +388,7 @@ Cross-project knowledge sharing is not supported in the MVP.
 | KnowledgeType, KnowledgeEntry, Relationship, Tag | Phase 3 |
 | Backup / restore; unified `LIKE` search | Phase 4 (complete; FTS5 deferred — ADR-017–022) |
 | AIProviderConfig metadata (`ai_provider_configs`) | Phase 5.2 (Migration `0007`; ADR-023/024) |
+| Global Agent session (`agent_sessions`) | Phase 7-I (Migration `0009`; ADR-029) |
 | API keys | Phase 5.2 OS credential store (not SQLite plaintext — ADR-024) |
 | AI ask answers / chat history | Not persisted in MVP (ephemeral Global Agent UI state; `AIConversation` / `AIMessage` only if Phase 7-I + schema ADR) |
 | Agent Session / Task / Journal | In-memory Global Session (+ optional bound project) through Phase 7-H (ADR-029); not SQLite rows |

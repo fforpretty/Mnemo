@@ -13,8 +13,8 @@ export function canInvokeProjectScopedAgentApis(
 }
 
 /**
- * Captured identity for an in-flight Agent async operation (C2-B3).
- * `global` is reserved for future Global LLM — unused for Search/Ask in C2.
+ * Captured identity for an in-flight Agent async operation (C2-B3 / 7-E).
+ * Unbound Agent tool tasks use `global`; Search / Ask stay project-scoped.
  */
 export type AgentRequestScope =
   | { kind: "global" }
@@ -24,12 +24,12 @@ export function projectRequestScope(projectId: string): AgentRequestScope {
   return { kind: "project", projectId };
 }
 
-/** Derive the live scope from agentBoundProjectId (null when unbound). */
+/** Derive the live scope from agentBoundProjectId. */
 export function resolveCurrentAgentRequestScope(
   boundProjectId: string | null,
-): AgentRequestScope | null {
+): AgentRequestScope {
   if (!canInvokeProjectScopedAgentApis(boundProjectId)) {
-    return null;
+    return { kind: "global" };
   }
   return projectRequestScope(boundProjectId);
 }
@@ -53,7 +53,8 @@ export function agentRequestScopesEqual(
 
 /**
  * Unified stale-result gate: requestId + scope kind + projectId (when project).
- * Do not apply results when currentScope is null (unbound).
+ * `currentScope === null` is an explicit hard abandon (tests / emergency).
+ * Unbound live scope is `{ kind: "global" }` so GlobalMetadata Agent tasks can apply.
  */
 export function shouldApplyAgentResult(input: {
   requestId: number;

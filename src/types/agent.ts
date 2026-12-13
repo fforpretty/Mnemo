@@ -1,0 +1,106 @@
+/** Matches Rust Agent Task snapshot (Phase 7-E–I). */
+
+export type AgentTaskStatus =
+  | "running"
+  | "awaiting_confirmation"
+  | "succeeded"
+  | "failed"
+  | "cancelled";
+
+export type AgentJournalEntry =
+  | { kind: "user_message"; text: string }
+  | {
+      kind: "model_turn";
+      round: number;
+      content: string | null;
+      tool_call_count: number;
+      finish_reason: string | null;
+    }
+  | {
+      kind: "tool_call";
+      call_id: string;
+      tool_id: string;
+      arguments: unknown;
+    }
+  | {
+      kind: "tool_result";
+      call_id: string;
+      tool_id: string;
+      ok: boolean;
+      payload: unknown;
+    }
+  | {
+      kind: "tool_error";
+      call_id: string;
+      tool_id: string;
+      code: string;
+      message: string;
+      security: boolean;
+    }
+  | { kind: "final_answer"; text: string }
+  | { kind: "task_failed"; code: string; message: string }
+  | {
+      kind: "proposal_created";
+      proposal_id: string;
+      tool_id: string;
+      risk_tier: string;
+      human_summary: string;
+    }
+  | {
+      kind: "proposal_resolved";
+      proposal_id: string;
+      status: string;
+      ok: boolean;
+      detail: string | null;
+    };
+
+export type AgentSourceRef = {
+  kind: string;
+  id: string;
+  title: string;
+  project_id: string;
+};
+
+export type AgentRiskTier = "safe" | "write" | "danger" | "forbidden";
+
+export type AgentProposalStatus =
+  | "pending"
+  | "accepted"
+  | "rejected"
+  | "expired"
+  | "executed"
+  | "failed"
+  | "conflict";
+
+export type AgentProposalView = {
+  proposal_id: string;
+  tool_id: string;
+  risk_tier: AgentRiskTier;
+  human_summary: string;
+  project_id: string | null;
+  preview: unknown;
+  status: AgentProposalStatus;
+  requires_strong_confirm: boolean;
+  expires_at_ms: number | null;
+};
+
+export type AgentTaskSnapshot = {
+  task_id: string;
+  request_id: number;
+  bound_project_id: string | null;
+  status: AgentTaskStatus;
+  journal: AgentJournalEntry[];
+  answer: string | null;
+  sources: AgentSourceRef[];
+  error_code: string | null;
+  error_message: string | null;
+  model_rounds: number;
+  tool_result_bytes: number;
+  pending_proposal: AgentProposalView | null;
+};
+
+export type PersistedAgentSession = {
+  bound_project_id: string | null;
+  journal: AgentJournalEntry[];
+  updated_at: string;
+};

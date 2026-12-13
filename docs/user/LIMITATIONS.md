@@ -42,6 +42,7 @@ This document lists capabilities that are **out of scope or unfinished today**. 
 ## Ask AI
 
 - Ask AI is **read-only Q&A**. It does **not** write back into chapters or knowledge entries and does **not** automatically modify your drafts.
+- The **Agent** can *propose* changes (tags, knowledge metadata, chapter bodies) and dangerous operations (deletes), but **nothing is applied without your explicit confirmation**. Chapter-body edits show a before/after diff and fail closed if the chapter changed since the proposal (no overwriting newer edits). The ask path itself never writes.
 - Context is built from **persisted** project content only. **Unsaved editor drafts are not included.**
 - There is **no conversation history** and **no streaming** responses in the current UI.
 - Ask AI needs a configured OpenAI-compatible provider. Remote providers require network access. Mnemo itself does not ship a local model runtime.

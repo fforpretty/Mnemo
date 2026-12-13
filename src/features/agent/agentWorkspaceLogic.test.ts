@@ -281,7 +281,7 @@ describe("AgentRequestScope / shouldApplyAgentResult (C2-B3)", () => {
     ).toBe(false);
   });
 
-  it("rejects when currentScope is null (unbound)", () => {
+  it("rejects when currentScope is null (hard abandon); unbound resolves to global", () => {
     expect(
       shouldApplyAgentResult({
         requestId: 1,
@@ -290,7 +290,7 @@ describe("AgentRequestScope / shouldApplyAgentResult (C2-B3)", () => {
         currentScope: null,
       }),
     ).toBe(false);
-    expect(resolveCurrentAgentRequestScope(null)).toBeNull();
+    expect(resolveCurrentAgentRequestScope(null)).toEqual({ kind: "global" });
   });
 
   it("rejects A success after switch to B (bumped gen + new scope)", () => {

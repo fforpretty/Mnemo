@@ -40,6 +40,14 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0007_ai_provider_configs",
         include_str!("../migrations/0007_ai_provider_configs.sql"),
     ),
+    (
+        "0008_ai_provider_supports_tools",
+        include_str!("../migrations/0008_ai_provider_supports_tools.sql"),
+    ),
+    (
+        "0009_agent_sessions",
+        include_str!("../migrations/0009_agent_sessions.sql"),
+    ),
 ];
 
 /// Known migration version ids in apply order (derived from [`MIGRATIONS`], not a second list).

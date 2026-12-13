@@ -47,6 +47,7 @@ pub fn create_provider_config(
         base_url,
         model,
         enabled: false,
+        supports_tools: input.supports_tools,
         created_at: now.clone(),
         updated_at: now,
     };
@@ -72,6 +73,7 @@ pub fn update_provider_config(
         base_url,
         model,
         enabled: existing.enabled,
+        supports_tools: input.supports_tools,
         created_at: existing.created_at,
         updated_at: utc_now_iso(),
     };
@@ -225,6 +227,7 @@ fn to_dto(
         base_url: config.base_url,
         model: config.model,
         enabled: config.enabled,
+        supports_tools: config.supports_tools,
         created_at: config.created_at,
         updated_at: config.updated_at,
         has_credential,
@@ -358,6 +361,7 @@ mod tests {
             display_name: name.to_string(),
             base_url: base_url.to_string(),
             model: model.to_string(),
+            supports_tools: false,
         }
     }
 
@@ -412,6 +416,7 @@ mod tests {
                 display_name: "A renamed".to_string(),
                 base_url: "https://a.example.com/path".to_string(),
                 model: "m-a2".to_string(),
+                supports_tools: false,
             },
         )
         .expect("update");

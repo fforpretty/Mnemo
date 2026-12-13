@@ -152,8 +152,12 @@ mod tests {
         let versions = known();
         assert!(!versions.is_empty(), "known migrations must not be empty");
         assert_eq!(versions[0], "0001_init");
-        assert_eq!(*versions.last().expect("last"), "0007_ai_provider_configs");
-        assert_eq!(versions.len(), 7);
+        assert_eq!(*versions.last().expect("last"), "0009_agent_sessions");
+        assert_eq!(versions.len(), 9);
+        // Strictly increasing versions, no duplicates.
+        for pair in versions.windows(2) {
+            assert!(pair[0] < pair[1], "versions must be ordered: {pair:?}");
+        }
         // Stable across calls; same slice contents.
         assert_eq!(known_migration_versions(), versions);
     }

@@ -1,0 +1,104 @@
+//! Agent Runtime DTOs (in-memory; Phase 7-E).
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::proposal::ProposalView;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentTaskStatus {
+    Running,
+    /// Paused: a WRITE/DANGER Proposal awaits user confirm/reject (ADR-030).
+    AwaitingConfirmation,
+    Succeeded,
+    Failed,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum JournalEntry {
+    UserMessage {
+        text: String,
+    },
+    ModelTurn {
+        round: u32,
+        content: Option<String>,
+        tool_call_count: usize,
+        finish_reason: Option<String>,
+    },
+    ToolCall {
+        call_id: String,
+        tool_id: String,
+        arguments: Value,
+    },
+    ToolResult {
+        call_id: String,
+        tool_id: String,
+        ok: bool,
+        payload: Value,
+    },
+    ToolError {
+        call_id: String,
+        tool_id: String,
+        code: String,
+        message: String,
+        /// When true, Runtime must not let the model "retry around" this denial.
+        security: bool,
+    },
+    FinalAnswer {
+        text: String,
+    },
+    TaskFailed {
+        code: String,
+        message: String,
+    },
+    /// A mutating tool call created a pending Proposal (ADR-030).
+    ProposalCreated {
+        proposal_id: String,
+        tool_id: String,
+        risk_tier: String,
+        human_summary: String,
+    },
+    /// A pending Proposal was accepted/rejected/executed/failed/conflicted.
+    ProposalResolved {
+        proposal_id: String,
+        status: String,
+        ok: bool,
+        detail: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AgentSourceRef {
+    pub kind: String,
+    pub id: String,
+    pub title: String,
+    pub project_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentTaskSnapshot {
+    pub task_id: String,
+    pub request_id: i64,
+    pub bound_project_id: Option<String>,
+    pub status: AgentTaskStatus,
+    pub journal: Vec<JournalEntry>,
+    pub answer: Option<String>,
+    pub sources: Vec<AgentSourceRef>,
+    pub error_code: Option<String>,
+    pub error_message: Option<String>,
+    pub model_rounds: u32,
+    pub tool_result_bytes: usize,
+    /// Pending WRITE/DANGER Proposal awaiting user confirmation (ADR-030).
+    #[serde(default)]
+    pub pending_proposal: Option<ProposalView>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct StartAgentTaskInput {
+    pub request_id: i64,
+    pub bound_project_id: Option<String>,
+    pub user_message: String,
+}

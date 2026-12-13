@@ -1,7 +1,7 @@
 # Mnemo — Development Roadmap
 
-**Version:** 0.3  
-**Status:** Phase 5–6 as before; Phase 7 Agent (7-A/7-B complete; ADR-028/029 Global Agent revised 7-C-B4; 7-C implementation slices pending)
+**Version:** 0.4  
+**Status:** Phase 5–6 as before; Phase 7 Global Agent delivered through 7-I (7-A–7-D complete; 7-C Global Workspace implemented; 7-E read-only Runtime; 7-F Confirmed WRITE; 7-G Protected chapter editing; 7-H Dangerous operations; 7-I persisted Global Session). Streaming and true HTTP abort remain optional follow-ups under 7-I.
 
 ## Development Philosophy
 
@@ -328,7 +328,7 @@ Mnemo 1.0 — A usable open-source novel writing and knowledge workspace.
 
 ### 7-C — Global Agent Workspace (UI)
 
-**Status:** In progress (docs: **7-C-B4** Global Agent lock; code slices **7-C-C*** not started as complete). **Do not mark 7-C Done** until C1–C5 pass.
+**Status:** Complete (GUI accepted). ADR-028/029 revised **7-C-B4** (Global Agent + optional project context).
 
 **Goal:** AppShell-resident Global Agent on Home / Writing / Knowledge / Settings; optional `agentBoundProjectId`; Global Transcript vs Project Results; unbound project metadata UX via `listProjects`; bound reuse of `search_project` / `ask_ai_about_project`; Header expand/collapse + Ctrl+K globally; default collapsed at 960px; persist `agentPanelExpanded` only.
 
@@ -341,10 +341,10 @@ Mnemo 1.0 — A usable open-source novel writing and knowledge workspace.
 | **7-C-B3** | Complete | Read-only architecture correction review (Global Agent gap analysis) |
 | **7-C-B4** | Complete (docs) | Product decisions solidified; ADR/ARCHITECTURE/PRD/ROADMAP revised |
 | **7-C-C1** | Complete | AppShell global residency (panel on all pages; remove project visibility gate) |
-| **7-C-C2** | Not started | Global / Project context state (`agentBoundProjectId`, transcript vs results, abandon rules) |
-| **7-C-C3** | Not started | Global project query UX (list/filter/metadata/bind + navigate) |
-| **7-C-C4** | Not started | Project Search / Ask wiring only when bound |
-| **7-C-C5** | Not started | Automated tests + GUI acceptance |
+| **7-C-C2** | Complete | Global / Project context state (`agentBoundProjectId`, transcript vs results, abandon rules) |
+| **7-C-C3** | Complete | Global project query UX (list/filter/metadata/bind + navigate) |
+| **7-C-C4** | Complete | Project Search / Ask wiring only when bound |
+| **7-C-C5** | Complete | Automated tests + GUI acceptance |
 
 **Done when:**
 
@@ -360,7 +360,7 @@ Mnemo 1.0 — A usable open-source novel writing and knowledge workspace.
 
 ### 7-D — Provider tool protocol
 
-**Status:** Not started.
+**Status:** Complete.
 
 **Goal:** Internal ToolCall/Result protocol (include **scope class**: global metadata vs project content); adapter `complete_turn` (name TBD) translating vendor tools; keep `complete()` for Ask; capability flag + degradation to Ask-style Q&A when bound.
 
@@ -372,7 +372,7 @@ Mnemo 1.0 — A usable open-source novel writing and knowledge workspace.
 
 ### 7-E — Read-only Agent Runtime
 
-**Status:** Not started.
+**Status:** Complete. Implemented in `src-tauri/src/ai/agent/` (Runtime, ToolRegistry, PolicyEngine, in-memory Global Session/Journal, budgets, cancel/abandon). Unbound sessions can only use global metadata tools.
 
 **Goal:** AgentRuntime + ToolRegistry + PolicyEngine (SAFE tools: **global metadata** always; **project content** only when bound) + in-memory **Global** Session/Task/Journal with optional `bound_project_id`; budgets; cancel/abandon rules; DB lock not held across HTTP. Design true Global Context LLM dialogue here (not in 7-C).
 
@@ -384,7 +384,7 @@ Mnemo 1.0 — A usable open-source novel writing and knowledge workspace.
 
 ### 7-F — Confirmed write Agent
 
-**Status:** Not started.
+**Status:** Complete. `ProposalManager` + one-shot Confirmation Tickets (ADR-030) with args hash, TTL, TOCTOU re-read, and read-back verify. WRITE tools: tag family (`create_tag`, `rename_tag`, `attach_tag_to_entry`, `detach_tag_from_entry`), knowledge metadata (`update_knowledge_entry`, `create_knowledge_entry`). The runtime pauses with `awaiting_confirmation`; confirm/reject resume the loop.
 
 **Goal:** WRITE tools via ProposalManager + Confirmation Ticket (ADR-030); execute through Services; read-back verify; sequential stop-on-first-failure.
 
@@ -396,7 +396,7 @@ Mnemo 1.0 — A usable open-source novel writing and knowledge workspace.
 
 ### 7-G — Protected chapter editing
 
-**Status:** Not started.
+**Status:** Complete. `edit_chapter_content` builds a before/after + line diff + `sha256` content-hash precondition (ADR-031). Execute re-reads the chapter; any newer body/`updated_at` change yields `conflict` without overwriting. Body apply is only possible through this protected Proposal path.
 
 **Goal:** Implement ADR-031: before/after + diff + hash precondition + confirm; no overwrite on conflict with newer saved content.
 
@@ -408,7 +408,7 @@ Mnemo 1.0 — A usable open-source novel writing and knowledge workspace.
 
 ### 7-H — Dangerous operations
 
-**Status:** Not started.
+**Status:** Complete. DANGER tools (`delete_tag`, `delete_knowledge_entry`, `delete_chapter`, `delete_project`) build previews via existing preview Services and require extra-gated strong confirmation. FORBIDDEN tools are hard-denied by PolicyEngine.
 
 **Goal:** DANGER tools (deletes/archive/etc.) with preview where available; add missing previews (at least design `preview_delete_project`); restore/key ops default deny or extra-gated.
 
@@ -420,7 +420,7 @@ Mnemo 1.0 — A usable open-source novel writing and knowledge workspace.
 
 ### 7-I — Session persistence & advanced Agent
 
-**Status:** Not started.
+**Status:** Complete (streaming optional/deferred). Migration `0009_agent_sessions` persists a single Global Session row with **nullable** `bound_project_id`; commands `agent_load_persisted_session` / `agent_clear_persisted_session`. Streaming and true HTTP abort remain optional follow-ups and do not block acceptance.
 
 **Goal:** Optional persisted **Global** sessions (schema ADR first—**nullable** bound/`project_id`; do not assume per-project-only rows); streaming / true HTTP cancel if not done earlier; advanced assist (summarize/extract) still confirmation-gated for writes.
 

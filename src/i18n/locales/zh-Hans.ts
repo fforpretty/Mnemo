@@ -153,6 +153,9 @@ export const zhHans: Record<MessageKey, string> = {
   "settings.ai.baseUrlNote":
     "仅填写 API 根地址（不要带 /v1 或 /chat/completions）。除回环地址外须使用 HTTPS。",
   "settings.ai.model": "模型",
+  "settings.ai.supportsTools": "启用 Agent 工具调用",
+  "settings.ai.supportsToolsNote":
+    "仅当该服务商/模型确实支持 OpenAI 兼容 Tools 时开启。默认关闭。",
   "settings.ai.editMetaNote": "编辑元数据不会更改或显示已保存的 API 密钥。",
   "settings.ai.createMetaNote":
     "新服务商默认禁用。创建后请设置 API 密钥。",
@@ -207,13 +210,29 @@ export const zhHans: Record<MessageKey, string> = {
   "agent.workspace.projectLoading": "正在加载项目…",
   "agent.workspace.noProject": "未选择项目",
   "agent.workspace.hint":
-    "输入即搜索当前项目。点击「提问」才向 AI 发送只读问题。",
+    "输入即搜索当前项目。提交后在已启用 Tools 时走 Agent，否则走只读 Ask。",
   "agent.workspace.hintUnbound":
-    "请在 Agent 中选择项目，或在「写作」「知识库」打开项目，才能搜索材料或向 AI 提问。未选择项目时不会发起项目搜索或问答。",
+    "选择项目可搜索正文；若已启用 Agent Tools，也可仅用全局项目元数据提问。未启用 Tools 时请先绑定项目以使用 Ask。",
   "agent.workspace.placeholder":
-    "搜索或提问当前项目…（Ctrl+Enter 提问）",
+    "搜索或提问当前项目…（Ctrl+Enter 提交）",
   "agent.workspace.placeholderUnbound":
-    "选择项目后即可搜索或提问…",
+    "Agent Tools 提问，或先选择项目…",
+  "agent.workspace.toolsUnsupportedUnbound":
+    "当前 AI 服务商未启用 Agent Tools。请绑定项目以使用只读 Ask，或在设置中开启工具调用。",
+  "agent.workspace.journalTools": "已用工具：{count}",
+  "agent.workspace.submit": "提交",
+  "agent.workspace.submitting": "处理中…",
+  "agent.proposal.aria": "待确认的变更方案",
+  "agent.proposal.riskWrite": "待确认的变更",
+  "agent.proposal.riskDanger": "危险操作",
+  "agent.proposal.confirm": "确认",
+  "agent.proposal.reject": "拒绝",
+  "agent.proposal.working": "应用中…",
+  "agent.proposal.strongConfirm": "我明白此操作具有破坏性且无法撤销。",
+  "agent.proposal.diffStats": "新增 {added} 行，删除 {removed} 行",
+  "agent.proposal.before": "修改前",
+  "agent.proposal.after": "修改后",
+  "agent.proposal.failed": "无法应用变更，请重试。",
   "agent.picker.title": "选择项目",
   "agent.picker.search": "搜索项目",
   "agent.picker.loading": "正在加载项目…",

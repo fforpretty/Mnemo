@@ -1,0 +1,920 @@
+//! WRITE / DANGER / protected-content preparation + execution (ADR-030/031).
+//!
+//! Prepares a [`Proposal`] (preconditions + preview + human summary) without
+//! mutating, and executes an accepted Proposal **through existing Services only**
+//! after re-reading preconditions (TOCTOU guard) and read-back verification.
+
+use rusqlite::Connection;
+use serde_json::{json, Value};
+
+use crate::ai::tool::types::{error_codes, ToolCall, ToolError, ToolDeclaration};
+use crate::error::AppError;
+use crate::models::{
+    Chapter, CreateKnowledgeEntryInput, CreateTagInput, KnowledgeEntry, RenameTagInput,
+    SaveChapterContentInput, UpdateKnowledgeEntryInput,
+};
+use crate::services::{
+    chapter_service, knowledge_entry_service, project_service, tag_service,
+};
+use super::proposal::{args_hash, now_ms, sha256_hex, Preconditions, Proposal, ProposalStatus};
+use super::protected::diff_content;
+
+/// Result of executing an accepted Proposal (never panics).
+#[derive(Debug, Clone)]
+pub struct MutationExecution {
+    pub status: ProposalStatus,
+    pub payload: Value,
+    pub message: String,
+}
+
+impl MutationExecution {
+    fn executed(payload: Value, message: impl Into<String>) -> Self {
+        Self {
+            status: ProposalStatus::Executed,
+            payload,
+            message: message.into(),
+        }
+    }
+
+    fn conflict(message: impl Into<String>) -> Self {
+        let message = message.into();
+        Self {
+            status: ProposalStatus::Conflict,
+            payload: json!({ "ok": false, "code": "PROPOSAL_CONFLICT", "message": message }),
+            message,
+        }
+    }
+
+    fn failed(code: &str, message: impl Into<String>) -> Self {
+        let message = message.into();
+        Self {
+            status: ProposalStatus::Failed,
+            payload: json!({ "ok": false, "code": code, "message": message }),
+            message,
+        }
+    }
+}
+
+fn map_app_err(err: AppError) -> (&'static str, String) {
+    match &err {
+        AppError::NotFound(msg) => ("NOT_FOUND", msg.clone()),
+        AppError::Validation(msg) => (error_codes::INVALID_ARGUMENTS, msg.clone()),
+        AppError::Unavailable(_) => ("DATABASE_UNAVAILABLE", err.to_string()),
+        other => ("MUTATION_FAILED", other.to_string()),
+    }
+}
+
+fn opt_str_arg<'a>(call: &'a ToolCall, key: &str) -> Option<&'a str> {
+    call.arguments
+        .get(key)
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+}
+
+fn req_str_arg<'a>(call: &'a ToolCall, key: &str) -> Result<&'a str, ToolError> {
+    opt_str_arg(call, key)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            ToolError::new(
+                &call.call_id,
+                error_codes::INVALID_ARGUMENTS,
+                format!("{key} is required"),
+            )
+        })
+}
+
+fn project_id_arg(call: &ToolCall) -> Result<String, ToolError> {
+    Ok(req_str_arg(call, "project_id")?.to_string())
+}
+
+/// Content fingerprint for a knowledge entry (detects same-second edits that
+/// `updated_at` (second resolution) would miss).
+fn entry_fingerprint(entry: &KnowledgeEntry) -> String {
+    let mut buf = String::new();
+    buf.push_str(&entry.name);
+    buf.push('\u{0}');
+    buf.push_str(&entry.summary);
+    buf.push('\u{0}');
+    buf.push_str(&entry.content);
+    buf.push('\u{0}');
+    buf.push_str(&entry.custom_fields);
+    sha256_hex(&buf)
+}
+
+/// Content fingerprint for a chapter (title + body).
+fn chapter_fingerprint(chapter: &Chapter) -> String {
+    let mut buf = String::new();
+    buf.push_str(&chapter.title);
+    buf.push('\u{0}');
+    buf.push_str(&chapter.content);
+    sha256_hex(&buf)
+}
+
+/// Build a Proposal for a mutating tool call. Does not mutate anything.
+pub fn prepare_proposal(
+    connection: &Connection,
+    decl: &ToolDeclaration,
+    call: &ToolCall,
+    task_id: &str,
+) -> Result<Proposal, ToolError> {
+    let project_id = project_id_arg(call)?;
+
+    let (human_summary, preview, preconditions) = match decl.id.as_str() {
+        "create_tag" => {
+            let name = req_str_arg(call, "name")?;
+            (
+                format!("Create tag \"{name}\""),
+                Some(json!({ "action": "create_tag", "name": name })),
+                Preconditions {
+                    entity_kind: Some("tag".into()),
+                    project_id: Some(project_id.clone()),
+                    ..Default::default()
+                },
+            )
+        }
+        "rename_tag" => {
+            let tag_id = req_str_arg(call, "tag_id")?;
+            let name = req_str_arg(call, "name")?;
+            let tag = find_tag(connection, &project_id, tag_id, &call.call_id)?;
+            (
+                format!("Rename tag \"{}\" → \"{name}\"", tag.name),
+                Some(json!({ "action": "rename_tag", "tag_id": tag_id, "from": tag.name, "to": name })),
+                Preconditions {
+                    entity_kind: Some("tag".into()),
+                    entity_id: Some(tag_id.to_string()),
+                    project_id: Some(project_id.clone()),
+                    ..Default::default()
+                },
+            )
+        }
+        "attach_tag_to_entry" | "detach_tag_from_entry" => {
+            let entry_id = req_str_arg(call, "entry_id")?;
+            let tag_id = req_str_arg(call, "tag_id")?;
+            let entry = knowledge_entry_service::get_knowledge_entry(connection, entry_id)
+                .map_err(|e| map_prepare_err(&call.call_id, e))?;
+            if entry.project_id != project_id {
+                return Err(entity_mismatch(&call.call_id, "knowledge entry"));
+            }
+            let tag = find_tag(connection, &project_id, tag_id, &call.call_id)?;
+            let verb = if decl.id.as_str() == "attach_tag_to_entry" {
+                "Attach"
+            } else {
+                "Detach"
+            };
+            (
+                format!("{verb} tag \"{}\" on entry \"{}\"", tag.name, entry.name),
+                Some(json!({
+                    "action": decl.id.as_str(),
+                    "entry_id": entry_id,
+                    "entry_name": entry.name,
+                    "tag_id": tag_id,
+                    "tag_name": tag.name,
+                })),
+                Preconditions {
+                    entity_kind: Some("knowledge_entry".into()),
+                    entity_id: Some(entry_id.to_string()),
+                    project_id: Some(project_id.clone()),
+                    expected_updated_at: Some(entry.updated_at),
+                    ..Default::default()
+                },
+            )
+        }
+        "update_knowledge_entry" => {
+            let entry_id = req_str_arg(call, "entry_id")?;
+            let entry = knowledge_entry_service::get_knowledge_entry(connection, entry_id)
+                .map_err(|e| map_prepare_err(&call.call_id, e))?;
+            if entry.project_id != project_id {
+                return Err(entity_mismatch(&call.call_id, "knowledge entry"));
+            }
+            let new_name = opt_str_arg(call, "name").unwrap_or(&entry.name).to_string();
+            let new_summary = opt_str_arg(call, "summary")
+                .map(str::to_string)
+                .unwrap_or_else(|| entry.summary.clone());
+            (
+                format!("Update knowledge entry \"{}\"", entry.name),
+                Some(json!({
+                    "action": "update_knowledge_entry",
+                    "entry_id": entry_id,
+                    "name": { "before": entry.name, "after": new_name },
+                    "summary": { "before": entry.summary, "after": new_summary },
+                    "content_chars": { "before": entry.content.chars().count() },
+                })),
+                Preconditions {
+                    entity_kind: Some("knowledge_entry".into()),
+                    entity_id: Some(entry_id.to_string()),
+                    project_id: Some(project_id.clone()),
+                    expected_updated_at: Some(entry.updated_at.clone()),
+                    expected_content_hash: Some(entry_fingerprint(&entry)),
+                },
+            )
+        }
+        "create_knowledge_entry" => {
+            let type_id = req_str_arg(call, "type_id")?;
+            let name = req_str_arg(call, "name")?;
+            knowledge_entry_service::resolve_usable_type(connection, &project_id, type_id)
+                .map_err(|e| map_prepare_err(&call.call_id, e))?;
+            (
+                format!("Create knowledge entry \"{name}\""),
+                Some(json!({ "action": "create_knowledge_entry", "type_id": type_id, "name": name })),
+                Preconditions {
+                    entity_kind: Some("knowledge_entry".into()),
+                    project_id: Some(project_id.clone()),
+                    ..Default::default()
+                },
+            )
+        }
+        "edit_chapter_content" => {
+            let chapter_id = req_str_arg(call, "chapter_id")?;
+            let after = call
+                .arguments
+                .get("after")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| {
+                    ToolError::new(&call.call_id, error_codes::INVALID_ARGUMENTS, "after is required")
+                })?;
+            let chapter = chapter_service::get_chapter(connection, chapter_id)
+                .map_err(|e| map_prepare_err(&call.call_id, e))?;
+            if chapter.project_id != project_id {
+                return Err(entity_mismatch(&call.call_id, "chapter"));
+            }
+            let before = chapter.content.clone();
+            let content_hash = sha256_hex(&before);
+            let diff = diff_content(&before, after);
+            (
+                format!(
+                    "Edit chapter \"{}\" body ({} → {} chars)",
+                    chapter.title,
+                    before.chars().count(),
+                    after.chars().count()
+                ),
+                Some(json!({
+                    "action": "edit_chapter_content",
+                    "chapter_id": chapter_id,
+                    "title": chapter.title,
+                    "before": before,
+                    "after": after,
+                    "content_hash": content_hash,
+                    "updated_at": chapter.updated_at,
+                    "diff": diff,
+                    "unchanged": before == after,
+                    "note": opt_str_arg(call, "note"),
+                })),
+                Preconditions {
+                    entity_kind: Some("chapter".into()),
+                    entity_id: Some(chapter_id.to_string()),
+                    project_id: Some(project_id.clone()),
+                    expected_updated_at: Some(chapter.updated_at),
+                    expected_content_hash: Some(content_hash),
+                },
+            )
+        }
+        "delete_tag" => {
+            let tag_id = req_str_arg(call, "tag_id")?;
+            let tag = find_tag(connection, &project_id, tag_id, &call.call_id)?;
+            let preview = tag_service::preview_delete_tag(connection, tag_id)
+                .map_err(|e| map_prepare_err(&call.call_id, e))?;
+            (
+                format!(
+                    "Delete tag \"{}\" (used by {} entries)",
+                    tag.name, preview.entry_count
+                ),
+                Some(json!({
+                    "action": "delete_tag",
+                    "tag_id": tag_id,
+                    "name": tag.name,
+                    "entry_count": preview.entry_count,
+                })),
+                Preconditions {
+                    entity_kind: Some("tag".into()),
+                    entity_id: Some(tag_id.to_string()),
+                    project_id: Some(project_id.clone()),
+                    ..Default::default()
+                },
+            )
+        }
+        "delete_knowledge_entry" => {
+            let entry_id = req_str_arg(call, "entry_id")?;
+            let entry = knowledge_entry_service::get_knowledge_entry(connection, entry_id)
+                .map_err(|e| map_prepare_err(&call.call_id, e))?;
+            if entry.project_id != project_id {
+                return Err(entity_mismatch(&call.call_id, "knowledge entry"));
+            }
+            let preview = knowledge_entry_service::preview_delete_knowledge_entry(connection, entry_id)
+                .map_err(|e| map_prepare_err(&call.call_id, e))?;
+            (
+                format!(
+                    "Permanently delete knowledge entry \"{}\" ({} relationships)",
+                    entry.name, preview.relationship_count
+                ),
+                Some(json!({
+                    "action": "delete_knowledge_entry",
+                    "entry_id": entry_id,
+                    "name": entry.name,
+                    "relationship_count": preview.relationship_count,
+                })),
+                Preconditions {
+                    entity_kind: Some("knowledge_entry".into()),
+                    entity_id: Some(entry_id.to_string()),
+                    project_id: Some(project_id.clone()),
+                    expected_updated_at: Some(entry.updated_at.clone()),
+                    expected_content_hash: Some(entry_fingerprint(&entry)),
+                },
+            )
+        }
+        "delete_chapter" => {
+            let chapter_id = req_str_arg(call, "chapter_id")?;
+            let chapter = chapter_service::get_chapter(connection, chapter_id)
+                .map_err(|e| map_prepare_err(&call.call_id, e))?;
+            if chapter.project_id != project_id {
+                return Err(entity_mismatch(&call.call_id, "chapter"));
+            }
+            let preview = chapter_service::preview_delete_chapter(connection, chapter_id)
+                .map_err(|e| map_prepare_err(&call.call_id, e))?;
+            (
+                format!(
+                    "Permanently delete chapter \"{}\" ({} chapters, {} relationships)",
+                    chapter.title, preview.chapter_count, preview.relationship_count
+                ),
+                Some(json!({
+                    "action": "delete_chapter",
+                    "chapter_id": chapter_id,
+                    "title": chapter.title,
+                    "chapter_count": preview.chapter_count,
+                    "relationship_count": preview.relationship_count,
+                })),
+                Preconditions {
+                    entity_kind: Some("chapter".into()),
+                    entity_id: Some(chapter_id.to_string()),
+                    project_id: Some(project_id.clone()),
+                    expected_updated_at: Some(chapter.updated_at.clone()),
+                    expected_content_hash: Some(chapter_fingerprint(&chapter)),
+                },
+            )
+        }
+        "delete_project" => {
+            let project = project_service::get_project(connection, &project_id)
+                .map_err(|e| map_prepare_err(&call.call_id, e))?;
+            (
+                format!(
+                    "PERMANENTLY delete project \"{}\" and all its chapters and knowledge. This cannot be undone.",
+                    project.name
+                ),
+                Some(json!({
+                    "action": "delete_project",
+                    "project_id": project_id,
+                    "name": project.name,
+                    "irreversible": true,
+                })),
+                Preconditions {
+                    entity_kind: Some("project".into()),
+                    entity_id: Some(project_id.clone()),
+                    project_id: Some(project_id.clone()),
+                    expected_updated_at: Some(project.updated_at),
+                    ..Default::default()
+                },
+            )
+        }
+        other => {
+            return Err(ToolError::new(
+                &call.call_id,
+                error_codes::UNKNOWN_TOOL,
+                format!("no proposal builder for '{other}'"),
+            ))
+        }
+    };
+
+    Ok(Proposal {
+        proposal_id: uuid::Uuid::new_v4().to_string(),
+        task_id: task_id.to_string(),
+        call_id: call.call_id.clone(),
+        tool_id: decl.id.as_str().to_string(),
+        risk_tier: decl.risk_tier,
+        args_hash: args_hash(&call.arguments),
+        arguments: call.arguments.clone(),
+        project_id: Some(project_id),
+        human_summary,
+        preview,
+        preconditions,
+        status: ProposalStatus::Pending,
+        created_at_ms: now_ms(),
+        ticket: None,
+    })
+}
+
+fn map_prepare_err(call_id: &str, err: AppError) -> ToolError {
+    let (code, message) = map_app_err(err);
+    ToolError::new(call_id, code, message)
+}
+
+fn entity_mismatch(call_id: &str, kind: &str) -> ToolError {
+    ToolError::new(
+        call_id,
+        "PROJECT_ENTITY_MISMATCH",
+        format!("{kind} does not belong to the requested project"),
+    )
+}
+
+fn find_tag(
+    connection: &Connection,
+    project_id: &str,
+    tag_id: &str,
+    call_id: &str,
+) -> Result<crate::models::Tag, ToolError> {
+    tag_service::list_tags(connection, project_id)
+        .map_err(|e| map_prepare_err(call_id, e))?
+        .into_iter()
+        .find(|t| t.id == tag_id)
+        .ok_or_else(|| {
+            ToolError::new(call_id, "NOT_FOUND", format!("tag not found in project: {tag_id}"))
+        })
+}
+
+/// Execute an accepted Proposal. Re-reads preconditions, mutates via Services,
+/// then read-back verifies. Never panics.
+pub fn execute_mutating_tool(connection: &Connection, proposal: &Proposal) -> MutationExecution {
+    let project_id = proposal
+        .arguments
+        .get("project_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+        .to_string();
+
+    match proposal.tool_id.as_str() {
+        "create_tag" => {
+            let name = proposal.arguments.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            match tag_service::create_tag(
+                connection,
+                CreateTagInput { project_id, name: name.to_string() },
+            ) {
+                Ok(tag) => MutationExecution::executed(
+                    json!({ "ok": true, "tag": { "id": tag.id, "name": tag.name } }),
+                    format!("Created tag \"{}\"", tag.name),
+                ),
+                Err(err) => failed_from(err),
+            }
+        }
+        "rename_tag" => {
+            let id = str_arg(&proposal.arguments, "tag_id");
+            let name = str_arg(&proposal.arguments, "name");
+            match tag_service::rename_tag(
+                connection,
+                RenameTagInput { id, name },
+            ) {
+                Ok(tag) => MutationExecution::executed(
+                    json!({ "ok": true, "tag": { "id": tag.id, "name": tag.name } }),
+                    format!("Renamed tag to \"{}\"", tag.name),
+                ),
+                Err(err) => failed_from(err),
+            }
+        }
+        "attach_tag_to_entry" => {
+            let entry_id = str_arg(&proposal.arguments, "entry_id");
+            let tag_id = str_arg(&proposal.arguments, "tag_id");
+            match tag_service::attach_tag_to_entry(connection, &entry_id, &tag_id) {
+                Ok(()) => MutationExecution::executed(
+                    json!({ "ok": true, "entry_id": entry_id, "tag_id": tag_id }),
+                    "Attached tag to entry",
+                ),
+                Err(err) => failed_from(err),
+            }
+        }
+        "detach_tag_from_entry" => {
+            let entry_id = str_arg(&proposal.arguments, "entry_id");
+            let tag_id = str_arg(&proposal.arguments, "tag_id");
+            match tag_service::detach_tag_from_entry(connection, &entry_id, &tag_id) {
+                Ok(()) => MutationExecution::executed(
+                    json!({ "ok": true, "entry_id": entry_id, "tag_id": tag_id }),
+                    "Detached tag from entry",
+                ),
+                Err(err) => failed_from(err),
+            }
+        }
+        "update_knowledge_entry" => {
+            let entry_id = str_arg(&proposal.arguments, "entry_id");
+            let existing = match knowledge_entry_service::get_knowledge_entry(connection, &entry_id)
+            {
+                Ok(entry) => entry,
+                Err(err) => return failed_from(err),
+            };
+            if existing.project_id != project_id {
+                return MutationExecution::failed("PROJECT_ENTITY_MISMATCH", "entry not in project");
+            }
+            if let Some(expected) = &proposal.preconditions.expected_updated_at {
+                if &existing.updated_at != expected {
+                    return MutationExecution::conflict(
+                        "knowledge entry changed since the proposal was created",
+                    );
+                }
+            }
+            if let Some(expected_hash) = &proposal.preconditions.expected_content_hash {
+                if &entry_fingerprint(&existing) != expected_hash {
+                    return MutationExecution::conflict(
+                        "knowledge entry changed since the proposal was created",
+                    );
+                }
+            }
+            let name = opt_str(&proposal.arguments, "name").unwrap_or_else(|| existing.name.clone());
+            let summary =
+                opt_str(&proposal.arguments, "summary").unwrap_or_else(|| existing.summary.clone());
+            let content =
+                opt_str(&proposal.arguments, "content").unwrap_or_else(|| existing.content.clone());
+            let custom_fields = opt_str(&proposal.arguments, "custom_fields")
+                .unwrap_or_else(|| existing.custom_fields.clone());
+            match knowledge_entry_service::update_knowledge_entry(
+                connection,
+                UpdateKnowledgeEntryInput { id: entry_id.clone(), name, summary, content, custom_fields },
+            ) {
+                Ok(entry) => MutationExecution::executed(
+                    json!({ "ok": true, "entry_id": entry.id, "name": entry.name, "updated_at": entry.updated_at }),
+                    format!("Updated knowledge entry \"{}\"", entry.name),
+                ),
+                Err(err) => failed_from(err),
+            }
+        }
+        "create_knowledge_entry" => {
+            let type_id = str_arg(&proposal.arguments, "type_id");
+            let name = str_arg(&proposal.arguments, "name");
+            let summary = opt_str(&proposal.arguments, "summary");
+            let content = opt_str(&proposal.arguments, "content");
+            match knowledge_entry_service::create_knowledge_entry(
+                connection,
+                CreateKnowledgeEntryInput {
+                    project_id,
+                    type_id,
+                    name,
+                    summary,
+                    content,
+                    custom_fields: None,
+                },
+            ) {
+                Ok(entry) => MutationExecution::executed(
+                    json!({ "ok": true, "entry_id": entry.id, "name": entry.name }),
+                    format!("Created knowledge entry \"{}\"", entry.name),
+                ),
+                Err(err) => failed_from(err),
+            }
+        }
+        "edit_chapter_content" => {
+            let chapter_id = str_arg(&proposal.arguments, "chapter_id");
+            let after = proposal
+                .arguments
+                .get("after")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let current = match chapter_service::get_chapter(connection, &chapter_id) {
+                Ok(chapter) => chapter,
+                Err(err) => return failed_from(err),
+            };
+            if current.project_id != project_id {
+                return MutationExecution::failed("PROJECT_ENTITY_MISMATCH", "chapter not in project");
+            }
+            let current_hash = sha256_hex(&current.content);
+            if let Some(expected_hash) = &proposal.preconditions.expected_content_hash {
+                if &current_hash != expected_hash {
+                    return MutationExecution::conflict(
+                        "chapter body changed since the proposal was created; not overwriting newer edits",
+                    );
+                }
+            }
+            if let Some(expected) = &proposal.preconditions.expected_updated_at {
+                if &current.updated_at != expected {
+                    return MutationExecution::conflict(
+                        "chapter was modified since the proposal was created; not overwriting newer edits",
+                    );
+                }
+            }
+            match chapter_service::save_chapter_content(
+                connection,
+                SaveChapterContentInput { id: chapter_id.clone(), content: after.clone() },
+            ) {
+                Ok(saved) => {
+                    // Read-back verify: stored content must match the proposed After.
+                    if sha256_hex(&saved.content) != sha256_hex(&after) {
+                        return MutationExecution::failed(
+                            "READBACK_MISMATCH",
+                            "chapter body read-back did not match the proposed content",
+                        );
+                    }
+                    MutationExecution::executed(
+                        json!({
+                            "ok": true,
+                            "chapter_id": saved.id,
+                            "updated_at": saved.updated_at,
+                            "content_chars": saved.content.chars().count(),
+                        }),
+                        "Chapter body updated",
+                    )
+                }
+                Err(err) => failed_from(err),
+            }
+        }
+        "delete_tag" => {
+            let id = str_arg(&proposal.arguments, "tag_id");
+            match tag_service::delete_tag(connection, &id) {
+                Ok(()) => MutationExecution::executed(
+                    json!({ "ok": true, "tag_id": id }),
+                    "Tag deleted",
+                ),
+                Err(err) => failed_from(err),
+            }
+        }
+        "delete_knowledge_entry" => {
+            let id = str_arg(&proposal.arguments, "entry_id");
+            if proposal.preconditions.expected_updated_at.is_some()
+                || proposal.preconditions.expected_content_hash.is_some()
+            {
+                match knowledge_entry_service::get_knowledge_entry(connection, &id) {
+                    Ok(entry) => {
+                        if let Some(expected) = &proposal.preconditions.expected_updated_at {
+                            if &entry.updated_at != expected {
+                                return MutationExecution::conflict(
+                                    "knowledge entry changed since the proposal was created",
+                                );
+                            }
+                        }
+                        if let Some(expected_hash) = &proposal.preconditions.expected_content_hash {
+                            if &entry_fingerprint(&entry) != expected_hash {
+                                return MutationExecution::conflict(
+                                    "knowledge entry changed since the proposal was created",
+                                );
+                            }
+                        }
+                    }
+                    Err(err) => return failed_from(err),
+                }
+            }
+            match knowledge_entry_service::delete_knowledge_entry(connection, &id) {
+                Ok(()) => MutationExecution::executed(
+                    json!({ "ok": true, "entry_id": id }),
+                    "Knowledge entry deleted",
+                ),
+                Err(err) => failed_from(err),
+            }
+        }
+        "delete_chapter" => {
+            let id = str_arg(&proposal.arguments, "chapter_id");
+            if proposal.preconditions.expected_updated_at.is_some()
+                || proposal.preconditions.expected_content_hash.is_some()
+            {
+                match chapter_service::get_chapter(connection, &id) {
+                    Ok(chapter) => {
+                        if let Some(expected) = &proposal.preconditions.expected_updated_at {
+                            if &chapter.updated_at != expected {
+                                return MutationExecution::conflict(
+                                    "chapter changed since the proposal was created",
+                                );
+                            }
+                        }
+                        if let Some(expected_hash) = &proposal.preconditions.expected_content_hash {
+                            if &chapter_fingerprint(&chapter) != expected_hash {
+                                return MutationExecution::conflict(
+                                    "chapter changed since the proposal was created",
+                                );
+                            }
+                        }
+                    }
+                    Err(err) => return failed_from(err),
+                }
+            }
+            match chapter_service::delete_chapter(connection, &id) {
+                Ok(()) => MutationExecution::executed(
+                    json!({ "ok": true, "chapter_id": id }),
+                    "Chapter deleted",
+                ),
+                Err(err) => failed_from(err),
+            }
+        }
+        "delete_project" => {
+            if let Some(expected) = &proposal.preconditions.expected_updated_at {
+                match project_service::get_project(connection, &project_id) {
+                    Ok(project) if &project.updated_at == expected => {}
+                    Ok(_) => {
+                        return MutationExecution::conflict(
+                            "project changed since the proposal was created",
+                        )
+                    }
+                    Err(err) => return failed_from(err),
+                }
+            }
+            match project_service::delete_project(connection, &project_id) {
+                Ok(()) => MutationExecution::executed(
+                    json!({ "ok": true, "project_id": project_id }),
+                    "Project deleted",
+                ),
+                Err(err) => failed_from(err),
+            }
+        }
+        other => MutationExecution::failed(
+            "UNKNOWN_TOOL",
+            format!("no mutating executor for '{other}'"),
+        ),
+    }
+}
+
+fn failed_from(err: AppError) -> MutationExecution {
+    let (code, message) = map_app_err(err);
+    MutationExecution::failed(code, message)
+}
+
+fn str_arg(arguments: &Value, key: &str) -> String {
+    arguments
+        .get(key)
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string()
+}
+
+fn opt_str(arguments: &Value, key: &str) -> Option<String> {
+    arguments.get(key).and_then(|v| v.as_str()).map(str::to_string)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ai::tool::build_default_agent_registry;
+    use crate::ai::tool::types::ToolId;
+    use crate::db::open_memory_migrated;
+    use crate::models::{
+        CreateChapterInput, CreateKnowledgeEntryInput, CreateProjectInput, CreateVolumeInput,
+        ProjectStatus,
+    };
+    use crate::services::{knowledge_type_service, project_service, volume_service};
+
+    fn setup() -> (Connection, String, String, String) {
+        let conn = open_memory_migrated().unwrap();
+        let project = project_service::create_project(
+            &conn,
+            CreateProjectInput {
+                name: "P".into(),
+                description: None,
+                status: Some(ProjectStatus::Active),
+            },
+        )
+        .unwrap();
+        let volume = volume_service::create_volume(
+            &conn,
+            CreateVolumeInput {
+                project_id: project.id.clone(),
+                title: "V".into(),
+                description: None,
+            },
+        )
+        .unwrap();
+        let chapter = chapter_service::create_chapter(
+            &conn,
+            CreateChapterInput {
+                project_id: project.id.clone(),
+                volume_id: volume.id,
+                title: "C".into(),
+                parent_id: None,
+            },
+        )
+        .unwrap();
+        let type_id = knowledge_type_service::list_knowledge_types(&conn, &project.id).unwrap()[0]
+            .id
+            .clone();
+        let entry = knowledge_entry_service::create_knowledge_entry(
+            &conn,
+            CreateKnowledgeEntryInput {
+                project_id: project.id.clone(),
+                type_id: type_id.clone(),
+                name: "E".into(),
+                summary: Some("s".into()),
+                content: Some("body".into()),
+                custom_fields: None,
+            },
+        )
+        .unwrap();
+        (conn, project.id, chapter.id, entry.id)
+    }
+
+    fn decl(tool: &str) -> ToolDeclaration {
+        build_default_agent_registry().get_str(tool).unwrap().clone()
+    }
+
+    fn call(tool: &str, args: Value) -> ToolCall {
+        ToolCall {
+            call_id: "c1".into(),
+            tool_id: ToolId::new(tool),
+            arguments: args,
+        }
+    }
+
+    #[test]
+    fn create_tag_proposal_then_execute() {
+        let (conn, project_id, _, _) = setup();
+        let proposal = prepare_proposal(
+            &conn,
+            &decl("create_tag"),
+            &call("create_tag", json!({"project_id": project_id, "name": "fantasy"})),
+            "t1",
+        )
+        .unwrap();
+        assert_eq!(proposal.status, ProposalStatus::Pending);
+        let mut accepted = proposal;
+        accepted.accept(false);
+        let exec = execute_mutating_tool(&conn, &accepted);
+        assert_eq!(exec.status, ProposalStatus::Executed);
+        let tags = tag_service::list_tags(&conn, &project_id).unwrap();
+        assert!(tags.iter().any(|t| t.name == "fantasy"));
+    }
+
+    #[test]
+    fn chapter_edit_conflict_when_body_changed() {
+        let (conn, project_id, chapter_id, _) = setup();
+        let proposal = prepare_proposal(
+            &conn,
+            &decl("edit_chapter_content"),
+            &call(
+                "edit_chapter_content",
+                json!({"project_id": project_id, "chapter_id": chapter_id, "after": "new body"}),
+            ),
+            "t1",
+        )
+        .unwrap();
+        // Simulate a concurrent user edit after the proposal was created.
+        chapter_service::save_chapter_content(
+            &conn,
+            SaveChapterContentInput { id: chapter_id.clone(), content: "user edited".into() },
+        )
+        .unwrap();
+        let mut accepted = proposal;
+        accepted.accept(false);
+        let exec = execute_mutating_tool(&conn, &accepted);
+        assert_eq!(exec.status, ProposalStatus::Conflict);
+        let chapter = chapter_service::get_chapter(&conn, &chapter_id).unwrap();
+        assert_eq!(chapter.content, "user edited");
+    }
+
+    #[test]
+    fn chapter_edit_applies_when_unchanged() {
+        let (conn, project_id, chapter_id, _) = setup();
+        let proposal = prepare_proposal(
+            &conn,
+            &decl("edit_chapter_content"),
+            &call(
+                "edit_chapter_content",
+                json!({"project_id": project_id, "chapter_id": chapter_id, "after": "new body"}),
+            ),
+            "t1",
+        )
+        .unwrap();
+        assert!(proposal.preconditions.expected_content_hash.is_some());
+        let mut accepted = proposal;
+        accepted.accept(false);
+        let exec = execute_mutating_tool(&conn, &accepted);
+        assert_eq!(exec.status, ProposalStatus::Executed);
+        let chapter = chapter_service::get_chapter(&conn, &chapter_id).unwrap();
+        assert_eq!(chapter.content, "new body");
+    }
+
+    #[test]
+    fn update_entry_conflict_when_updated_at_changed() {
+        let (conn, project_id, _, entry_id) = setup();
+        let proposal = prepare_proposal(
+            &conn,
+            &decl("update_knowledge_entry"),
+            &call(
+                "update_knowledge_entry",
+                json!({"project_id": project_id, "entry_id": entry_id, "summary": "new"}),
+            ),
+            "t1",
+        )
+        .unwrap();
+        let entry = knowledge_entry_service::get_knowledge_entry(&conn, &entry_id).unwrap();
+        knowledge_entry_service::update_knowledge_entry(
+            &conn,
+            UpdateKnowledgeEntryInput {
+                id: entry_id.clone(),
+                name: entry.name,
+                summary: "user changed".into(),
+                content: entry.content,
+                custom_fields: entry.custom_fields,
+            },
+        )
+        .unwrap();
+        let mut accepted = proposal;
+        accepted.accept(false);
+        let exec = execute_mutating_tool(&conn, &accepted);
+        assert_eq!(exec.status, ProposalStatus::Conflict);
+    }
+
+    #[test]
+    fn delete_chapter_proposal_has_preview() {
+        let (conn, project_id, chapter_id, _) = setup();
+        let proposal = prepare_proposal(
+            &conn,
+            &decl("delete_chapter"),
+            &call("delete_chapter", json!({"project_id": project_id, "chapter_id": chapter_id})),
+            "t1",
+        )
+        .unwrap();
+        assert!(proposal.preview.is_some());
+        let mut accepted = proposal;
+        accepted.accept(true);
+        let exec = execute_mutating_tool(&conn, &accepted);
+        assert_eq!(exec.status, ProposalStatus::Executed);
+        assert!(chapter_service::get_chapter(&conn, &chapter_id).is_err());
+    }
+}

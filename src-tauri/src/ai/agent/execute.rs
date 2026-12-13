@@ -1,0 +1,559 @@
+//! SAFE tool execution via existing Services only (Phase 7-E).
+
+use rusqlite::Connection;
+use serde_json::{json, Value};
+
+use super::budgets::{
+    enforce_json_byte_cap, truncate_chars, CHAPTER_CONTENT_ABS_MAX_CHARS,
+    CHAPTER_CONTENT_DEFAULT_CHARS, KNOWLEDGE_ENTRY_MAX_BYTES, TOOL_RESULT_MAX_BYTES,
+};
+use crate::ai::tool::types::{error_codes, ToolCall, ToolError, ToolResult};
+use crate::ai::tool::ToolDeclaration;
+use crate::error::AppError;
+use crate::services::{
+    chapter_service, knowledge_entry_service, project_service, search_service,
+};
+
+/// Execute one authorized SAFE tool. Caller must hold DB only for this call.
+pub fn execute_safe_tool(
+    connection: &Connection,
+    decl: &ToolDeclaration,
+    call: &ToolCall,
+) -> Result<ToolResult, ToolError> {
+    let payload = match decl.id.as_str() {
+        "list_projects" => exec_list_projects(connection, call)?,
+        "get_project" => exec_get_project(connection, call)?,
+        "search_project" => exec_search_project(connection, call)?,
+        "list_chapters" => exec_list_chapters(connection, call)?,
+        "get_chapter" => exec_get_chapter(connection, call)?,
+        "list_knowledge_entries" => exec_list_knowledge_entries(connection, call)?,
+        "get_knowledge_entry" => exec_get_knowledge_entry(connection, call)?,
+        other => {
+            return Err(ToolError::new(
+                &call.call_id,
+                error_codes::UNKNOWN_TOOL,
+                format!("no SAFE executor for '{other}'"),
+            ));
+        }
+    };
+
+    let (capped, _) = enforce_json_byte_cap(payload, TOOL_RESULT_MAX_BYTES);
+    Ok(ToolResult::success(&call.call_id, capped))
+}
+
+fn map_app_err(call_id: &str, err: AppError) -> ToolError {
+    let (code, message) = match &err {
+        AppError::NotFound(msg) => ("NOT_FOUND", msg.clone()),
+        AppError::Validation(msg) => (error_codes::INVALID_ARGUMENTS, msg.clone()),
+        other => ("TOOL_EXECUTION_FAILED", other.to_string()),
+    };
+    ToolError::new(call_id, code, message)
+}
+
+fn require_string_arg<'a>(call: &'a ToolCall, key: &str) -> Result<&'a str, ToolError> {
+    call.arguments
+        .get(key)
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            ToolError::new(
+                &call.call_id,
+                error_codes::INVALID_ARGUMENTS,
+                format!("{key} is required"),
+            )
+        })
+}
+
+fn exec_list_projects(connection: &Connection, call: &ToolCall) -> Result<Value, ToolError> {
+    let include_archived = call
+        .arguments
+        .get("include_archived")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let projects = project_service::list_projects(connection, include_archived)
+        .map_err(|e| map_app_err(&call.call_id, e))?;
+    let items: Vec<Value> = projects
+        .into_iter()
+        .map(|p| {
+            json!({
+                "id": p.id,
+                "name": p.name,
+                "status": p.status,
+                "created_at": p.created_at,
+                "updated_at": p.updated_at,
+            })
+        })
+        .collect();
+    Ok(json!({ "projects": items }))
+}
+
+fn exec_get_project(connection: &Connection, call: &ToolCall) -> Result<Value, ToolError> {
+    let project_id = require_string_arg(call, "project_id")?;
+    let p = project_service::get_project(connection, project_id)
+        .map_err(|e| map_app_err(&call.call_id, e))?;
+    Ok(json!({
+        "id": p.id,
+        "name": p.name,
+        "status": p.status,
+        "created_at": p.created_at,
+        "updated_at": p.updated_at,
+    }))
+}
+
+fn exec_search_project(connection: &Connection, call: &ToolCall) -> Result<Value, ToolError> {
+    let project_id = require_string_arg(call, "project_id")?;
+    let query = require_string_arg(call, "query")?;
+    let type_id = call
+        .arguments
+        .get("type_id")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let tag_id = call
+        .arguments
+        .get("tag_id")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let hits = search_service::search_project(connection, project_id, query, type_id, tag_id)
+        .map_err(|e| map_app_err(&call.call_id, e))?;
+    let items: Vec<Value> = hits
+        .into_iter()
+        .take(25)
+        .map(|h| match h {
+            crate::models::SearchHit::Chapter {
+                id,
+                project_id,
+                title,
+                matched_fields,
+                ..
+            } => json!({
+                "kind": "chapter",
+                "id": id,
+                "project_id": project_id,
+                "title": title,
+                "matched_fields": matched_fields,
+            }),
+            crate::models::SearchHit::KnowledgeEntry {
+                id,
+                project_id,
+                name,
+                summary,
+                matched_fields,
+                ..
+            } => json!({
+                "kind": "knowledge_entry",
+                "id": id,
+                "project_id": project_id,
+                "title": name,
+                "summary": summary,
+                "matched_fields": matched_fields,
+            }),
+        })
+        .collect();
+    Ok(json!({ "hits": items }))
+}
+
+fn exec_list_chapters(connection: &Connection, call: &ToolCall) -> Result<Value, ToolError> {
+    let project_id = require_string_arg(call, "project_id")?;
+    let chapters = chapter_service::list_chapters(connection, project_id)
+        .map_err(|e| map_app_err(&call.call_id, e))?;
+    let items: Vec<Value> = chapters
+        .into_iter()
+        .map(|c| {
+            json!({
+                "id": c.id,
+                "project_id": c.project_id,
+                "volume_id": c.volume_id,
+                "title": c.title,
+                "sort_order": c.sort_order,
+                "status": c.status,
+                "word_count": c.word_count,
+            })
+        })
+        .collect();
+    Ok(json!({ "chapters": items }))
+}
+
+fn exec_get_chapter(connection: &Connection, call: &ToolCall) -> Result<Value, ToolError> {
+    let project_id = require_string_arg(call, "project_id")?;
+    let chapter_id = require_string_arg(call, "chapter_id")?;
+    let chapter = chapter_service::get_chapter(connection, chapter_id)
+        .map_err(|e| map_app_err(&call.call_id, e))?;
+    if chapter.project_id != project_id {
+        return Err(ToolError::new(
+            &call.call_id,
+            "PROJECT_ENTITY_MISMATCH",
+            "chapter does not belong to the requested project",
+        ));
+    }
+
+    let include_content = call
+        .arguments
+        .get("include_content")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+
+    let mut body = json!({
+        "id": chapter.id,
+        "project_id": chapter.project_id,
+        "volume_id": chapter.volume_id,
+        "title": chapter.title,
+        "sort_order": chapter.sort_order,
+        "status": chapter.status,
+        "word_count": chapter.word_count,
+        "updated_at": chapter.updated_at,
+    });
+
+    if include_content {
+        let requested = call
+            .arguments
+            .get("max_content_chars")
+            .and_then(|v| v.as_u64())
+            .map(|n| n as usize)
+            .unwrap_or(CHAPTER_CONTENT_DEFAULT_CHARS);
+        let max_chars = requested
+            .clamp(1, CHAPTER_CONTENT_ABS_MAX_CHARS);
+        let (excerpt, truncated) = truncate_chars(&chapter.content, max_chars);
+        let content_chars = excerpt.chars().count();
+        body.as_object_mut().unwrap().insert(
+            "content".into(),
+            Value::String(excerpt),
+        );
+        body.as_object_mut().unwrap().insert(
+            "content_truncated".into(),
+            Value::Bool(truncated),
+        );
+        body.as_object_mut().unwrap().insert(
+            "content_chars".into(),
+            json!(content_chars),
+        );
+    }
+
+    Ok(body)
+}
+
+fn exec_list_knowledge_entries(
+    connection: &Connection,
+    call: &ToolCall,
+) -> Result<Value, ToolError> {
+    let project_id = require_string_arg(call, "project_id")?;
+    let type_id = call
+        .arguments
+        .get("type_id")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let entries =
+        knowledge_entry_service::list_knowledge_entries(connection, project_id, type_id, None)
+            .map_err(|e| map_app_err(&call.call_id, e))?;
+    let items: Vec<Value> = entries
+        .into_iter()
+        .map(|e| {
+            // Metadata-oriented list: omit bulky custom_fields dumps.
+            json!({
+                "id": e.id,
+                "project_id": e.project_id,
+                "type_id": e.type_id,
+                "name": e.name,
+                "summary": e.summary,
+            })
+        })
+        .collect();
+    Ok(json!({ "entries": items }))
+}
+
+fn exec_get_knowledge_entry(connection: &Connection, call: &ToolCall) -> Result<Value, ToolError> {
+    let project_id = require_string_arg(call, "project_id")?;
+    let entry_id = require_string_arg(call, "entry_id")?;
+    let entry = knowledge_entry_service::get_knowledge_entry(connection, entry_id)
+        .map_err(|e| map_app_err(&call.call_id, e))?;
+    if entry.project_id != project_id {
+        return Err(ToolError::new(
+            &call.call_id,
+            "PROJECT_ENTITY_MISMATCH",
+            "knowledge entry does not belong to the requested project",
+        ));
+    }
+
+    let mut truncated = false;
+    let mut content = entry.content.clone();
+    let mut custom_fields = entry.custom_fields.clone();
+    let mut summary = entry.summary.clone();
+
+    // Fit under knowledge budget by truncating largest text fields first.
+    let mut probe = json!({
+        "id": entry.id,
+        "project_id": entry.project_id,
+        "type_id": entry.type_id,
+        "name": entry.name,
+        "summary": summary,
+        "content": content,
+        "custom_fields": custom_fields,
+    });
+    let mut encoded = serde_json::to_vec(&probe).unwrap_or_default();
+    if encoded.len() > KNOWLEDGE_ENTRY_MAX_BYTES {
+        truncated = true;
+        // Progressive truncation of content then custom_fields then summary.
+        let (c, _) = truncate_chars(&content, 2_000);
+        content = c;
+        let (cf, _) = truncate_chars(&custom_fields, 2_000);
+        custom_fields = cf;
+        let (s, _) = truncate_chars(&summary, 500);
+        summary = s;
+        probe = json!({
+            "id": entry.id,
+            "project_id": entry.project_id,
+            "type_id": entry.type_id,
+            "name": entry.name,
+            "summary": summary,
+            "content": content,
+            "custom_fields": custom_fields,
+            "truncated": true,
+        });
+        encoded = serde_json::to_vec(&probe).unwrap_or_default();
+        if encoded.len() > KNOWLEDGE_ENTRY_MAX_BYTES {
+            let (c2, _) = truncate_chars(&content, 400);
+            let (cf2, _) = truncate_chars(&custom_fields, 400);
+            probe = json!({
+                "id": entry.id,
+                "project_id": entry.project_id,
+                "type_id": entry.type_id,
+                "name": entry.name,
+                "summary": truncate_chars(&summary, 200).0,
+                "content": c2,
+                "custom_fields": cf2,
+                "truncated": true,
+            });
+        }
+    }
+
+    if truncated {
+        if let Some(obj) = probe.as_object_mut() {
+            obj.insert("truncated".into(), Value::Bool(true));
+        }
+    } else if let Some(obj) = probe.as_object_mut() {
+        obj.insert("truncated".into(), Value::Bool(false));
+    }
+
+    Ok(probe)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ai::tool::types::{RiskTier, ScopeClass, ToolDeclaration, ToolId};
+    use crate::db::open_memory_migrated;
+    use crate::models::{
+        CreateChapterInput, CreateKnowledgeEntryInput, CreateProjectInput, CreateVolumeInput,
+        ProjectStatus, SaveChapterContentInput,
+    };
+    use crate::services::{knowledge_type_service, project_service, volume_service};
+
+    fn chapter_decl() -> ToolDeclaration {
+        ToolDeclaration {
+            id: ToolId::new("get_chapter"),
+            name: "get_chapter".into(),
+            description: "t".into(),
+            parameters: json!({}),
+            risk_tier: RiskTier::Safe,
+            scope_class: ScopeClass::ProjectContent,
+            requires_project: true,
+        }
+    }
+
+    #[test]
+    fn chapter_content_truncated_and_marked() {
+        let conn = open_memory_migrated().expect("db");
+        let project = project_service::create_project(
+            &conn,
+            CreateProjectInput {
+                name: "P".into(),
+                description: None,
+                status: Some(ProjectStatus::Active),
+            },
+        )
+        .unwrap();
+        let volume = volume_service::create_volume(
+            &conn,
+            CreateVolumeInput {
+                project_id: project.id.clone(),
+                title: "V".into(),
+                description: None,
+            },
+        )
+        .unwrap();
+        let long = "字".repeat(5_000);
+        let chapter = chapter_service::create_chapter(
+            &conn,
+            CreateChapterInput {
+                project_id: project.id.clone(),
+                volume_id: volume.id,
+                title: "C".into(),
+                parent_id: None,
+            },
+        )
+        .unwrap();
+        chapter_service::save_chapter_content(
+            &conn,
+            SaveChapterContentInput {
+                id: chapter.id.clone(),
+                content: long,
+            },
+        )
+        .unwrap();
+
+        let call = ToolCall {
+            call_id: "c1".into(),
+            tool_id: ToolId::new("get_chapter"),
+            arguments: json!({
+                "project_id": project.id,
+                "chapter_id": chapter.id,
+                "include_content": true,
+                "max_content_chars": 100
+            }),
+        };
+        let result = execute_safe_tool(&conn, &chapter_decl(), &call).unwrap();
+        assert_eq!(result.payload["content_truncated"], true);
+        assert_eq!(result.payload["content_chars"], 100);
+        assert_eq!(
+            result.payload["content"].as_str().unwrap().chars().count(),
+            100
+        );
+    }
+
+    #[test]
+    fn chapter_wrong_project_rejected() {
+        let conn = open_memory_migrated().expect("db");
+        let a = project_service::create_project(
+            &conn,
+            CreateProjectInput {
+                name: "A".into(),
+                description: None,
+                status: Some(ProjectStatus::Active),
+            },
+        )
+        .unwrap();
+        let b = project_service::create_project(
+            &conn,
+            CreateProjectInput {
+                name: "B".into(),
+                description: None,
+                status: Some(ProjectStatus::Active),
+            },
+        )
+        .unwrap();
+        let volume = volume_service::create_volume(
+            &conn,
+            CreateVolumeInput {
+                project_id: a.id.clone(),
+                title: "V".into(),
+                description: None,
+            },
+        )
+        .unwrap();
+        let chapter = chapter_service::create_chapter(
+            &conn,
+            CreateChapterInput {
+                project_id: a.id,
+                volume_id: volume.id,
+                title: "C".into(),
+                parent_id: None,
+            },
+        )
+        .unwrap();
+        let call = ToolCall {
+            call_id: "c1".into(),
+            tool_id: ToolId::new("get_chapter"),
+            arguments: json!({
+                "project_id": b.id,
+                "chapter_id": chapter.id,
+                "include_content": false
+            }),
+        };
+        let err = execute_safe_tool(&conn, &chapter_decl(), &call).unwrap_err();
+        assert_eq!(err.code, "PROJECT_ENTITY_MISMATCH");
+    }
+
+    #[test]
+    fn archived_project_safe_read_ok() {
+        let conn = open_memory_migrated().expect("db");
+        let project = project_service::create_project(
+            &conn,
+            CreateProjectInput {
+                name: "Arch".into(),
+                description: None,
+                status: Some(ProjectStatus::Active),
+            },
+        )
+        .unwrap();
+        project_service::archive_project(&conn, &project.id).unwrap();
+        let call = ToolCall {
+            call_id: "c1".into(),
+            tool_id: ToolId::new("get_project"),
+            arguments: json!({ "project_id": project.id }),
+        };
+        let decl = ToolDeclaration {
+            id: ToolId::new("get_project"),
+            name: "get_project".into(),
+            description: "t".into(),
+            parameters: json!({}),
+            risk_tier: RiskTier::Safe,
+            scope_class: ScopeClass::GlobalMetadata,
+            requires_project: false,
+        };
+        let result = execute_safe_tool(&conn, &decl, &call).unwrap();
+        assert_eq!(result.payload["id"], project.id);
+    }
+
+    #[test]
+    fn knowledge_entry_sets_truncated_flag() {
+        let conn = open_memory_migrated().expect("db");
+        let project = project_service::create_project(
+            &conn,
+            CreateProjectInput {
+                name: "P".into(),
+                description: None,
+                status: Some(ProjectStatus::Active),
+            },
+        )
+        .unwrap();
+        let types = knowledge_type_service::list_knowledge_types(&conn, &project.id).unwrap();
+        let type_id = types[0].id.clone();
+        let huge = "x".repeat(20_000);
+        let entry = knowledge_entry_service::create_knowledge_entry(
+            &conn,
+            CreateKnowledgeEntryInput {
+                project_id: project.id.clone(),
+                type_id,
+                name: "E".into(),
+                summary: Some(huge.clone()),
+                content: Some(huge),
+                custom_fields: None,
+            },
+        )
+        .unwrap();
+        let call = ToolCall {
+            call_id: "c1".into(),
+            tool_id: ToolId::new("get_knowledge_entry"),
+            arguments: json!({
+                "project_id": project.id,
+                "entry_id": entry.id
+            }),
+        };
+        let decl = ToolDeclaration {
+            id: ToolId::new("get_knowledge_entry"),
+            name: "get_knowledge_entry".into(),
+            description: "t".into(),
+            parameters: json!({}),
+            risk_tier: RiskTier::Safe,
+            scope_class: ScopeClass::ProjectContent,
+            requires_project: true,
+        };
+        let result = execute_safe_tool(&conn, &decl, &call).unwrap();
+        assert_eq!(result.payload["truncated"], true);
+        let bytes = serde_json::to_vec(&result.payload).unwrap();
+        assert!(bytes.len() <= TOOL_RESULT_MAX_BYTES);
+    }
+}

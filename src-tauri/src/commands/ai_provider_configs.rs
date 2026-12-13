@@ -33,6 +33,7 @@ pub fn create_ai_provider_config(
     display_name: String,
     base_url: String,
     model: String,
+    supports_tools: Option<bool>,
 ) -> Result<AiProviderConfigDto, CommandError> {
     Ok(create_ai_provider_config_inner(
         &db,
@@ -41,6 +42,7 @@ pub fn create_ai_provider_config(
             display_name,
             base_url,
             model,
+            supports_tools: supports_tools.unwrap_or(false),
         },
     )?)
 }
@@ -53,6 +55,7 @@ pub fn update_ai_provider_config(
     display_name: String,
     base_url: String,
     model: String,
+    supports_tools: Option<bool>,
 ) -> Result<AiProviderConfigDto, CommandError> {
     Ok(update_ai_provider_config_inner(
         &db,
@@ -62,6 +65,7 @@ pub fn update_ai_provider_config(
             display_name,
             base_url,
             model,
+            supports_tools: supports_tools.unwrap_or(false),
         },
     )?)
 }
@@ -272,6 +276,7 @@ mod tests {
             display_name: name.to_string(),
             base_url: "https://example.com".to_string(),
             model: "test-model".to_string(),
+            supports_tools: false,
         }
     }
 

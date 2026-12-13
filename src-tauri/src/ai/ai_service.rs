@@ -721,6 +721,7 @@ mod tests {
                 display_name: "Test Provider".to_string(),
                 base_url: "https://api.example.com".to_string(),
                 model: "gpt-test".to_string(),
+                supports_tools: false,
             },
         )
         .expect("create provider");
@@ -1630,6 +1631,7 @@ mod tests {
                     display_name: "Diag Provider".to_string(),
                     base_url: url_marker.to_string(),
                     model: "gpt-diag".to_string(),
+                    supports_tools: false,
                 },
             )
             .expect("provider");

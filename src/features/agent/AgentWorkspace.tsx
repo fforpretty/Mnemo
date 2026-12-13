@@ -8,13 +8,25 @@ import {
   type KeyboardEvent,
 } from "react";
 import { useT } from "../../i18n";
+import {
+  agentCancelTask,
+  agentConfirmProposal,
+  agentNotifyBindCleared,
+  agentNotifyRestoreSucceeded,
+  agentRejectProposal,
+  agentStartTask,
+} from "../../services/agentRuntime";
+import type { AgentProposalView, AgentTaskSnapshot } from "../../types/agent";
+import { AgentProposalCard } from "./AgentProposalCard";
 import { askAiAboutProject } from "../../services/aiService";
+import { listAiProviderConfigs } from "../../services/aiProviders";
 import { getProject } from "../../services/projects";
 import {
   searchProject,
   type SearchHit,
 } from "../../services/search";
-import type { AiSource } from "../../types/aiAsk";
+import type { AiSource, AiSourceType } from "../../types/aiAsk";
+import { AppError } from "../../services/errors";
 import { formatSearchError } from "../search/searchError";
 import {
   canStartSourceNavigation,
@@ -117,6 +129,12 @@ export const AgentWorkspace = forwardRef<
   );
   const [navigationErrorKind, setNavigationErrorKind] =
     useState<AskAiNavErrorKind | null>(null);
+  const [toolsSupported, setToolsSupported] = useState(false);
+  const [journalSummary, setJournalSummary] = useState<string | null>(null);
+  const [pendingProposal, setPendingProposal] =
+    useState<AgentProposalView | null>(null);
+  const [proposalBusy, setProposalBusy] = useState(false);
+  const [proposalError, setProposalError] = useState<string | null>(null);
 
   const searchRequestIdRef = useRef(0);
   const askRequestIdRef = useRef(0);
@@ -170,7 +188,23 @@ export const AgentWorkspace = forwardRef<
     setHasAsked(false);
     setNavigatingSourceId(null);
     setNavigationErrorKind(null);
+    setJournalSummary(null);
+    setPendingProposal(null);
+    setProposalBusy(false);
+    setProposalError(null);
   }
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const configs = await listAiProviderConfigs();
+        const enabled = configs.find((c) => c.enabled);
+        setToolsSupported(Boolean(enabled?.supports_tools));
+      } catch {
+        setToolsSupported(false);
+      }
+    })();
+  }, [restoreGeneration]);
 
   useEffect(() => {
     const previousBound = previousBoundRef.current;
@@ -180,6 +214,8 @@ export const AgentWorkspace = forwardRef<
       previousBound !== undefined &&
       shouldResetProjectResultsOnBoundChange(previousBound, projectId)
     ) {
+      void agentCancelTask();
+      void agentNotifyBindCleared();
       resetProjectResults();
     }
 
@@ -243,6 +279,7 @@ export const AgentWorkspace = forwardRef<
     }
 
     setGlobalTranscript((prev) => clearGlobalTranscript(prev));
+    void agentNotifyRestoreSucceeded();
     // Bound A→null also resets Project Results via the projectId effect; when
     // bound was already null that path is a no-op, so clear UI + gens here too.
     resetProjectResults();
@@ -361,12 +398,113 @@ export const AgentWorkspace = forwardRef<
     scheduleSearch(value);
   }
 
-  function submitAsk() {
-    const trimmed = query.trim();
-    const boundId = projectIdRef.current;
-    if (!canInvokeProjectScopedAgentApis(boundId)) {
+  function mapAgentSources(
+    sources: { kind: string; id: string; title: string }[],
+  ): AiSource[] {
+    const out: AiSource[] = [];
+    for (const source of sources) {
+      if (source.kind !== "chapter" && source.kind !== "knowledge_entry") {
+        continue;
+      }
+      out.push({
+        source_type: source.kind as AiSourceType,
+        source_id: source.id,
+        title: source.title,
+      });
+    }
+    return out;
+  }
+
+  function applyAgentSnapshot(snap: AgentTaskSnapshot) {
+    const toolCount = snap.journal.filter(
+      (e) => e.kind === "tool_result" || e.kind === "tool_error",
+    ).length;
+    setJournalSummary(
+      toolCount > 0
+        ? t("agent.workspace.journalTools", { count: String(toolCount) })
+        : null,
+    );
+    setPendingProposal(snap.pending_proposal ?? null);
+    if (snap.status === "succeeded") {
+      setAnswer(snap.answer ?? "");
+      setSources(mapAgentSources(snap.sources));
+      setAskError(null);
+    } else if (snap.status === "awaiting_confirmation") {
+      setAskError(null);
+    } else if (snap.status === "failed" || snap.status === "cancelled") {
+      setAnswer(snap.answer ?? "");
+      setSources(mapAgentSources(snap.sources));
+      setAskError(
+        new AppError(
+          snap.error_code ?? "AGENT_FAILED",
+          snap.error_message ?? "Agent task failed",
+        ),
+      );
+    }
+    setAskLoading(false);
+  }
+
+  function proposalStillCurrent(requestId: number): boolean {
+    return shouldApplyAgentResult({
+      requestId,
+      currentRequestId: askRequestIdRef.current,
+      requestScope: resolveCurrentAgentRequestScope(projectIdRef.current),
+      currentScope: currentScope(),
+    });
+  }
+
+  async function handleConfirmProposal(strong: boolean) {
+    const proposal = pendingProposal;
+    if (!proposal) {
       return;
     }
+    setProposalBusy(true);
+    setProposalError(null);
+    try {
+      const snap = await agentConfirmProposal({
+        proposalId: proposal.proposal_id,
+        strong,
+      });
+      if (!proposalStillCurrent(snap.request_id)) {
+        return;
+      }
+      applyAgentSnapshot(snap);
+    } catch (err) {
+      setProposalError(
+        err instanceof Error ? err.message : t("agent.proposal.failed"),
+      );
+    } finally {
+      setProposalBusy(false);
+    }
+  }
+
+  async function handleRejectProposal() {
+    const proposal = pendingProposal;
+    if (!proposal) {
+      return;
+    }
+    setProposalBusy(true);
+    setProposalError(null);
+    try {
+      const snap = await agentRejectProposal({
+        proposalId: proposal.proposal_id,
+      });
+      if (!proposalStillCurrent(snap.request_id)) {
+        return;
+      }
+      applyAgentSnapshot(snap);
+    } catch (err) {
+      setProposalError(
+        err instanceof Error ? err.message : t("agent.proposal.failed"),
+      );
+    } finally {
+      setProposalBusy(false);
+    }
+  }
+
+  function submitAgentOrAsk() {
+    const trimmed = query.trim();
+    const boundId = projectIdRef.current;
     if (
       !canSubmitAskAi(trimmed, askLoading) ||
       !canStartSourceNavigation({
@@ -377,19 +515,57 @@ export const AgentWorkspace = forwardRef<
       return;
     }
 
-    const requestScope = projectRequestScope(boundId);
+    // Unbound + no tools: do not call Ask; show clear guidance.
+    if (!canInvokeProjectScopedAgentApis(boundId) && !toolsSupported) {
+      setHasAsked(true);
+      setAskError(
+        new AppError(
+          "AGENT_TOOLS_UNSUPPORTED",
+          t("agent.workspace.toolsUnsupportedUnbound"),
+        ),
+      );
+      setAnswer("");
+      setSources([]);
+      setJournalSummary(null);
+      return;
+    }
+
     const requestId = ++askRequestIdRef.current;
+    const requestScope = resolveCurrentAgentRequestScope(boundId);
+
     setAskLoading(true);
     setAskError(null);
     setNavigationErrorKind(null);
     setAnswer("");
     setSources([]);
+    setJournalSummary(null);
     setHasAsked(true);
 
     void (async () => {
       try {
+        if (toolsSupported) {
+          const snap = await agentStartTask({
+            requestId,
+            boundProjectId: boundId,
+            userMessage: trimmed,
+          });
+          if (
+            !shouldApplyAgentResult({
+              requestId,
+              currentRequestId: askRequestIdRef.current,
+              requestScope,
+              currentScope: currentScope(),
+            })
+          ) {
+            return;
+          }
+          applyAgentSnapshot(snap);
+          return;
+        }
+
+        // Tools unsupported + bound → Phase 5 Ask.
         const result = await askAiAboutProject({
-          projectId: boundId,
+          projectId: boundId as string,
           question: trimmed,
         });
         if (
@@ -426,13 +602,13 @@ export const AgentWorkspace = forwardRef<
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    submitAsk();
+    submitAgentOrAsk();
   }
 
   function handleInputKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
-      submitAsk();
+      submitAgentOrAsk();
     }
   }
 
@@ -467,8 +643,10 @@ export const AgentWorkspace = forwardRef<
     }
   }
 
+  const canSubmitUnboundTools = !projectBound && toolsSupported;
   const submitEnabled =
-    projectBound &&
+    pendingProposal === null &&
+    (projectBound || canSubmitUnboundTools) &&
     canSubmitAskAi(query, askLoading) &&
     canStartSourceNavigation({
       askLoading: false,
@@ -527,30 +705,42 @@ export const AgentWorkspace = forwardRef<
         ) : !query.trim() && !hasAsked ? (
           <p className="status">{t("agent.workspace.hint")}</p>
         ) : null}
+        {journalSummary ? (
+          <p className="status status--ok">{journalSummary}</p>
+        ) : null}
+        {pendingProposal ? (
+          <AgentProposalCard
+            proposal={pendingProposal}
+            busy={proposalBusy}
+            error={proposalError}
+            onConfirm={(strong) => void handleConfirmProposal(strong)}
+            onReject={() => void handleRejectProposal()}
+          />
+        ) : null}
         {projectBound ? (
-          <>
-            <AgentSearchHits
-              query={query}
-              loading={searchLoading}
-              error={searchError}
-              hasSearched={hasSearched}
-              results={results}
-              formatError={formatSearchError}
-              onSelect={onSelectSearchHit}
-            />
-            <AgentAskTranscript
-              loading={askLoading}
-              error={askError}
-              hasAsked={hasAsked}
-              answer={answer}
-              sources={sources}
-              navigatingSourceId={navigatingSourceId}
-              navigationErrorKind={navigationErrorKind}
-              sourcesInteractive={sourcesInteractive}
-              formatError={formatAskAiError}
-              onOpenSource={(source) => void handleOpenSource(source)}
-            />
-          </>
+          <AgentSearchHits
+            query={query}
+            loading={searchLoading}
+            error={searchError}
+            hasSearched={hasSearched}
+            results={results}
+            formatError={formatSearchError}
+            onSelect={onSelectSearchHit}
+          />
+        ) : null}
+        {projectBound || hasAsked ? (
+          <AgentAskTranscript
+            loading={askLoading}
+            error={askError}
+            hasAsked={hasAsked}
+            answer={answer}
+            sources={sources}
+            navigatingSourceId={navigatingSourceId}
+            navigationErrorKind={navigationErrorKind}
+            sourcesInteractive={sourcesInteractive}
+            formatError={formatAskAiError}
+            onOpenSource={(source) => void handleOpenSource(source)}
+          />
         ) : null}
       </div>
 
@@ -561,9 +751,7 @@ export const AgentWorkspace = forwardRef<
             ref={inputRef}
             rows={3}
             value={query}
-            disabled={
-              !projectBound || askLoading || navigatingSourceId !== null
-            }
+            disabled={askLoading || navigatingSourceId !== null}
             onChange={(event) => handleQueryChange(event.target.value)}
             onKeyDown={handleInputKeyDown}
             placeholder={
@@ -580,7 +768,9 @@ export const AgentWorkspace = forwardRef<
             className="button--primary"
             disabled={!submitEnabled}
           >
-            {askLoading ? t("askAi.asking") : t("askAi.ask")}
+            {askLoading
+              ? t("agent.workspace.submitting")
+              : t("agent.workspace.submit")}
           </button>
         </div>
       </form>

@@ -48,6 +48,33 @@ pub struct ChatCompletionResult {
     pub finish_reason: Option<String>,
 }
 
+/// Single Chat Completions turn that may include tools (Phase 7-D).
+/// Does **not** execute tools or loop. Ask path continues to use [`ChatCompletionRequest`].
+///
+/// Tool-calling enablement is **not** a field here — it comes from the adapter's
+/// trusted [`crate::ai::tool::ProviderToolCapability`] (default: unsupported).
+#[derive(Debug, Clone)]
+pub struct ChatCompletionTurnRequest {
+    pub base_url: String,
+    pub model: String,
+    pub api_key: String,
+    /// OpenAI-shaped message objects (system/user/assistant/tool).
+    pub messages: Vec<Value>,
+    /// OpenAI `tools` array from `declarations_to_openai_tools`, or None.
+    /// Ignored (and rejected) when the adapter capability does not support tools.
+    pub tools: Option<Value>,
+    /// e.g. `"auto"` / `"none"`; ignored when tools are not sent.
+    pub tool_choice: Option<String>,
+}
+
+/// Parsed single-turn response. `tool_calls` are requests only — not executed here.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChatCompletionTurnResult {
+    pub content: Option<String>,
+    pub tool_calls: Vec<crate::ai::tool::ToolCall>,
+    pub finish_reason: Option<String>,
+}
+
 /// Builds `POST {base_url}/v1/chat/completions` without duplicating a trailing `/v1`.
 ///
 /// `base_url` is expected to already satisfy B3-a `normalize_base_url` rules
@@ -64,6 +91,8 @@ pub struct ChatCompletionsAdapter {
     /// When true (default), disables ureq env-proxy probing even if the
     /// `proxy-from-env` feature were enabled later.
     disable_env_proxy: bool,
+    /// Trusted tool capability. Default: unsupported. Not taken from request JSON.
+    tool_capability: crate::ai::tool::ProviderToolCapability,
 }
 
 impl Default for ChatCompletionsAdapter {
@@ -71,6 +100,7 @@ impl Default for ChatCompletionsAdapter {
         Self {
             timeout: DEFAULT_REQUEST_TIMEOUT,
             disable_env_proxy: true,
+            tool_capability: crate::ai::tool::ProviderToolCapability::UNSUPPORTED,
         }
     }
 }
@@ -95,6 +125,20 @@ impl ChatCompletionsAdapter {
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
         self
+    }
+
+    /// Set trusted tool-calling capability (from Settings / internal wiring only).
+    /// Does not infer from model names. Default remains unsupported.
+    pub fn with_tool_capability(
+        mut self,
+        capability: crate::ai::tool::ProviderToolCapability,
+    ) -> Self {
+        self.tool_capability = capability;
+        self
+    }
+
+    pub fn tool_capability(&self) -> crate::ai::tool::ProviderToolCapability {
+        self.tool_capability
     }
 
     pub fn complete(
@@ -161,6 +205,108 @@ impl ChatCompletionsAdapter {
         let bytes = read_body_capped(response)?;
         let value: Value = serde_json::from_slice(&bytes).map_err(|_| AppError::AiProtocol)?;
         parse_chat_completion_value(&value)
+    }
+
+    /// Single structured turn with optional tools. Does not execute ToolCalls or loop.
+    ///
+    /// Tool enablement comes from [`Self::tool_capability`] (trusted), not the request.
+    /// When tools are unsupported: refuses to send `tools`, and rejects non-empty
+    /// response `tool_calls`. When supported: parses + validates calls via `registry`
+    /// against the offered tool set (existence + schema). Never dispatches Services.
+    pub fn complete_turn(
+        &self,
+        request: &ChatCompletionTurnRequest,
+        registry: &crate::ai::tool::ToolRegistry,
+    ) -> Result<ChatCompletionTurnResult, AppError> {
+        if request.api_key.trim().is_empty() {
+            return Err(AppError::Validation("api_key is required".to_string()));
+        }
+        if request.model.trim().is_empty() {
+            return Err(AppError::Validation("model is required".to_string()));
+        }
+        if request.messages.is_empty() {
+            return Err(AppError::Validation(
+                "messages must not be empty".to_string(),
+            ));
+        }
+
+        let tools_ok = self.tool_capability.supports_tools();
+        if request.tools.is_some() && !tools_ok {
+            return Err(AppError::Validation(
+                "tools were supplied but provider tool capability is unsupported".to_string(),
+            ));
+        }
+
+        let offered_ids = if tools_ok {
+            match &request.tools {
+                Some(tools) => crate::ai::tool::offered_tool_ids_from_openai_tools(tools)
+                    .map_err(|_| AppError::Validation("invalid tools payload".to_string()))?,
+                None => std::collections::HashSet::new(),
+            }
+        } else {
+            std::collections::HashSet::new()
+        };
+
+        let url = chat_completions_url(&request.base_url);
+        if url.contains('@') {
+            return Err(AppError::Validation(
+                "chat completions URL must not include userinfo".to_string(),
+            ));
+        }
+
+        let mut body = json!({
+            "model": request.model,
+            "messages": request.messages,
+            "stream": false,
+            "temperature": DEFAULT_TEMPERATURE,
+            "max_tokens": DEFAULT_MAX_TOKENS,
+        });
+        // Only attach tools when trusted capability allows it.
+        if tools_ok {
+            if let Some(tools) = &request.tools {
+                body.as_object_mut()
+                    .ok_or_else(|| AppError::Internal("chat body must be object".to_string()))?
+                    .insert("tools".to_string(), tools.clone());
+                if let Some(choice) = &request.tool_choice {
+                    body.as_object_mut()
+                        .unwrap()
+                        .insert("tool_choice".to_string(), Value::String(choice.clone()));
+                }
+            }
+        }
+
+        let body_bytes = serde_json::to_vec(&body)
+            .map_err(|_| AppError::Internal("failed to serialize chat turn request".to_string()))?;
+
+        let agent = self.build_agent()?;
+        let auth_header = format!("Bearer {}", request.api_key);
+
+        let response = match agent
+            .post(&url)
+            .set("Authorization", &auth_header)
+            .set("Content-Type", "application/json")
+            .set("Accept", "application/json")
+            .send_bytes(&body_bytes)
+        {
+            Ok(response) => response,
+            Err(ureq::Error::Status(status, response)) => {
+                let _ = read_body_capped(response);
+                return Err(map_http_status(status));
+            }
+            Err(ureq::Error::Transport(transport)) => {
+                return Err(map_transport_error(&transport));
+            }
+        };
+
+        let status = response.status();
+        if !(200..300).contains(&status) {
+            let _ = read_body_capped(response);
+            return Err(map_http_status(status));
+        }
+
+        let bytes = read_body_capped(response)?;
+        let value: Value = serde_json::from_slice(&bytes).map_err(|_| AppError::AiProtocol)?;
+        finish_chat_completion_turn(&value, tools_ok, registry, &offered_ids)
     }
 
     fn build_agent(&self) -> Result<ureq::Agent, AppError> {
@@ -242,6 +388,62 @@ fn parse_chat_completion_value(value: &Value) -> Result<ChatCompletionResult, Ap
         content,
         finish_reason,
     })
+}
+
+fn parse_chat_completion_turn_value(value: &Value) -> Result<ChatCompletionTurnResult, AppError> {
+    let choices = value
+        .get("choices")
+        .and_then(|c| c.as_array())
+        .ok_or(AppError::AiProtocol)?;
+    let first = choices.first().ok_or(AppError::AiProtocol)?;
+    let message = first.get("message").ok_or(AppError::AiProtocol)?;
+
+    let content = match message.get("content") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) if s.is_empty() => None,
+        Some(Value::String(s)) => Some(s.clone()),
+        Some(_) => return Err(AppError::AiProtocol),
+    };
+
+    let tool_calls = crate::ai::tool::tool_calls_from_openai_message(message).map_err(|_| {
+        // Map protocol tool-call parse failures to AiProtocol without leaking details.
+        AppError::AiProtocol
+    })?;
+
+    let finish_reason = first
+        .get("finish_reason")
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+
+    Ok(ChatCompletionTurnResult {
+        content,
+        tool_calls,
+        finish_reason,
+    })
+}
+
+/// Apply capability + registry protocol checks after raw turn parse. No tool execution.
+fn finish_chat_completion_turn(
+    value: &Value,
+    tools_supported: bool,
+    registry: &crate::ai::tool::ToolRegistry,
+    offered_ids: &std::collections::HashSet<String>,
+) -> Result<ChatCompletionTurnResult, AppError> {
+    let turn = parse_chat_completion_turn_value(value)?;
+
+    if !tools_supported {
+        if !turn.tool_calls.is_empty() {
+            // Stable protocol error — do not hand tool_calls to callers.
+            return Err(AppError::AiProtocol);
+        }
+        return Ok(turn);
+    }
+
+    registry
+        .validate_turn_tool_calls(offered_ids, &turn.tool_calls)
+        .map_err(|_| AppError::AiProtocol)?;
+
+    Ok(turn)
 }
 
 #[cfg(test)]
@@ -747,5 +949,188 @@ mod tests {
             .build_agent()
             .expect("agent builds");
         let _ = agent;
+    }
+
+    fn turn_request(base_url: &str, tools: Option<Value>) -> ChatCompletionTurnRequest {
+        let tool_choice = tools.as_ref().map(|_| "auto".into());
+        ChatCompletionTurnRequest {
+            base_url: base_url.into(),
+            model: "test-model".into(),
+            api_key: TEST_KEY.into(),
+            messages: vec![json!({"role":"user","content":"hi"})],
+            tools,
+            tool_choice,
+        }
+    }
+
+    fn list_projects_tools() -> Value {
+        let reg = crate::ai::tool::build_default_safe_registry();
+        let decls: Vec<_> = reg
+            .provider_callable_declarations()
+            .into_iter()
+            .filter(|d| d.id.as_str() == "list_projects")
+            .collect();
+        crate::ai::tool::declarations_to_openai_tools(&decls)
+    }
+
+    #[test]
+    fn adapter_defaults_to_tools_unsupported() {
+        assert!(!ChatCompletionsAdapter::new().tool_capability().supports_tools());
+    }
+
+    #[test]
+    fn parse_turn_fixture_with_tool_calls_no_http() {
+        let fixture = json!({
+            "choices": [{
+                "finish_reason": "tool_calls",
+                "message": {
+                    "role": "assistant",
+                    "content": null,
+                    "tool_calls": [{
+                        "id": "call_abc",
+                        "type": "function",
+                        "function": {
+                            "name": "list_projects",
+                            "arguments": "{}"
+                        }
+                    }]
+                }
+            }]
+        });
+        let turn = parse_chat_completion_turn_value(&fixture).expect("turn");
+        assert!(turn.content.is_none());
+        assert_eq!(turn.tool_calls.len(), 1);
+        assert_eq!(turn.tool_calls[0].tool_id.as_str(), "list_projects");
+        assert_eq!(turn.finish_reason.as_deref(), Some("tool_calls"));
+    }
+
+    #[test]
+    fn complete_turn_rejects_tools_payload_when_capability_unsupported() {
+        let reg = crate::ai::tool::build_default_safe_registry();
+        // Default adapter: unsupported. Request cannot enable tools by itself.
+        let err = ChatCompletionsAdapter::new()
+            .complete_turn(&turn_request("https://example.invalid", Some(json!([]))), &reg)
+            .expect_err("capability");
+        assert!(matches!(err, AppError::Validation(_)));
+    }
+
+    #[test]
+    fn complete_turn_unsupported_does_not_send_tools_field() {
+        let reg = crate::ai::tool::build_default_safe_registry();
+        let server = MockServer::spawn(|_req, stream| {
+            write_response(
+                stream,
+                "200 OK",
+                &[("Content-Type", "application/json")],
+                r#"{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"ok"}}]}"#,
+            );
+        });
+        // tools: None — allowed when unsupported; body must omit tools.
+        let result = ChatCompletionsAdapter::new()
+            .complete_turn(&turn_request(&server.base_url(), None), &reg)
+            .expect("turn");
+        assert_eq!(result.content.as_deref(), Some("ok"));
+        assert!(result.tool_calls.is_empty());
+        assert_eq!(server.hit_count(), 1);
+        let body: Value = serde_json::from_str(&server.first_request().body).expect("body json");
+        assert!(body.get("tools").is_none());
+    }
+
+    #[test]
+    fn complete_turn_unsupported_rejects_nonempty_tool_calls_response() {
+        let reg = crate::ai::tool::build_default_safe_registry();
+        let server = MockServer::spawn(|_req, stream| {
+            write_response(
+                stream,
+                "200 OK",
+                &[("Content-Type", "application/json")],
+                r#"{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":null,"tool_calls":[{"id":"c1","type":"function","function":{"name":"list_projects","arguments":"{}"}}]}}]}"#,
+            );
+        });
+        let err = ChatCompletionsAdapter::new()
+            .complete_turn(&turn_request(&server.base_url(), None), &reg)
+            .expect_err("unexpected tool_calls");
+        assert!(matches!(err, AppError::AiProtocol));
+    }
+
+    #[test]
+    fn complete_turn_supported_parses_and_validates_tool_calls() {
+        let reg = crate::ai::tool::build_default_safe_registry();
+        let tools = list_projects_tools();
+        let server = MockServer::spawn(|_req, stream| {
+            write_response(
+                stream,
+                "200 OK",
+                &[("Content-Type", "application/json")],
+                r#"{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":null,"tool_calls":[{"id":"c1","type":"function","function":{"name":"list_projects","arguments":"{}"}}]}}]}"#,
+            );
+        });
+        let turn = ChatCompletionsAdapter::new()
+            .with_tool_capability(crate::ai::tool::ProviderToolCapability::SUPPORTED)
+            .complete_turn(&turn_request(&server.base_url(), Some(tools)), &reg)
+            .expect("supported turn");
+        assert_eq!(turn.tool_calls.len(), 1);
+        assert_eq!(turn.tool_calls[0].tool_id.as_str(), "list_projects");
+        let body: Value = serde_json::from_str(&server.first_request().body).expect("body");
+        assert!(body.get("tools").is_some());
+    }
+
+    #[test]
+    fn complete_turn_supported_rejects_unknown_tool_id() {
+        let reg = crate::ai::tool::build_default_safe_registry();
+        let tools = list_projects_tools();
+        let server = MockServer::spawn(|_req, stream| {
+            write_response(
+                stream,
+                "200 OK",
+                &[("Content-Type", "application/json")],
+                r#"{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":null,"tool_calls":[{"id":"c1","type":"function","function":{"name":"not_a_real_tool","arguments":"{}"}}]}}]}"#,
+            );
+        });
+        let err = ChatCompletionsAdapter::new()
+            .with_tool_capability(crate::ai::tool::ProviderToolCapability::SUPPORTED)
+            .complete_turn(&turn_request(&server.base_url(), Some(tools)), &reg)
+            .expect_err("unknown tool");
+        assert!(matches!(err, AppError::AiProtocol));
+    }
+
+    #[test]
+    fn complete_turn_supported_rejects_schema_mismatch() {
+        let reg = crate::ai::tool::build_default_safe_registry();
+        let tools = list_projects_tools();
+        let server = MockServer::spawn(|_req, stream| {
+            write_response(
+                stream,
+                "200 OK",
+                &[("Content-Type", "application/json")],
+                r#"{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":null,"tool_calls":[{"id":"c1","type":"function","function":{"name":"list_projects","arguments":"{\"include_archived\":\"nope\"}"}}]}}]}"#,
+            );
+        });
+        let err = ChatCompletionsAdapter::new()
+            .with_tool_capability(crate::ai::tool::ProviderToolCapability::SUPPORTED)
+            .complete_turn(&turn_request(&server.base_url(), Some(tools)), &reg)
+            .expect_err("schema");
+        assert!(matches!(err, AppError::AiProtocol));
+    }
+
+    #[test]
+    fn finish_turn_rejects_duplicate_call_id_via_parse() {
+        let reg = crate::ai::tool::build_default_safe_registry();
+        let fixture = json!({
+            "choices": [{
+                "finish_reason": "tool_calls",
+                "message": {
+                    "role": "assistant",
+                    "content": null,
+                    "tool_calls": [
+                        {"id":"dup","type":"function","function":{"name":"list_projects","arguments":"{}"}},
+                        {"id":"dup","type":"function","function":{"name":"list_projects","arguments":"{}"}}
+                    ]
+                }
+            }]
+        });
+        let offered = std::collections::HashSet::from(["list_projects".to_string()]);
+        let err = finish_chat_completion_turn(&fixture, true, &reg, &offered).expect_err("dup");
+        assert!(matches!(err, AppError::AiProtocol));
     }
 }

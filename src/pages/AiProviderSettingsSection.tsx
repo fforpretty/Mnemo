@@ -418,6 +418,7 @@ function ProviderFormDialog({
     display_name: string;
     base_url: string;
     model: string;
+    supports_tools: boolean;
   }) => void | Promise<void>;
 }) {
   const t = useT();
@@ -425,6 +426,9 @@ function ProviderFormDialog({
   const [displayName, setDisplayName] = useState(initial?.display_name ?? "");
   const [baseUrl, setBaseUrl] = useState(initial?.base_url ?? "");
   const [model, setModel] = useState(initial?.model ?? "");
+  const [supportsTools, setSupportsTools] = useState(
+    initial?.supports_tools ?? false,
+  );
   const [localError, setLocalError] = useState<
     { kind: "fieldsRequired" } | { kind: "invoke"; error: unknown } | null
   >(null);
@@ -433,6 +437,7 @@ function ProviderFormDialog({
     setDisplayName(initial?.display_name ?? "");
     setBaseUrl(initial?.base_url ?? "");
     setModel(initial?.model ?? "");
+    setSupportsTools(initial?.supports_tools ?? false);
     setLocalError(null);
   }, [initial, mode]);
 
@@ -451,6 +456,7 @@ function ProviderFormDialog({
         display_name: trimmedName,
         base_url: trimmedUrl,
         model: trimmedModel,
+        supports_tools: supportsTools,
       });
     } catch (error) {
       setLocalError({ kind: "invoke", error });
@@ -511,6 +517,16 @@ function ProviderFormDialog({
               onChange={(event) => setModel(event.target.value)}
             />
           </label>
+          <label className="settings-field settings-field--checkbox">
+            <input
+              type="checkbox"
+              checked={supportsTools}
+              disabled={busy}
+              onChange={(event) => setSupportsTools(event.target.checked)}
+            />
+            <span>{t("settings.ai.supportsTools")}</span>
+          </label>
+          <p className="settings-note">{t("settings.ai.supportsToolsNote")}</p>
           {mode === "edit" ? (
             <p className="settings-note">{t("settings.ai.editMetaNote")}</p>
           ) : (

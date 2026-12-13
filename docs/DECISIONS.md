@@ -612,7 +612,7 @@ Later WRITE/DANGER proposals (ADR-030) may appear in the body when those phases 
 
 ## ADR-029 — Agent Runtime, internal tool protocol, and provider tool boundary
 
-**Status:** Accepted (Phase 7-B; **amended 7-C-B4** for Global Session / optional project context). **Not implemented** (7-D protocol/adapter → 7-E read-only runtime → later write phases).
+**Status:** Accepted (Phase 7-B; **amended 7-C-B4** for Global Session / optional project context). **Implemented** through 7-I: provider tool protocol (7-D), read-only Runtime (7-E), write Runtime with Proposals (7-F–7-H), and persisted Global Session (7-I, migration `0009_agent_sessions`).
 
 **Decision:**
 
@@ -705,7 +705,7 @@ Mnemo’s canonical types (names illustrative):
 
 ## ADR-030 — Tool risk tiers, Proposal, and Confirmation Ticket
 
-**Status:** Accepted (Phase 7-B). **Not implemented** (write path from Phase 7-F; danger ops 7-H).
+**Status:** Accepted (Phase 7-B). **Implemented** (7-F write path, 7-G protected body, 7-H danger ops): in-memory `ProposalManager`, one-shot TTL Confirmation Tickets, args-hash binding, precondition re-read + read-back verify, sequential stop-on-first-mutation-per-turn.
 
 **Decision:**
 
@@ -768,7 +768,7 @@ A Proposal is a **user-visible intent to mutate**, not a mutation:
 
 ## ADR-031 — Protected chapter body editing (design lock; capability closed)
 
-**Status:** Accepted (Phase 7-B) as a **design constraint**. **Capability closed** until Phase 7-G. No chapter-body Agent tool may ship before 7-G implements this ADR.
+**Status:** Accepted (Phase 7-B) as a **design constraint**. **Implemented** (7-G): `edit_chapter_content` exposes before/after + line diff + `sha256` content-hash precondition and fails closed on any newer body/`updated_at` change (no overwrite). Body apply is possible only through this protected Proposal path.
 
 **Decision:**
 

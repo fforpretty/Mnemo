@@ -102,6 +102,9 @@ pub fn classify_app_error(error: &AppError) -> &'static str {
         AppError::AiHttp => "AI_HTTP",
         AppError::AiProtocol => "AI_PROTOCOL",
         AppError::AiResponseTooLarge => "AI_RESPONSE_TOO_LARGE",
+        AppError::AgentBudgetExceeded => "AGENT_BUDGET_EXCEEDED",
+        AppError::AgentCancelled => "AGENT_CANCELLED",
+        AppError::AgentToolsUnsupported => "AGENT_TOOLS_UNSUPPORTED",
     }
 }
 

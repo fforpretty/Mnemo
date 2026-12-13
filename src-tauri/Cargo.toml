@@ -24,8 +24,6 @@ keyring = { version = "3.6.3", default-features = false, features = ["windows-na
 ureq = { version = "2.12.1", default-features = false, features = ["tls", "gzip"] }
 tauri-plugin-log = "2.10.2"
 log = "0.4"
-
-[dev-dependencies]
 sha2 = "0.10"
 
 [profile.release]

@@ -29,6 +29,7 @@ function sampleConfig(
     base_url: "http://127.0.0.1:8080",
     model: "test-model",
     enabled: false,
+    supports_tools: false,
     created_at: "2024-01-01T00:00:00Z",
     updated_at: "2024-01-01T00:00:00Z",
     has_credential: false,
@@ -65,6 +66,7 @@ describe("aiProviders invoke contracts", () => {
       displayName: "OpenAI",
       baseUrl: "https://api.openai.com",
       model: "gpt-4o-mini",
+      supportsTools: false,
     });
 
     await updateAiProviderConfig({
@@ -78,6 +80,7 @@ describe("aiProviders invoke contracts", () => {
       displayName: "Renamed",
       baseUrl: "https://api.openai.com",
       model: "gpt-4o",
+      supportsTools: false,
     });
   });
 

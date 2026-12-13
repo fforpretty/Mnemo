@@ -1,7 +1,7 @@
 # Mnemo — Software Architecture
 
 **Version:** 0.3  
-**Status:** Phase 5 Ask retained; Phase 7 Agent designed (ADR-028–031); ADR-028/029 Global Agent (7-C-B4)
+**Status:** Phase 5 Ask retained; Phase 7 Global Agent implemented through 7-I (Runtime, Proposals/confirmation, protected chapter editing, danger ops, persisted Global Session) per ADR-028–031
 
 ## 1. Architecture Overview
 
@@ -123,9 +123,9 @@ Implemented responsibilities:
 
 Frontend (Phase 5): Settings → AI Provider; Header Ask AI dialog (mutually exclusive with Search). TypeScript only wraps `invoke`. Phase 7-C replaces those dialogs with the docked Agent Workspace while keeping the same search/ask invoke backends.
 
-### 3.5 Docked Global Agent Workspace & Agent Runtime (Phase 7 — designed)
+### 3.5 Docked Global Agent Workspace & Agent Runtime (Phase 7 — implemented)
 
-**Status:** ADR-028–031 accepted; ADR-028/029 revised **7-C-B4** (Global Agent). 7-C UI slices in progress; Runtime not until 7-D+.
+**Status:** ADR-028–031 accepted; ADR-028/029 revised **7-C-B4** (Global Agent). 7-C UI complete; Runtime implemented through 7-I (`src-tauri/src/ai/agent/`).
 
 **Product model:** Agent is **AppShell-global** (Home / Writing / Knowledge / Settings). Optional **`agentBoundProjectId`** gates project content Search/Ask—not panel visibility.
 
@@ -155,13 +155,13 @@ Sidebar | AppShell Main (Header + page) | Global Agent Workspace (expandable)
 - Bound: debounced `search_project` + explicit `ask_ai_about_project` for that id. No provider → project search still works. Navigate keeps panel expanded.
 - No cross-project body search. Services only—no direct SQL/Repository from Agent UI.
 
-**AgentRuntime (ADR-029):** Rust orchestration beside `AIService` (later phases). **Global `AgentSession`** with optional bound project (not per-project-only). Calls **Services** only (no direct SQL/Repository/arbitrary FS). Tauri commands are IPC. Internal tool protocol is provider-agnostic. Modules: ToolRegistry (with scope class), PolicyEngine, ProposalManager, ExecutionJournal, AgentSession, AgentTask. **Out of scope for 7-C.**
+**AgentRuntime (ADR-029):** Rust orchestration beside `AIService`. **Global `AgentSession`** with optional bound project (not per-project-only). Calls **Services** only (no direct SQL/Repository/arbitrary FS). Tauri commands are IPC. Internal tool protocol is provider-agnostic. Modules: ToolRegistry (with scope class), PolicyEngine, ProposalManager, ExecutionJournal, AgentSession, AgentTask.
 
-**Risk & confirmation (ADR-030):** SAFE auto (global metadata vs project content per scope); WRITE/DANGER via Proposal + ticket (later); unbound forbids project-content/mutating tools. **Out of scope for 7-C.**
+**Risk & confirmation (ADR-030):** SAFE auto (global metadata vs project content per scope); WRITE/DANGER via Proposal + one-shot TTL Confirmation Ticket with args-hash + precondition re-read + read-back verify (7-F/7-H); unbound forbids project-content/mutating tools.
 
-**Chapter bodies (ADR-031):** Capability **closed** until 7-G. **Out of scope for 7-C.**
+**Chapter bodies (ADR-031):** `edit_chapter_content` builds before/after + line diff + `sha256` content-hash precondition; execute fails closed on any newer body/`updated_at` change (7-G). Body apply is possible only through this protected Proposal path.
 
-**Persistence:** No chat tables through 7-H; 7-I needs a schema ADR first (nullable bound project / Global Session). Layout preference (`agentPanelExpanded`) may use `localStorage` only.
+**Persistence (7-I):** A single `agent_sessions` row (`id='global'`) stores an optional bound project plus JSON messages/journal (nullable bound project). Layout preference (`agentPanelExpanded`) uses `localStorage` only. Streaming / true HTTP abort remain optional follow-ups.
 
 Target call chain (Agent, post-7-E):
 

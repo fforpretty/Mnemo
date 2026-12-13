@@ -20,6 +20,7 @@ export function createAiProviderConfig(
     displayName: payload.display_name,
     baseUrl: payload.base_url,
     model: payload.model,
+    supportsTools: payload.supports_tools ?? false,
   });
 }
 
@@ -31,6 +32,7 @@ export function updateAiProviderConfig(
     displayName: payload.display_name,
     baseUrl: payload.base_url,
     model: payload.model,
+    supportsTools: payload.supports_tools ?? false,
   });
 }
 

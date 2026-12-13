@@ -170,6 +170,9 @@ export const enUS = {
   "settings.ai.baseUrlNote":
     "Use the API root only (no /v1 or /chat/completions). HTTPS required except loopback HTTP.",
   "settings.ai.model": "Model",
+  "settings.ai.supportsTools": "Enable Agent tool calling",
+  "settings.ai.supportsToolsNote":
+    "Only turn this on when the provider/model actually supports OpenAI-compatible tools. Default is off.",
   "settings.ai.editMetaNote":
     "Editing metadata does not change or reveal the saved API key.",
   "settings.ai.createMetaNote":
@@ -227,13 +230,30 @@ export const enUS = {
   "agent.workspace.projectLoading": "Loading project…",
   "agent.workspace.noProject": "No project selected",
   "agent.workspace.hint":
-    "Search this project as you type. Press Ask to send a read-only question to AI.",
+    "Search this project as you type. Submit to run Agent tools (when enabled) or Ask AI.",
   "agent.workspace.hintUnbound":
-    "Choose a project in Agent, or open one in Writing or Knowledge, to search materials and ask AI. Project search and Ask stay disabled until a project is selected.",
+    "Choose a project for content search, or submit with Agent tools enabled for global project metadata. Without tools, bind a project to use Ask AI.",
   "agent.workspace.placeholder":
-    "Search or ask about this project… (Ctrl+Enter to ask)",
+    "Search or ask about this project… (Ctrl+Enter to submit)",
   "agent.workspace.placeholderUnbound":
-    "Select a project to search or ask…",
+    "Ask about projects (Agent tools) or select a project…",
+  "agent.workspace.toolsUnsupportedUnbound":
+    "The active AI provider does not support Agent tools. Bind a project to use read-only Ask AI, or enable tool calling in Settings.",
+  "agent.workspace.journalTools": "Tools used: {count}",
+  "agent.workspace.submit": "Submit",
+  "agent.workspace.submitting": "Working…",
+  "agent.proposal.aria": "Pending change proposal",
+  "agent.proposal.riskWrite": "Change awaiting confirmation",
+  "agent.proposal.riskDanger": "Dangerous change",
+  "agent.proposal.confirm": "Confirm",
+  "agent.proposal.reject": "Reject",
+  "agent.proposal.working": "Applying…",
+  "agent.proposal.strongConfirm":
+    "I understand this is destructive and cannot be undone.",
+  "agent.proposal.diffStats": "{added} line(s) added, {removed} line(s) removed",
+  "agent.proposal.before": "Before",
+  "agent.proposal.after": "After",
+  "agent.proposal.failed": "Could not apply the change. Try again.",
   "agent.picker.title": "Select project",
   "agent.picker.search": "Search projects",
   "agent.picker.loading": "Loading projects…",

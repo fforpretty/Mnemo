@@ -46,6 +46,15 @@ pub enum AppError {
     /// AI provider response body exceeded the configured size limit.
     #[error("AI provider response exceeded size limit")]
     AiResponseTooLarge,
+    /// Agent task exceeded round / wall-clock / payload budget.
+    #[error("agent task budget exceeded")]
+    AgentBudgetExceeded,
+    /// Agent task was cancelled (bind change, Restore, or explicit cancel).
+    #[error("agent task cancelled")]
+    AgentCancelled,
+    /// Agent tools are not enabled for the active provider.
+    #[error("agent tools are not supported by the active provider")]
+    AgentToolsUnsupported,
 }
 
 impl From<rusqlite::Error> for AppError {
@@ -85,6 +94,9 @@ impl From<AppError> for CommandError {
             AppError::AiHttp => "AI_HTTP",
             AppError::AiProtocol => "AI_PROTOCOL",
             AppError::AiResponseTooLarge => "AI_RESPONSE_TOO_LARGE",
+            AppError::AgentBudgetExceeded => "AGENT_BUDGET_EXCEEDED",
+            AppError::AgentCancelled => "AGENT_CANCELLED",
+            AppError::AgentToolsUnsupported => "AGENT_TOOLS_UNSUPPORTED",
         };
         Self {
             code: code.to_string(),

@@ -1,0 +1,30 @@
+//! Agent Runtime (Phase 7-E–I).
+//!
+//! Multi-turn SAFE tool loop with WRITE/DANGER Proposals (ADR-030), protected
+//! chapter editing (ADR-031), and a persisted Global Session. No SQL in the
+//! runtime; all mutations go through existing Services.
+
+mod budgets;
+mod execute;
+mod persistence;
+mod policy;
+mod proposal;
+mod protected;
+mod runtime;
+mod session;
+mod types;
+mod write_execute;
+
+#[allow(unused_imports)]
+pub use budgets::{
+    CHAPTER_CONTENT_ABS_MAX_CHARS, CHAPTER_CONTENT_DEFAULT_CHARS, KNOWLEDGE_ENTRY_MAX_BYTES,
+    MAX_MODEL_ROUNDS, MAX_TASK_WALL_CLOCK, TASK_TOOL_RESULTS_MAX_BYTES, TOOL_RESULT_MAX_BYTES,
+};
+#[allow(unused_imports)]
+pub use policy::{authorize_agent_call, authorize_tool_call};
+pub use runtime::{confirm_proposal, reject_proposal, run_agent_task, AgentRuntimeState};
+pub use persistence::{clear_session, load_persisted_session, PersistedAgentSession};
+pub use proposal::{ProposalStatus, ProposalView};
+pub use types::{AgentTaskSnapshot, AgentTaskStatus, StartAgentTaskInput};
+#[allow(unused_imports)]
+pub use types::{AgentSourceRef, JournalEntry};

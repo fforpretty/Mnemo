@@ -329,6 +329,8 @@ function renderPage(page: AppPage, callbacks: PageCallbacks) {
           onBindToAgent={(project) =>
             callbacks.onBindProjectToAgent(project.id)
           }
+          onOpenWritingChapter={callbacks.onOpenWritingChapter}
+          onOpenKnowledgeEntry={callbacks.onOpenKnowledgeEntry}
         />
       );
     case "writing":

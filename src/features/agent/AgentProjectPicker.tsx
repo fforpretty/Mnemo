@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react";
+import { Icon } from "../../components/Icon";
 import { useT } from "../../i18n";
 import { listProjects } from "../../services/projects";
 import { formatProjectStatus, type Project } from "../../types/project";
@@ -54,6 +55,8 @@ export function AgentProjectPicker({
   }, []);
 
   const filtered = filterProjectsByName(projects, filterQuery);
+  const showGlobalOption = filterQuery.trim().length === 0;
+  const globalSelected = boundProjectId === null;
 
   async function handleSelect(projectId: string) {
     if (selectBusy) {
@@ -70,8 +73,13 @@ export function AgentProjectPicker({
     }
   }
 
-  function handleClear() {
-    onClearBinding();
+  function handleSelectGlobal() {
+    if (selectBusy) {
+      return;
+    }
+    if (boundProjectId !== null) {
+      onClearBinding();
+    }
     onClose();
   }
 
@@ -91,12 +99,14 @@ export function AgentProjectPicker({
           className="agent-project-picker__close"
           onClick={onClose}
           disabled={selectBusy}
+          aria-label={t("common.close")}
         >
-          {t("common.close")}
+          <Icon name="close" size={16} aria-hidden />
         </button>
       </div>
 
       <label className="agent-project-picker__search" htmlFor={searchId}>
+        <Icon name="search" size={15} aria-hidden />
         <span className="visually-hidden">{t("agent.picker.search")}</span>
         <input
           id={searchId}
@@ -116,12 +126,35 @@ export function AgentProjectPicker({
         <p className="status status--error">{t("agent.picker.loadFailed")}</p>
       ) : null}
 
-      {!loading && !loadError && filtered.length === 0 ? (
-        <p className="status">{t("agent.picker.noResults")}</p>
-      ) : null}
-
-      {!loading && !loadError && filtered.length > 0 ? (
+      {!loading && !loadError ? (
         <ul className="agent-project-picker__list">
+          {showGlobalOption ? (
+            <li>
+              <button
+                type="button"
+                className={
+                  globalSelected
+                    ? "agent-project-picker__item agent-project-picker__item--selected"
+                    : "agent-project-picker__item"
+                }
+                disabled={selectBusy}
+                onClick={handleSelectGlobal}
+              >
+                <span className="agent-project-picker__row">
+                  <span className="agent-project-picker__name">
+                    {t("agent.workspace.noProject")}
+                  </span>
+                  {globalSelected ? (
+                    <Icon name="check" size={14} aria-hidden />
+                  ) : null}
+                </span>
+                <span className="agent-project-picker__hint">
+                  {t("agent.picker.globalHint")}
+                </span>
+              </button>
+            </li>
+          ) : null}
+
           {filtered.map((project) => {
             const selected = project.id === boundProjectId;
             const archived = project.status === "archived";
@@ -137,13 +170,18 @@ export function AgentProjectPicker({
                   disabled={selectBusy}
                   onClick={() => void handleSelect(project.id)}
                 >
-                  <span className="agent-project-picker__name">
-                    {project.name}
-                  </span>
-                  <span className="agent-project-picker__status">
-                    {archived
-                      ? t("agent.picker.archived")
-                      : formatProjectStatus(project.status)}
+                  <span className="agent-project-picker__row">
+                    <span className="agent-project-picker__name">
+                      {project.name}
+                    </span>
+                    <span
+                      className="status-chip"
+                      data-status={project.status}
+                    >
+                      {archived
+                        ? t("agent.picker.archived")
+                        : formatProjectStatus(project.status)}
+                    </span>
                   </span>
                 </button>
               </li>
@@ -152,15 +190,9 @@ export function AgentProjectPicker({
         </ul>
       ) : null}
 
-      <div className="agent-project-picker__footer">
-        <button
-          type="button"
-          disabled={boundProjectId === null || selectBusy}
-          onClick={handleClear}
-        >
-          {t("agent.picker.clear")}
-        </button>
-      </div>
+      {!loading && !loadError && filtered.length === 0 && !showGlobalOption ? (
+        <p className="status">{t("agent.picker.noResults")}</p>
+      ) : null}
     </div>
   );
 }

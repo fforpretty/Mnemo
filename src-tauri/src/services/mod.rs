@@ -8,6 +8,7 @@ pub mod knowledge_type_service;
 pub mod migration_history;
 pub mod project_guard;
 pub mod project_service;
+pub mod recent_edit_service;
 pub mod relationship_service;
 pub mod restore_candidate_service;
 pub mod restore_service;

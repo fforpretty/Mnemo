@@ -3,6 +3,7 @@ pub mod chapter;
 pub mod knowledge_entry;
 pub mod knowledge_type;
 pub mod project;
+pub mod recent_edit;
 pub mod relationship;
 pub mod search;
 pub mod tag;
@@ -26,6 +27,7 @@ pub use knowledge_type::{
     BUILTIN_WORLD_RULE_ID,
 };
 pub use project::{CreateProjectInput, Project, ProjectStatus, UpdateProjectInput};
+pub use recent_edit::RecentlyEditedItem;
 pub use relationship::{
     ChapterEntryRelationshipView, CreateChapterEntryRelationshipInput,
     CreateEntryRelationshipInput, EntryRelationshipView, Relationship, UpdateRelationshipInput,

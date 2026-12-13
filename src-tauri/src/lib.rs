@@ -72,6 +72,7 @@ pub fn run() {
             commands::ai_provider_configs::clear_ai_provider_api_key,
             commands::ai_provider_configs::delete_ai_provider_config,
             commands::projects::list_projects,
+            commands::recent_edits::list_recently_edited,
             commands::projects::get_project,
             commands::projects::create_project,
             commands::projects::update_project,

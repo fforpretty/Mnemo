@@ -3,43 +3,88 @@ import { EmptyState } from "../components/EmptyState";
 import { PageHeader } from "../components/PageHeader";
 import { useT } from "../i18n";
 import { listProjects } from "../services/projects";
+import {
+  listRecentlyEdited,
+  recentlyEditedTitle,
+  type RecentlyEditedItem,
+} from "../services/recentEdits";
 import { formatProjectStatus, type Project } from "../types/project";
 
 type HomePageProps = {
   /** Bind project to Agent only — does not open Writing. */
   onBindToAgent?: (project: Project) => void;
+  onOpenWritingChapter?: (
+    projectId: string,
+    chapterId: string,
+  ) => Promise<boolean> | boolean;
+  onOpenKnowledgeEntry?: (
+    projectId: string,
+    entryId: string,
+  ) => Promise<boolean> | boolean;
 };
 
-export function HomePage({ onBindToAgent }: HomePageProps) {
+export function HomePage({
+  onBindToAgent,
+  onOpenWritingChapter,
+  onOpenKnowledgeEntry,
+}: HomePageProps) {
   const t = useT();
   const [projects, setProjects] = useState<Project[]>([]);
+  const [recentItems, setRecentItems] = useState<RecentlyEditedItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [recentFailed, setRecentFailed] = useState(false);
+  const [openingId, setOpeningId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       setLoading(true);
       setLoadFailed(false);
-      try {
-        const rows = await listProjects();
-        if (!cancelled) {
-          setProjects(rows.slice(0, 5));
-        }
-      } catch {
-        if (!cancelled) {
-          setLoadFailed(true);
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+      setRecentFailed(false);
+      const projectsResult = await listProjects()
+        .then((rows) => ({ ok: true as const, rows }))
+        .catch(() => ({ ok: false as const }));
+      const recentResult = await listRecentlyEdited(10)
+        .then((rows) => ({ ok: true as const, rows }))
+        .catch(() => ({ ok: false as const }));
+      if (cancelled) {
+        return;
       }
+      if (projectsResult.ok) {
+        setProjects(projectsResult.rows.slice(0, 5));
+      } else {
+        setLoadFailed(true);
+        setProjects([]);
+      }
+      if (recentResult.ok) {
+        setRecentItems(recentResult.rows);
+      } else {
+        setRecentFailed(true);
+        setRecentItems([]);
+      }
+      setLoading(false);
     })();
     return () => {
       cancelled = true;
     };
   }, []);
+
+  async function handleOpenRecent(item: RecentlyEditedItem) {
+    if (openingId !== null) {
+      return;
+    }
+    setOpeningId(item.id);
+    try {
+      if (item.kind === "chapter") {
+        await onOpenWritingChapter?.(item.project_id, item.id);
+      } else {
+        await onOpenKnowledgeEntry?.(item.project_id, item.id);
+      }
+    } finally {
+      setOpeningId(null);
+    }
+  }
 
   return (
     <div className="page-stack home-page">
@@ -98,8 +143,47 @@ export function HomePage({ onBindToAgent }: HomePageProps) {
           title={t("home.recentlyEdited")}
           description={t("home.recentlyEdited.description")}
         />
-        {!loading ? (
+        {loading ? <p className="status">{t("home.loading")}</p> : null}
+        {!loading && recentFailed ? (
+          <p className="status status--error">{t("errors.generic")}</p>
+        ) : null}
+        {!loading && !recentFailed && recentItems.length === 0 ? (
           <p className="home-page__quiet-empty">{t("home.nothingEdited")}</p>
+        ) : null}
+        {!loading && !recentFailed && recentItems.length > 0 ? (
+          <ul className="home-list">
+            {recentItems.map((item) => {
+              const title = recentlyEditedTitle(item);
+              const kindLabel =
+                item.kind === "chapter"
+                  ? t("home.recentlyEdited.kindChapter")
+                  : t("home.recentlyEdited.kindKnowledge");
+              const busy = openingId === item.id;
+              return (
+                <li key={`${item.kind}:${item.id}`} className="home-list__item">
+                  <div className="home-list__body">
+                    <div className="home-list__title-row">
+                      <h3 className="home-list__name">{title}</h3>
+                      <span className="status-chip">{kindLabel}</span>
+                    </div>
+                    <p className="home-list__description">{item.project_name}</p>
+                  </div>
+                  <div className="home-list__actions">
+                    <button
+                      type="button"
+                      className="button--quiet button--sm"
+                      disabled={openingId !== null}
+                      onClick={() => void handleOpenRecent(item)}
+                    >
+                      {busy
+                        ? t("home.recentlyEdited.opening")
+                        : t("home.recentlyEdited.open")}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         ) : null}
       </section>
     </div>

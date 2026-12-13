@@ -9,6 +9,7 @@ import {
 } from "react";
 import { useT } from "../../i18n";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { Icon } from "../../components/Icon";
 import {
   agentAppendAskTurn,
   agentCancelTask,
@@ -748,22 +749,46 @@ export const AgentWorkspace = forwardRef<
           <h2 className="agent-workspace__title">{t("agent.workspace.title")}</h2>
           <button
             type="button"
-            className="agent-workspace__project-trigger"
+            className={
+              pickerOpen
+                ? "agent-workspace__scope agent-workspace__scope--open"
+                : "agent-workspace__scope"
+            }
             aria-expanded={pickerOpen}
             aria-haspopup="dialog"
             onClick={() => setPickerOpen((open) => !open)}
           >
-            {projectLabel}
+            <span className="agent-workspace__scope-label">{projectLabel}</span>
+            <Icon
+              name={pickerOpen ? "arrowUp" : "chevronDown"}
+              size={12}
+              aria-hidden
+            />
           </button>
         </div>
-        <button
-          type="button"
-          className="button--ghost button--sm"
-          disabled={transcriptEntries.length === 0 || askLoading || clearBusy}
-          onClick={() => setClearConfirmOpen(true)}
-        >
-          {t("agent.workspace.clearTranscript")}
-        </button>
+        <div className="agent-workspace__header-actions">
+          {projectBound ? (
+            <button
+              type="button"
+              className="agent-workspace__text-action"
+              disabled={askLoading || clearBusy}
+              onClick={() => {
+                setPickerOpen(false);
+                onClearBinding?.();
+              }}
+            >
+              {t("agent.workspace.returnToGlobal")}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="agent-workspace__text-action"
+            disabled={transcriptEntries.length === 0 || askLoading || clearBusy}
+            onClick={() => setClearConfirmOpen(true)}
+          >
+            {t("agent.workspace.clearTranscript")}
+          </button>
+        </div>
       </header>
 
       {pickerOpen ? (
@@ -783,9 +808,7 @@ export const AgentWorkspace = forwardRef<
       ) : null}
 
       <div className="agent-workspace__body" aria-live="polite">
-        {!projectBound ? (
-          <p className="status">{t("agent.workspace.hintUnbound")}</p>
-        ) : !query.trim() && transcriptEntries.length === 0 ? (
+        {projectBound && !query.trim() && transcriptEntries.length === 0 ? (
           <p className="status">{t("agent.workspace.hint")}</p>
         ) : null}
         <AgentGlobalTranscript

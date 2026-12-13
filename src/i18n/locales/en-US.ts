@@ -172,8 +172,7 @@ export const enUS = {
     "Enter just the service root URL (no /v1 or /chat/completions). Use HTTPS except for local addresses.",
   "settings.ai.model": "Model",
   "settings.ai.modelPlaceholder": "e.g. deepseek-chat",
-  "settings.ai.modelNote":
-    "Use the exact model ID from the provider docs. For DeepSeek, common IDs are deepseek-chat / deepseek-flash — not just deepseek.",
+  "settings.ai.modelNote": "Use the exact model ID from the provider docs.",
   "settings.ai.supportsTools": "Enable Agent tool calling",
   "settings.ai.supportsToolsNote": "Only enable this when the service truly supports tool calling. Off by default.",
   "settings.ai.toolsBadge": "Agent tools",
@@ -232,11 +231,10 @@ export const enUS = {
   "agent.workspace.resize": "Resize Agent panel",
   "agent.workspace.collapse": "Collapse",
   "agent.workspace.projectLoading": "Loading project…",
-  "agent.workspace.noProject": "No project selected",
+  "agent.workspace.noProject": "Global",
+  "agent.workspace.returnToGlobal": "Back to global",
   "agent.workspace.hint":
     "Type to search this project, then send to ask the AI.",
-  "agent.workspace.hintUnbound":
-    "Without a bound project you can still ask the Agent to create one (confirmation required). Bind a project to search its text and ask about it.",
   "agent.workspace.placeholder": "Search or ask about this project… (Ctrl+Enter to send)",
   "agent.workspace.placeholderUnbound": "Create a project, or select one first…",
   "agent.workspace.toolsUnsupportedUnbound":
@@ -271,12 +269,13 @@ export const enUS = {
   "agent.proposal.before": "Before",
   "agent.proposal.after": "After",
   "agent.proposal.failed": "Could not apply the change. Try again.",
-  "agent.picker.title": "Select project",
+  "agent.picker.title": "Bind project",
   "agent.picker.search": "Search projects",
   "agent.picker.loading": "Loading projects…",
   "agent.picker.loadFailed": "Could not load projects. Try again.",
   "agent.picker.noResults": "No projects match your search.",
-  "agent.picker.clear": "Clear project binding",
+  "agent.picker.clear": "Back to global",
+  "agent.picker.globalHint": "Stay unbound and use the global chat",
   "agent.picker.archived": "Archived",
 
   "home.greeting": "Welcome back",
@@ -289,6 +288,10 @@ export const enUS = {
   "home.recentlyEdited": "Recently edited",
   "home.recentlyEdited.description":
     "Chapters and notes you've worked on lately show up here.",
+  "home.recentlyEdited.kindChapter": "Chapter",
+  "home.recentlyEdited.kindKnowledge": "Knowledge",
+  "home.recentlyEdited.open": "Open",
+  "home.recentlyEdited.opening": "Opening…",
   "home.nothingEdited": "Nothing edited recently.",
 
   "common.cancel": "Cancel",

@@ -87,7 +87,8 @@
   --ok: var(--color-success);
 
   --sidebar-width: 232px;
-  --header-height: 60px;
+  --window-bar-height: 36px;
+  --header-height: 76px;
   --agent-panel-width: 320px;
   color-scheme: light;
 }
@@ -425,12 +426,103 @@ textarea:disabled {
   border: 0;
 }
 
+/* ---------- Window frame ---------- */
+.app-window {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.window-bar {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  flex: 0 0 var(--window-bar-height);
+  height: var(--window-bar-height);
+  color: var(--text);
+  background: var(--color-surface-raised);
+  border-bottom: 1px solid var(--color-border);
+  user-select: none;
+}
+
+.window-bar__drag {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  padding-left: var(--space-lg);
+}
+
+.window-bar__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  height: 100%;
+  pointer-events: none;
+}
+
+.window-bar__mark {
+  display: inline-flex;
+  width: 1.35rem;
+  height: 1.35rem;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+}
+
+.window-bar__mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.window-bar__name {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+.window-bar__controls {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: stretch;
+  height: 100%;
+  /* Keep controls out of the OS drag hit-test. */
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.window-bar__control {
+  width: 3rem;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 1rem;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.window-bar__control:hover:not(:disabled) {
+  background: var(--color-hover);
+  border: 0;
+}
+
+.window-bar__control--close:hover:not(:disabled) {
+  color: #fff;
+  background: #c94b46;
+}
+
 /* ---------- App shell ---------- */
 .app-shell {
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   height: 100%;
-  min-height: 100%;
+  min-height: 0;
+  flex: 1 1 auto;
   background: var(--bg);
 }
 
@@ -451,6 +543,8 @@ textarea:disabled {
 .app-shell__content {
   min-height: 0;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-cta) 45%, transparent) transparent;
   padding: var(--space-3xl) var(--space-3xl) var(--space-4xl);
   scroll-padding-top: var(--header-height);
   background: var(--bg);
@@ -514,55 +608,9 @@ body.is-resizing-agent {
 .sidebar {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2xl);
-  padding: var(--space-2xl) var(--space-md) var(--space-xl);
+  padding: var(--space-lg) var(--space-md) var(--space-xl);
   background: var(--color-sidebar);
   color: var(--color-sidebar-ink);
-}
-
-.sidebar__brand {
-  display: flex;
-  align-items: center;
-  gap: var(--space-md);
-  padding: 0 var(--space-md);
-}
-
-.sidebar__brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.1rem;
-  height: 2.1rem;
-  border-radius: var(--radius-md);
-  background: var(--color-primary);
-  color: var(--color-on-primary);
-  font-family: var(--font-prose);
-  font-size: 0.95rem;
-  font-weight: 700;
-}
-
-.sidebar__brand-text {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.sidebar__brand-name {
-  font-size: 1.02rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--color-sidebar-ink);
-}
-
-.sidebar__brand-tag {
-  font-size: 0.68rem;
-  letter-spacing: 0.02em;
-  color: var(--color-sidebar-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .sidebar__nav {
@@ -654,6 +702,7 @@ body.is-resizing-agent {
   gap: var(--space-xl);
   padding: 0 var(--space-3xl);
   border-bottom: 1px solid var(--color-border);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--color-cta) 10%, transparent);
   background: color-mix(in srgb, var(--color-surface-raised) 70%, transparent);
 }
 
@@ -663,9 +712,9 @@ body.is-resizing-agent {
 
 .app-header__title {
   margin: 0;
-  font-size: 0.82rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--color-ink);
 }
@@ -1074,12 +1123,15 @@ body.is-resizing-agent {
 
 .settings-pref-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-xl);
-  max-width: 40rem;
+  max-width: none;
   margin: 0;
-  padding: var(--space-sm) 0;
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-surface) 70%, transparent);
 }
 
 .settings-pref-row__copy {
@@ -1144,7 +1196,7 @@ body.is-resizing-agent {
   flex: 0 0 auto;
   width: var(--switch-width);
   height: var(--switch-height);
-  margin: 2px 0 0;
+  margin: 0;
   padding: 0;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-pill);
@@ -2108,11 +2160,12 @@ body.is-resizing-split textarea {
 
 .agent-workspace__header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-md);
   flex: 0 0 auto;
-  padding: var(--space-lg) var(--space-xl);
+  height: var(--header-height);
+  padding: 0 var(--space-xl);
   border-bottom: 1px solid var(--color-border);
   background: var(--color-surface);
 }
@@ -2662,12 +2715,10 @@ body.is-resizing-split textarea {
     grid-template-columns: 64px minmax(0, 1fr) 288px;
   }
 
-  .sidebar__brand-text,
   .sidebar__link-label {
     display: none;
   }
 
-  .sidebar__brand,
   .sidebar__nav {
     align-items: center;
   }

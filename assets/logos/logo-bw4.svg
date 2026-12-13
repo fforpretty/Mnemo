@@ -1,9 +1,0 @@
-<svg width="320" height="360" viewBox="0 0 320 360" xmlns="http://www.w3.org/2000/svg">
-  <rect x="0" y="0" width="320" height="360" rx="24" fill="#ffffff"/>
-  <!-- M formed by an open book: two slanted pages -->
-  <path d="M96 190 L96 92 L160 158" fill="none" stroke="#000000" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M224 190 L224 92 L160 158" fill="none" stroke="#000000" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
-  <!-- spine -->
-  <path d="M160 158 V214" fill="none" stroke="#000000" stroke-width="16" stroke-linecap="round"/>
-  <text x="160" y="304" text-anchor="middle" font-family="'Helvetica Neue','Segoe UI',Arial,sans-serif" font-size="44" font-weight="600" letter-spacing="2" fill="#000000">OPALUS</text>
-</svg>

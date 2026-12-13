@@ -9,6 +9,7 @@ import {
 } from "react";
 import { Header } from "../components/header/Header";
 import { Sidebar } from "../components/sidebar/Sidebar";
+import { WindowBar } from "../components/window/WindowBar";
 import { useLocale } from "../i18n";
 import { getNavItem } from "../navigation/navItems";
 import type { AppPage } from "../navigation/types";
@@ -133,13 +134,15 @@ export function AppShell({
   }
 
   return (
-    <div
-      ref={rootRef}
-      className={appShellRootClass()}
-      style={
-        { "--agent-panel-width": `${agentWidth}px` } as CSSProperties
-      }
-    >
+    <div className="app-window">
+      <WindowBar />
+      <div
+        ref={rootRef}
+        className={appShellRootClass()}
+        style={
+          { "--agent-panel-width": `${agentWidth}px` } as CSSProperties
+        }
+      >
       <Sidebar
         activePage={activePage}
         onNavigate={onNavigate}
@@ -171,6 +174,7 @@ export function AppShell({
           }}
         />
         {agentPanel}
+      </div>
       </div>
     </div>
   );

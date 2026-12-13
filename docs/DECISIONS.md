@@ -502,7 +502,7 @@ Mutex-only coordination matches the existing single-connection command model. `O
 
 **Decision:**
 
-1. **Supersede** the Phase 6.1-B “Editorial Workbench” design contract and **stop using Hallmark** as a design or lint authority.
+1. **Supersede** the Phase 6.1-B “Editorial Workbench” design contract. **Hallmark is retired permanently** as a design, lint, or redesign authority for OPALUS (see ADR-032).
 2. Adopt **[ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)** for style/palette/UX guidance. Persist skill output under `design-system/opalus/`; product contract is `docs/DESIGN_SYSTEM.md`.
 3. Locked style: **Minimalism & Swiss Style** (dials: variance 3, motion 2, density 8). Product name: **Minimal Swiss Workbench**.
 4. **Filter** skill landing/demo patterns and glass/blur chrome; keep Teal primary with softened neutrals for long writing sessions.
@@ -786,4 +786,23 @@ A Proposal is a **user-visible intent to mutate**, not a mutation:
 **Why:** Body overwrite is the highest-trust write; Phase 7-A identified missing undo/versioning. Closing the capability until diff + conflict checks exist prevents premature Agent damage.
 
 **Not decided here:** Diff UI library; three-way merge; knowledge entry body same pattern (likely mirror later).
+
+---
+
+## ADR-032 — Retire Hallmark permanently
+
+**Status:** Accepted.
+
+**Decision:**
+
+1. **Do not use Hallmark** for any OPALUS UI work—new screens, redesigns, audits, lint (`sloplint`), themes, or craft gates—regardless of whether the skill is still installed on a machine.
+2. **Uninstall** the Hallmark agent skill from the local skills directory (`~/.agents/skills/hallmark` or equivalent). Do not reinstall it for this project.
+3. UI authority for OPALUS is, in order:
+   - Product contract: `docs/DESIGN_SYSTEM.md` + runtime `src/styles.css` / `design-system/opalus/`
+   - Guidance skill: **ui-ux-pro-max** only (ADR-027)
+4. Agents must **not** read Hallmark `SKILL.md`, run its scripts, or follow `/hallmark` verbs even if the skill reappears in a session catalog.
+
+**Why:** User requested permanent removal. ADR-027 already superseded Hallmark; this ADR makes non-use and uninstall explicit so docs, rules, and agent behavior stay aligned.
+
+**Not decided here:** Whether other design skills (brand, design-system, ui-styling) remain optional helpers under the same product contract.
 

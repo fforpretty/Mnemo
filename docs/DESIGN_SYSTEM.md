@@ -1,13 +1,15 @@
 # OPALUS — Design System
 
-**Version:** 1.2  
+**Version:** 1.3  
 **Status:** Active contract  
 **Visual direction:** Cream Gallery  
 **Skill lineage:** ui-ux-pro-max — NFT Art Gallery / Museum elegance (adapted for desktop workbench; cream palette)
 
 Product contract for UI. Runtime styles: `src/styles.css`, `design-system/opalus/tokens.css`.
 
-Related: `PRD.md`, `ARCHITECTURE.md`, `DECISIONS.md` (ADR-027), `ROADMAP.md`.
+**Hallmark is retired.** Do not use Hallmark (skill, lint, redesign, or audit) for OPALUS. UI guidance skill is **ui-ux-pro-max** only; see ADR-027 and ADR-032.
+
+Related: `PRD.md`, `ARCHITECTURE.md`, `DECISIONS.md` (ADR-027, ADR-032), `ROADMAP.md`.
 
 ---
 
@@ -39,6 +41,7 @@ OPALUS is a **Windows desktop, local-first** writing and knowledge workspace.
 - Marketing hero, CTA bands, minting flows.
 - Loud teal/purple SaaS palettes.
 - Pill clusters, emoji icons, heavy multi-layer shadows.
+- **Hallmark** themes, floors, sloplint, or redesign flows (permanently retired — ADR-032).
 
 ---
 

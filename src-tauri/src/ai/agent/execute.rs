@@ -12,8 +12,8 @@ use crate::ai::tool::ToolDeclaration;
 use crate::error::AppError;
 use crate::models::ImportSplitMode;
 use crate::services::{
-    chapter_service, import_service, import_staging, knowledge_entry_service, project_service,
-    search_service,
+    chapter_service, import_service, import_staging, knowledge_entry_service,
+    knowledge_type_service, project_service, search_service,
 };
 
 /// Execute one authorized SAFE tool. Caller must hold DB only for this call.
@@ -28,6 +28,7 @@ pub fn execute_safe_tool(
         "search_project" => exec_search_project(connection, call)?,
         "list_chapters" => exec_list_chapters(connection, call)?,
         "get_chapter" => exec_get_chapter(connection, call)?,
+        "list_knowledge_types" => exec_list_knowledge_types(connection, call)?,
         "list_knowledge_entries" => exec_list_knowledge_entries(connection, call)?,
         "get_knowledge_entry" => exec_get_knowledge_entry(connection, call)?,
         "get_staged_import_summary" => exec_get_staged_import_summary(call)?,
@@ -235,6 +236,27 @@ fn exec_get_chapter(connection: &Connection, call: &ToolCall) -> Result<Value, T
     }
 
     Ok(body)
+}
+
+fn exec_list_knowledge_types(
+    connection: &Connection,
+    call: &ToolCall,
+) -> Result<Value, ToolError> {
+    let project_id = require_string_arg(call, "project_id")?;
+    let types = knowledge_type_service::list_knowledge_types(connection, project_id)
+        .map_err(|e| map_app_err(&call.call_id, e))?;
+    let items: Vec<Value> = types
+        .into_iter()
+        .map(|t| {
+            json!({
+                "id": t.id,
+                "name": t.name,
+                "description": t.description,
+                "is_builtin": t.is_builtin,
+            })
+        })
+        .collect();
+    Ok(json!({ "types": items }))
 }
 
 fn exec_list_knowledge_entries(
@@ -523,6 +545,43 @@ mod tests {
         };
         let result = execute_safe_tool(&conn, &decl, &call).unwrap();
         assert_eq!(result.payload["id"], project.id);
+    }
+
+    #[test]
+    fn list_knowledge_types_returns_builtin_ids() {
+        let conn = open_memory_migrated().expect("db");
+        let project = project_service::create_project(
+            &conn,
+            CreateProjectInput {
+                name: "P".into(),
+                description: None,
+                status: Some(ProjectStatus::Active),
+            },
+        )
+        .unwrap();
+        let call = ToolCall {
+            call_id: "c1".into(),
+            tool_id: ToolId::new("list_knowledge_types"),
+            arguments: json!({ "project_id": project.id }),
+        };
+        let decl = ToolDeclaration {
+            id: ToolId::new("list_knowledge_types"),
+            name: "list_knowledge_types".into(),
+            description: "t".into(),
+            parameters: json!({}),
+            risk_tier: RiskTier::Safe,
+            scope_class: ScopeClass::ProjectContent,
+            requires_project: true,
+        };
+        let result = execute_safe_tool(&conn, &decl, &call).unwrap();
+        let types = result.payload["types"].as_array().unwrap();
+        assert!(types.len() >= 6);
+        let character = types.iter().find(|t| t["name"] == "Character").unwrap();
+        assert_eq!(
+            character["id"].as_str().unwrap(),
+            crate::models::BUILTIN_CHARACTER_ID
+        );
+        assert_eq!(character["is_builtin"], true);
     }
 
     #[test]

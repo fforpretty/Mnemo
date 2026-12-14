@@ -129,8 +129,25 @@ pub(crate) fn resolve_usable_type(
     project_id: &str,
     type_id: &str,
 ) -> Result<KnowledgeType, AppError> {
-    let knowledge_type = knowledge_type_repository::get_by_id(connection, type_id)?
-        .ok_or_else(|| AppError::NotFound(format!("knowledge type not found: {type_id}")))?;
+    let knowledge_type = knowledge_type_repository::get_by_id(connection, type_id)?.ok_or_else(
+        || {
+            let hint = match knowledge_type_repository::list_for_project(connection, project_id) {
+                Ok(types) if !types.is_empty() => {
+                    let pairs: Vec<String> = types
+                        .iter()
+                        .take(12)
+                        .map(|t| format!("{}={}", t.name, t.id))
+                        .collect();
+                    format!(
+                        "; call list_knowledge_types — available: {}",
+                        pairs.join(", ")
+                    )
+                }
+                _ => "; call list_knowledge_types for valid type UUIDs".to_string(),
+            };
+            AppError::NotFound(format!("knowledge type not found: {type_id}{hint}"))
+        },
+    )?;
 
     if knowledge_type.is_builtin {
         return Ok(knowledge_type);

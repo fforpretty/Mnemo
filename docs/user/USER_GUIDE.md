@@ -172,9 +172,18 @@ Matching is **keyword / substring** based, not semantic search.
 - Keeps **multiple chat sessions** in local SQLite (create / switch / delete).
 - Can **search** and **ask** about **already saved** chapter and knowledge content. **Unsaved editor drafts are not included**—save first if you need recent edits in context.
 - Can list **sources** that were inserted into model context when the ask path returns them.
-- Can propose WRITE/DANGER tools that require **your confirmation** (DANGER needs an extra strong confirmation). Nothing is applied without that confirmation.
+- Can **apply WRITE tools immediately**, then show a review strip to **undo** one or all changes from that run (undo survives restart for about 7 days). **DANGER** deletes still need strong confirmation first.
 - After a confirmed mutation, Writing / Home / Knowledge refresh so new content appears without remounting the page.
 - Restoring a database backup clears Agent chat sessions (see Limitations).
+
+### Attach chapters as context (like pinning files in a chat)
+
+You can hang up to **three saved chapters** on the current Agent chat so the next questions prioritize those chapters:
+
+1. In Writing, open a chapter and choose **Send to Agent**, or
+2. In the Agent footer, use **Add chapter** (needs an open writing project) or **Add current chapter** when a chapter is open in Writing.
+
+Attached chapters appear as chips above the input. Click a chip title to open it in Writing; remove a chip anytime. Opening another chapter does **not** auto-replace your chips. Attaches are per chat session in memory (cleared after Restore or app restart).
 
 ### Privacy and network
 

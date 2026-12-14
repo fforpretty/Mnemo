@@ -3,6 +3,7 @@ import {
   AgentWorkspace,
   type AgentWorkspaceHandle,
 } from "./features/agent/AgentWorkspace";
+import type { AgentChapterAttach } from "./features/agent/agentChapterAttach";
 import {
   applyRouteWorkspaceProjectId,
   bindAgentProjectId,
@@ -58,6 +59,9 @@ export function App() {
     useState<string | null>(null);
   /** Bumps only on Restore success; AgentWorkspace listens without remounting. */
   const [restoreGeneration, setRestoreGeneration] = useState(0);
+  /** Open Writing chapter for Agent “add current” / Send to Agent. */
+  const [currentWritingChapter, setCurrentWritingChapter] =
+    useState<AgentChapterAttach | null>(null);
   const agentWorkspaceRef = useRef<AgentWorkspaceHandle>(null);
 
   useEffect(() => installAppCloseGuard(), []);
@@ -85,8 +89,18 @@ export function App() {
     // Do not use reportRouteWorkspaceProjectId(null) — that retains binding.
     setProjectContext((prev) => clearAfterRestoreSuccess(prev));
     setLastWritingWorkspaceProjectId(null);
+    setCurrentWritingChapter(null);
     setRestoreGeneration((generation) => generation + 1);
     setActivePage("settings");
+  }
+
+  function handleSendChapterToAgent(chapter: AgentChapterAttach) {
+    const ok = agentWorkspaceRef.current?.attachChapter(chapter) ?? false;
+    if (ok) {
+      window.requestAnimationFrame(() => {
+        agentWorkspaceRef.current?.focusInput();
+      });
+    }
   }
 
   /**
@@ -100,6 +114,9 @@ export function App() {
     );
     setLastWritingWorkspaceProjectId((prev) =>
       prev === deletedProjectId ? null : prev,
+    );
+    setCurrentWritingChapter((prev) =>
+      prev?.projectId === deletedProjectId ? null : prev,
     );
   }
 
@@ -235,6 +252,7 @@ export function App() {
           <AgentWorkspace
             ref={agentWorkspaceRef}
             restoreGeneration={restoreGeneration}
+            currentWritingChapter={currentWritingChapter}
             onOpenChapter={openWritingChapter}
             onOpenKnowledgeEntry={openKnowledgeEntry}
           />
@@ -252,6 +270,8 @@ export function App() {
           onWorkspaceProjectIdChange: reportRouteWorkspaceProjectId,
           onRememberWritingWorkspaceProjectId:
             rememberWritingWorkspaceProjectId,
+          onWritingChapterChange: setCurrentWritingChapter,
+          onSendChapterToAgent: handleSendChapterToAgent,
           onProjectDeleted: handleProjectDeleted,
           onProjectNotFound: handleProjectNotFound,
           onRestoreSucceeded: handleRestoreSucceeded,
@@ -274,6 +294,8 @@ type PageCallbacks = {
   onBindProjectToAgent: (projectId: string) => void;
   onWorkspaceProjectIdChange: (projectId: string | null) => void;
   onRememberWritingWorkspaceProjectId: (projectId: string | null) => void;
+  onWritingChapterChange: (chapter: AgentChapterAttach | null) => void;
+  onSendChapterToAgent: (chapter: AgentChapterAttach) => void;
   onProjectDeleted: (deletedProjectId: string) => void;
   onProjectNotFound: (failedProjectId: string) => void;
   onRestoreSucceeded: () => void;
@@ -303,6 +325,8 @@ function renderPage(page: AppPage, callbacks: PageCallbacks) {
             callbacks.onRememberWritingWorkspaceProjectId
           }
           onBindProjectToAgent={callbacks.onBindProjectToAgent}
+          onWritingChapterChange={callbacks.onWritingChapterChange}
+          onSendChapterToAgent={callbacks.onSendChapterToAgent}
           onProjectDeleted={callbacks.onProjectDeleted}
           onProjectNotFound={callbacks.onProjectNotFound}
           onOpenKnowledgeEntry={(projectId, entryId) =>

@@ -4,12 +4,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::proposal::ProposalView;
+use super::undo::AppliedChangeView;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentTaskStatus {
     Running,
-    /// Paused: a WRITE/DANGER Proposal awaits user confirm/reject (ADR-030).
+    /// Paused: a DANGER Proposal awaits strong confirm (ADR-030).
     AwaitingConfirmation,
     Succeeded,
     Failed,
@@ -99,9 +100,12 @@ pub struct AgentTaskSnapshot {
     pub error_message: Option<String>,
     pub model_rounds: u32,
     pub tool_result_bytes: usize,
-    /// Pending WRITE/DANGER Proposal awaiting user confirmation (ADR-030).
+    /// Pending DANGER Proposal awaiting strong confirmation (ADR-030).
     #[serde(default)]
     pub pending_proposal: Option<ProposalView>,
+    /// WRITE changes applied this task that are still undoable (ADR-030).
+    #[serde(default)]
+    pub applied_changes: Vec<AppliedChangeView>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -109,4 +113,7 @@ pub struct StartAgentTaskInput {
     pub request_id: i64,
     pub session_id: String,
     pub user_message: String,
+    /// Optional chapter ids to inject as focused saved materials (max 3).
+    #[serde(default)]
+    pub focused_chapter_ids: Vec<String>,
 }

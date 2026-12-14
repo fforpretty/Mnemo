@@ -21,10 +21,14 @@ import {
   agentDeleteSession,
   agentEnsureSession,
   agentGetSession,
+  agentGetTaskSnapshot,
   agentListSessions,
+  agentListUndoable,
   agentNotifyRestoreSucceeded,
   agentRejectProposal,
   agentStartTask,
+  agentUndoChange,
+  agentUndoTaskChanges,
 } from "../../services/agentRuntime";
 import {
   importDiscard,
@@ -33,15 +37,27 @@ import {
   type StagedImportView,
 } from "../../services/importText";
 import type {
+  AgentAppliedChange,
   AgentJournalEntry,
   AgentProposalView,
   AgentSessionSummary,
   AgentTaskSnapshot,
 } from "../../types/agent";
 import { canSubmitAskAi } from "../ai/projectAskAi";
+import {
+  clearAllChapterAttaches,
+  getChapterAttaches,
+  MAX_AGENT_CHAPTER_ATTACHES,
+  removeChapterAttach,
+  removeChapterAttachEverywhere,
+  subscribeChapterAttaches,
+  tryAttachChapter,
+  type AgentChapterAttach,
+} from "./agentChapterAttach";
 import { notifyAgentDataChanged } from "./agentDataChanged";
 import { AgentGlobalTranscript } from "./AgentGlobalTranscript";
 import { AgentProposalCard } from "./AgentProposalCard";
+import { AgentReviewStrip } from "./AgentReviewStrip";
 import { AgentSessionList } from "./AgentSessionList";
 
 const AGENT_PASTE_ATTACH_MIN_CHARS = 500;
@@ -49,11 +65,14 @@ const ACTIVE_SESSION_KEY = "opalus.agent.activeSessionId";
 
 export type AgentWorkspaceHandle = {
   focusInput: () => void;
+  attachChapter: (chapter: AgentChapterAttach) => boolean;
 };
 
 type AgentWorkspaceProps = {
   /** App-owned: bumps after Restore success. */
   restoreGeneration?: number;
+  /** Currently open Writing chapter, if any. */
+  currentWritingChapter?: AgentChapterAttach | null;
   onOpenChapter: (projectId: string, chapterId: string) => Promise<boolean>;
   onOpenKnowledgeEntry: (
     projectId: string,
@@ -65,7 +84,12 @@ export const AgentWorkspace = forwardRef<
   AgentWorkspaceHandle,
   AgentWorkspaceProps
 >(function AgentWorkspace(
-  { restoreGeneration = 0, onOpenChapter: _onOpenChapter, onOpenKnowledgeEntry: _onOpenKnowledgeEntry },
+  {
+    restoreGeneration = 0,
+    currentWritingChapter = null,
+    onOpenChapter,
+    onOpenKnowledgeEntry: _onOpenKnowledgeEntry,
+  },
   ref,
 ) {
   const t = useT();
@@ -87,18 +111,86 @@ export const AgentWorkspace = forwardRef<
     useState<AgentProposalView | null>(null);
   const [proposalBusy, setProposalBusy] = useState(false);
   const [proposalError, setProposalError] = useState<string | null>(null);
+  const [reviewChanges, setReviewChanges] = useState<AgentAppliedChange[]>([]);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
   const [stagedImport, setStagedImport] = useState<StagedImportView | null>(
     null,
   );
   const [importAttachBusy, setImportAttachBusy] = useState(false);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [clearBusy, setClearBusy] = useState(false);
+  const [chapterAttaches, setChapterAttaches] = useState<AgentChapterAttach[]>(
+    [],
+  );
+  const [chapterAttachError, setChapterAttachError] = useState<string | null>(
+    null,
+  );
 
   activeSessionIdRef.current = activeSessionId;
 
+  function applyAttachResult(
+    result: ReturnType<typeof tryAttachChapter>,
+  ): boolean {
+    setChapterAttaches(result.attaches);
+    if (result.ok) {
+      setChapterAttachError(null);
+      return true;
+    }
+    if (result.reason === "max") {
+      setChapterAttachError(
+        t("agent.chapterAttach.max", {
+          max: String(MAX_AGENT_CHAPTER_ATTACHES),
+        }),
+      );
+    } else if (result.reason === "duplicate") {
+      setChapterAttachError(t("agent.chapterAttach.duplicate"));
+    }
+    return false;
+  }
+
+  function attachChapterToActive(chapter: AgentChapterAttach): boolean {
+    const sessionId = activeSessionIdRef.current;
+    if (!sessionId) {
+      return false;
+    }
+    return applyAttachResult(tryAttachChapter(sessionId, chapter));
+  }
+
   useImperativeHandle(ref, () => ({
     focusInput: () => inputRef.current?.focus(),
+    attachChapter: (chapter) => {
+      if (activeSessionIdRef.current) {
+        const ok = attachChapterToActive(chapter);
+        if (ok) {
+          window.requestAnimationFrame(() => inputRef.current?.focus());
+        }
+        return ok;
+      }
+      // Session may still be hydrating; ensure then attach.
+      void (async () => {
+        try {
+          await refreshSessions();
+        } catch {
+          return;
+        }
+        const ok = attachChapterToActive(chapter);
+        if (ok) {
+          window.requestAnimationFrame(() => inputRef.current?.focus());
+        }
+      })();
+      return true;
+    },
   }));
+
+  useEffect(() => {
+    const sync = () => {
+      const sessionId = activeSessionIdRef.current;
+      setChapterAttaches(sessionId ? getChapterAttaches(sessionId) : []);
+    };
+    sync();
+    return subscribeChapterAttaches(sync);
+  }, [activeSessionId]);
 
   useEffect(() => {
     void (async () => {
@@ -147,10 +239,36 @@ export const AgentWorkspace = forwardRef<
         // ignore
       }
       setTranscriptEntries(session?.journal ?? []);
-      setPendingProposal(null);
       setProposalError(null);
+      setReviewError(null);
       setAskError(null);
       setQuery("");
+      // DANGER proposals live in memory only; re-attach if still paused.
+      try {
+        const snap = await agentGetTaskSnapshot({ sessionId });
+        if (
+          snap &&
+          snap.session_id === sessionId &&
+          snap.pending_proposal &&
+          snap.status === "awaiting_confirmation"
+        ) {
+          setPendingProposal(snap.pending_proposal);
+          setAskLoading(false);
+        } else {
+          setPendingProposal(null);
+        }
+        if (snap?.applied_changes && snap.applied_changes.length > 0) {
+          setReviewChanges(
+            snap.applied_changes.filter((c) => c.status === "applied"),
+          );
+        } else {
+          const undoable = await agentListUndoable({ sessionId });
+          setReviewChanges(undoable.filter((c) => c.status === "applied"));
+        }
+      } catch {
+        setPendingProposal(null);
+        setReviewChanges([]);
+      }
     } finally {
       setSessionBusy(false);
     }
@@ -168,8 +286,12 @@ export const AgentWorkspace = forwardRef<
     void (async () => {
       try {
         await agentNotifyRestoreSucceeded();
+        clearAllChapterAttaches();
+        setChapterAttaches([]);
+        setChapterAttachError(null);
         setStagedImport(null);
         setPendingProposal(null);
+        setReviewChanges([]);
         setAskError(null);
         setQuery("");
         try {
@@ -199,19 +321,31 @@ export const AgentWorkspace = forwardRef<
     }
     setTranscriptEntries(snap.journal);
     setPendingProposal(snap.pending_proposal ?? null);
+    const applied = (snap.applied_changes ?? []).filter(
+      (c) => c.status === "applied",
+    );
+    if (
+      snap.status === "succeeded" ||
+      snap.status === "failed" ||
+      snap.status === "cancelled" ||
+      snap.status === "awaiting_confirmation"
+    ) {
+      if (applied.length > 0) {
+        setReviewChanges(applied);
+      }
+    }
     if (snap.status === "succeeded") {
       setAskError(null);
       setAskLoading(false);
+      if (applied.length > 0) {
+        notifyAgentDataChanged();
+      }
     } else if (snap.status === "awaiting_confirmation") {
       setAskError(null);
       setAskLoading(false);
     } else if (snap.status === "failed" || snap.status === "cancelled") {
-      setAskError(
-        new AppError(
-          snap.error_code ?? "AGENT_FAILED",
-          snap.error_message ?? "Agent task failed",
-        ),
-      );
+      // Terminal outcomes are already rendered in the transcript notice.
+      setAskError(null);
       setAskLoading(false);
     } else if (snap.status === "running") {
       setAskLoading(true);
@@ -281,24 +415,65 @@ export const AgentWorkspace = forwardRef<
     setAskLoading(true);
     setAskError(null);
     setQuery("");
+    setPendingProposal(null);
+    setReviewChanges([]);
+    setReviewError(null);
+    // Optimistic user bubble so the rail reacts immediately (IPC can take many seconds).
+    setTranscriptEntries((prev) => [
+      ...prev,
+      { kind: "user_message", text: userMessage },
+    ]);
 
     void (async () => {
+      let polling = true;
+      const pollId = window.setInterval(() => {
+        if (!polling || askRequestIdRef.current !== requestId) {
+          return;
+        }
+        void agentGetTaskSnapshot({ sessionId })
+          .then((snap) => {
+            if (
+              !polling ||
+              !snap ||
+              askRequestIdRef.current !== requestId ||
+              snap.session_id !== sessionId ||
+              snap.request_id !== requestId
+            ) {
+              return;
+            }
+            setTranscriptEntries(snap.journal);
+            if (snap.pending_proposal) {
+              setPendingProposal(snap.pending_proposal);
+            }
+          })
+          .catch(() => undefined);
+      }, 450);
+
       try {
+        const focused = getChapterAttaches(sessionId);
         const snap = await agentStartTask({
           requestId,
           sessionId,
           userMessage,
+          focusedChapterIds: focused.map((item) => item.chapterId),
         });
+        polling = false;
+        window.clearInterval(pollId);
         if (askRequestIdRef.current !== requestId) {
           return;
         }
         applyAgentSnapshot(snap);
       } catch (err) {
+        polling = false;
+        window.clearInterval(pollId);
         if (askRequestIdRef.current !== requestId) {
           return;
         }
         setAskError(err);
         setAskLoading(false);
+      } finally {
+        polling = false;
+        window.clearInterval(pollId);
       }
     })();
   }
@@ -306,6 +481,17 @@ export const AgentWorkspace = forwardRef<
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     submitAgentOrAsk();
+  }
+
+  function handleCancelTask() {
+    const sessionId = activeSessionIdRef.current;
+    if (!sessionId || !askLoading) {
+      return;
+    }
+    void agentCancelTask({
+      sessionId,
+      requestId: askRequestIdRef.current,
+    }).catch(() => undefined);
   }
 
   function handleInputKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -318,17 +504,47 @@ export const AgentWorkspace = forwardRef<
 
   async function handleConfirmProposal(strong: boolean) {
     const proposal = pendingProposal;
+    const sessionId = activeSessionIdRef.current;
     if (!proposal) {
       return;
     }
     setProposalBusy(true);
     setProposalError(null);
+    setPendingProposal(null);
+    setAskLoading(true);
+    const pollId =
+      sessionId != null
+        ? window.setInterval(() => {
+            void agentGetTaskSnapshot({ sessionId })
+              .then((snap) => {
+                if (!snap || snap.session_id !== sessionId) {
+                  return;
+                }
+                setTranscriptEntries(snap.journal);
+                if (snap.pending_proposal) {
+                  setPendingProposal(snap.pending_proposal);
+                }
+              })
+              .catch(() => undefined);
+          }, 450)
+        : null;
     try {
       const snap = await agentConfirmProposal({
         proposalId: proposal.proposal_id,
         strong,
       });
       applyAgentSnapshot(snap);
+      if (proposal.tool_id === "delete_chapter") {
+        const preview = proposal.preview as { chapter_id?: string } | null;
+        if (preview?.chapter_id) {
+          removeChapterAttachEverywhere(preview.chapter_id);
+          setChapterAttaches(
+            activeSessionIdRef.current
+              ? getChapterAttaches(activeSessionIdRef.current)
+              : [],
+          );
+        }
+      }
       notifyAgentDataChanged({
         toolId: proposal.tool_id,
         projectId: proposal.project_id,
@@ -337,8 +553,59 @@ export const AgentWorkspace = forwardRef<
       setProposalError(
         err instanceof Error ? err.message : t("agent.proposal.failed"),
       );
+      setAskLoading(false);
     } finally {
+      if (pollId != null) {
+        window.clearInterval(pollId);
+      }
       setProposalBusy(false);
+    }
+  }
+
+  async function handleUndoAllReview() {
+    const taskId = reviewChanges[0]?.task_id;
+    if (!taskId) {
+      return;
+    }
+    setReviewBusy(true);
+    setReviewError(null);
+    try {
+      const results = await agentUndoTaskChanges({ taskId });
+      setReviewChanges(
+        results.filter((c) => c.status === "applied"),
+      );
+      const conflicts = results.filter((c) => c.status === "conflict");
+      if (conflicts.length > 0) {
+        setReviewError(t("agent.review.failed"));
+      }
+      notifyAgentDataChanged();
+    } catch (err) {
+      setReviewError(
+        err instanceof Error ? err.message : t("agent.review.failed"),
+      );
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
+  async function handleUndoOneReview(changeId: string) {
+    setReviewBusy(true);
+    setReviewError(null);
+    try {
+      const result = await agentUndoChange({ changeId });
+      setReviewChanges((prev) =>
+        prev.filter((c) => c.id !== changeId && c.status === "applied"),
+      );
+      if (result.status === "conflict") {
+        setReviewError(t("agent.review.failed"));
+      }
+      notifyAgentDataChanged();
+    } catch (err) {
+      setReviewError(
+        err instanceof Error ? err.message : t("agent.review.failed"),
+      );
+    } finally {
+      setReviewBusy(false);
     }
   }
 
@@ -449,15 +716,29 @@ export const AgentWorkspace = forwardRef<
 
       <div className="agent-workspace__main">
         <div className="agent-workspace__body" aria-live="polite">
-          <AgentGlobalTranscript entries={transcriptEntries} />
+          <AgentGlobalTranscript
+            entries={transcriptEntries}
+            working={
+              (askLoading || proposalBusy) && pendingProposal === null
+            }
+          />
           {askError != null ? (
-            <p className="status status--error">
-              {askError instanceof Error
-                ? askError.message
-                : t("errors.generic")}
+            <p
+              className="agent-transcript__notice agent-transcript__notice--error"
+              role="alert"
+            >
+              {askError instanceof AppError &&
+              askError.code === "AGENT_TOOLS_UNSUPPORTED"
+                ? t("agent.workspace.toolsUnsupportedUnbound")
+                : askError instanceof Error
+                  ? askError.message
+                  : t("errors.generic")}
             </p>
           ) : null}
-          {pendingProposal ? (
+        </div>
+
+        {pendingProposal && pendingProposal.requires_strong_confirm ? (
+          <div className="agent-workspace__proposal">
             <AgentProposalCard
               proposal={pendingProposal}
               busy={proposalBusy}
@@ -465,8 +746,24 @@ export const AgentWorkspace = forwardRef<
               onConfirm={(strong) => void handleConfirmProposal(strong)}
               onReject={() => void handleRejectProposal()}
             />
-          ) : null}
-        </div>
+          </div>
+        ) : null}
+
+        {!pendingProposal && reviewChanges.length > 0 ? (
+          <div className="agent-workspace__proposal">
+            <AgentReviewStrip
+              changes={reviewChanges}
+              busy={reviewBusy}
+              error={reviewError}
+              onUndoAll={() => void handleUndoAllReview()}
+              onUndoOne={(id) => void handleUndoOneReview(id)}
+              onDismiss={() => {
+                setReviewChanges([]);
+                setReviewError(null);
+              }}
+            />
+          </div>
+        ) : null}
 
         {clearConfirmOpen ? (
           <ConfirmDialog
@@ -481,6 +778,57 @@ export const AgentWorkspace = forwardRef<
         ) : null}
 
         <form className="agent-workspace__footer" onSubmit={handleSubmit}>
+          {chapterAttaches.length > 0 ? (
+            <div className="agent-chapter-attach">
+              <p className="agent-chapter-attach__label">
+                {t("agent.chapterAttach.title")}
+              </p>
+              <ul className="agent-chapter-attach__chips">
+                {chapterAttaches.map((item) => (
+                  <li
+                    key={item.chapterId}
+                    className="agent-chapter-attach__chip"
+                    aria-label={t("agent.chapterAttach.ariaChip", {
+                      title: item.title,
+                    })}
+                  >
+                    <button
+                      type="button"
+                      className="agent-chapter-attach__chip-title"
+                      title={t("agent.chapterAttach.open")}
+                      disabled={askLoading}
+                      onClick={() => {
+                        void onOpenChapter(item.projectId, item.chapterId);
+                      }}
+                    >
+                      {item.title}
+                    </button>
+                    <button
+                      type="button"
+                      className="agent-chapter-attach__chip-remove"
+                      title={t("agent.chapterAttach.remove")}
+                      aria-label={t("agent.chapterAttach.remove")}
+                      disabled={askLoading}
+                      onClick={() => {
+                        if (!activeSessionId) {
+                          return;
+                        }
+                        setChapterAttaches(
+                          removeChapterAttach(activeSessionId, item.chapterId),
+                        );
+                        setChapterAttachError(null);
+                      }}
+                    >
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {chapterAttachError ? (
+            <p className="status status--error">{chapterAttachError}</p>
+          ) : null}
           <label className="agent-workspace__input-label">
             <span className="visually-hidden">{t("askAi.aria.question")}</span>
             <textarea
@@ -519,6 +867,20 @@ export const AgentWorkspace = forwardRef<
           ) : null}
           <div className="agent-workspace__footer-actions">
             <div className="agent-workspace__footer-tools">
+              {currentWritingChapter ? (
+                <button
+                  type="button"
+                  className="agent-workspace__icon-btn"
+                  disabled={askLoading || !activeSessionId}
+                  title={t("agent.chapterAttach.addCurrent")}
+                  aria-label={t("agent.chapterAttach.addCurrent")}
+                  onClick={() => {
+                    attachChapterToActive(currentWritingChapter);
+                  }}
+                >
+                  <Icon name="plus" size={16} />
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="agent-workspace__icon-btn"
@@ -576,16 +938,25 @@ export const AgentWorkspace = forwardRef<
                 <Icon name="paperclip" size={16} />
               </button>
             </div>
-            {query.trim() || askLoading ? (
+            {askLoading ? (
+              <div className="agent-workspace__footer-send">
+                <button
+                  type="button"
+                  className="button--primary"
+                  onClick={handleCancelTask}
+                  aria-label={t("agent.workspace.cancelAria")}
+                >
+                  {t("agent.workspace.cancel")}
+                </button>
+              </div>
+            ) : query.trim() ? (
               <div className="agent-workspace__footer-send">
                 <button
                   type="submit"
                   className="button--primary"
                   disabled={!submitEnabled}
                 >
-                  {askLoading
-                    ? t("agent.workspace.submitting")
-                    : t("agent.workspace.submit")}
+                  {t("agent.workspace.submit")}
                 </button>
               </div>
             ) : null}

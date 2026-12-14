@@ -1,8 +1,8 @@
 //! Agent Runtime (Phase 7-E–I).
 //!
-//! Multi-turn SAFE tool loop with WRITE/DANGER Proposals (ADR-030), protected
-//! chapter editing (ADR-031), and a persisted Global Session. No SQL in the
-//! runtime; all mutations go through existing Services.
+//! Multi-turn SAFE + WRITE auto-apply (UndoLedger) with DANGER Proposals
+//! (ADR-030), protected chapter editing (ADR-031), and persisted chat sessions.
+//! No SQL in the runtime; all mutations go through existing Services.
 
 mod budgets;
 mod execute;
@@ -13,6 +13,7 @@ mod protected;
 mod runtime;
 mod session;
 mod types;
+mod undo;
 mod write_execute;
 
 #[allow(unused_imports)]
@@ -32,3 +33,5 @@ pub use proposal::{ProposalStatus, ProposalView};
 pub use types::{AgentTaskSnapshot, AgentTaskStatus, StartAgentTaskInput};
 #[allow(unused_imports)]
 pub use types::{AgentSourceRef, JournalEntry};
+#[allow(unused_imports)]
+pub use undo::{list_undoable, undo_one, undo_task, AppliedChangeView};

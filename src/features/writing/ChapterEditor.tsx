@@ -52,6 +52,7 @@ type ChapterEditorProps = {
   onSelectChapter: (next: ChapterSummary | null) => void;
   onStartWriting?: () => void;
   startWritingBusy?: boolean;
+  onSendToAgent?: (chapter: ChapterSummary) => void;
 };
 
 export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>(
@@ -63,6 +64,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       onSelectChapter,
       onStartWriting,
       startWritingBusy = false,
+      onSendToAgent,
     },
     ref,
   ) {
@@ -532,6 +534,16 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
                 onClick={() => void handleRetry()}
               >
                 {translate("common.retry")}
+              </button>
+            ) : null}
+            {chapter && onSendToAgent ? (
+              <button
+                type="button"
+                className="button--ghost button--sm"
+                disabled={loading || editingLocked}
+                onClick={() => onSendToAgent(chapter)}
+              >
+                {translate("agent.chapterAttach.sendToAgent")}
               </button>
             ) : null}
             <button

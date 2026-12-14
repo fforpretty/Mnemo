@@ -52,6 +52,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0010_agent_chat_sessions",
         include_str!("../migrations/0010_agent_chat_sessions.sql"),
     ),
+    (
+        "0011_agent_undo_ledger",
+        include_str!("../migrations/0011_agent_undo_ledger.sql"),
+    ),
 ];
 
 /// Known migration version ids in apply order (derived from [`MIGRATIONS`], not a second list).

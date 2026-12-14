@@ -1,7 +1,8 @@
 //! PolicyEngine: risk tier + project binding authorization (Phase 7-E–H).
 //!
-//! SAFE tools auto-execute; WRITE/DANGER are authorized here but never executed
-//! directly (the runtime creates a Proposal — ADR-030). FORBIDDEN is always denied.
+//! SAFE/WRITE/DANGER are authorized here. WRITE auto-applies in the runtime
+//! (UndoLedger); DANGER still requires a Proposal + ticket (ADR-030).
+//! FORBIDDEN is always denied.
 //! Permissions are immutable code metadata; model output cannot change them.
 
 use std::collections::HashSet;

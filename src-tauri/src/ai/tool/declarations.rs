@@ -86,7 +86,12 @@ pub fn default_safe_declarations() -> Vec<ToolDeclaration> {
                 "properties": {
                     "project_id": { "type": "string", "minLength": 1, "maxLength": 64 },
                     "query": { "type": "string", "minLength": 1, "maxLength": 500 },
-                    "type_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                    "type_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "description": "Optional knowledge type UUID from list_knowledge_types (not a name slug)."
+                    },
                     "tag_id": { "type": "string", "minLength": 1, "maxLength": 64 }
                 },
                 "required": ["project_id", "query"],
@@ -133,14 +138,28 @@ pub fn default_safe_declarations() -> Vec<ToolDeclaration> {
             requires_project: true,
         },
         ToolDeclaration {
+            id: ToolId::new("list_knowledge_types"),
+            name: "list_knowledge_types".into(),
+            description: "List knowledge types usable in a project (builtin + custom): id UUID, name, description, is_builtin. Call this before create_knowledge_entry or filtering by type_id — type_id must be the returned id, never a name slug like character.".into(),
+            parameters: project_id_required_params(),
+            risk_tier: RiskTier::Safe,
+            scope_class: ScopeClass::ProjectContent,
+            requires_project: true,
+        },
+        ToolDeclaration {
             id: ToolId::new("list_knowledge_entries"),
             name: "list_knowledge_entries".into(),
-            description: "List knowledge entries for a project (id, name, type, summary). Not full custom field dumps.".into(),
+            description: "List knowledge entries for a project (id, name, type, summary). Not full custom field dumps. Optional type_id must be a UUID from list_knowledge_types.".into(),
             parameters: json!({
                 "type": "object",
                 "properties": {
                     "project_id": { "type": "string", "minLength": 1, "maxLength": 64 },
-                    "type_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+                    "type_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "description": "Optional knowledge type UUID from list_knowledge_types (not a name slug)."
+                    }
                 },
                 "required": ["project_id"],
                 "additionalProperties": false
@@ -246,7 +265,7 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
         ToolDeclaration {
             id: ToolId::new("create_project"),
             name: "create_project".into(),
-            description: "Create a new writing project (global WRITE; works without a bound project). Optionally seed a first volume and/or first chapter with Markdown body. A chapter is created only when chapter_title or chapter_content is set — volume_title alone does not invent an empty chapter. Requires user confirmation before it is applied.".into(),
+            description: "Create a new writing project (global WRITE; works without a bound project). Optionally seed a first volume and/or first chapter with Markdown body. A chapter is created only when chapter_title or chapter_content is set — volume_title alone does not invent an empty chapter.".into(),
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -290,7 +309,7 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
         ToolDeclaration {
             id: ToolId::new("create_chapter"),
             name: "create_chapter".into(),
-            description: "Create a chapter in a volume. Optional initial Markdown/plain body (max 32000 chars). For large drafts, stage via import and use apply_staged_import instead. Requires confirmation.".into(),
+            description: "Create a chapter in a volume. Optional initial Markdown/plain body (max 32000 chars). For large drafts, stage via import and use apply_staged_import instead.".into(),
             parameters: project_scoped_params(
                 json!({
                     "volume_id": { "type": "string", "minLength": 1, "maxLength": 64 },
@@ -316,7 +335,7 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
         ToolDeclaration {
             id: ToolId::new("apply_staged_import"),
             name: "apply_staged_import".into(),
-            description: "Apply a staged text import into a volume as one or more chapters. Requires a staged_import_id from the user attach/import flow. Requires confirmation. Does not read arbitrary filesystem paths.".into(),
+            description: "Apply a staged text import into a volume as one or more chapters. Requires a staged_import_id from the user attach/import flow. Does not read arbitrary filesystem paths.".into(),
             parameters: project_scoped_params(
                 json!({
                     "staged_import_id": { "type": "string", "minLength": 1, "maxLength": 64 },
@@ -342,7 +361,7 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
         ToolDeclaration {
             id: ToolId::new("create_tag"),
             name: "create_tag".into(),
-            description: "Create a new tag in the project. WRITE: requires user confirmation before it is applied.".into(),
+            description: "Create a new tag in the project.".into(),
             parameters: project_scoped_params(json!({
                 "name": { "type": "string", "minLength": 1, "maxLength": 100 }
             }), &["name"]),
@@ -353,7 +372,7 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
         ToolDeclaration {
             id: ToolId::new("rename_tag"),
             name: "rename_tag".into(),
-            description: "Rename an existing tag. WRITE: requires user confirmation.".into(),
+            description: "Rename an existing tag.".into(),
             parameters: project_scoped_params(json!({
                 "tag_id": { "type": "string", "minLength": 1, "maxLength": 64 },
                 "name": { "type": "string", "minLength": 1, "maxLength": 100 }
@@ -365,7 +384,7 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
         ToolDeclaration {
             id: ToolId::new("attach_tag_to_entry"),
             name: "attach_tag_to_entry".into(),
-            description: "Attach an existing tag to a knowledge entry. WRITE: requires user confirmation.".into(),
+            description: "Attach an existing tag to a knowledge entry.".into(),
             parameters: project_scoped_params(json!({
                 "entry_id": { "type": "string", "minLength": 1, "maxLength": 64 },
                 "tag_id": { "type": "string", "minLength": 1, "maxLength": 64 }
@@ -377,7 +396,7 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
         ToolDeclaration {
             id: ToolId::new("detach_tag_from_entry"),
             name: "detach_tag_from_entry".into(),
-            description: "Detach a tag from a knowledge entry. WRITE: requires user confirmation.".into(),
+            description: "Detach a tag from a knowledge entry.".into(),
             parameters: project_scoped_params(json!({
                 "entry_id": { "type": "string", "minLength": 1, "maxLength": 64 },
                 "tag_id": { "type": "string", "minLength": 1, "maxLength": 64 }
@@ -390,7 +409,7 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
         ToolDeclaration {
             id: ToolId::new("update_knowledge_entry"),
             name: "update_knowledge_entry".into(),
-            description: "Update a knowledge entry's name/summary/content/custom_fields. Omitted fields are kept. WRITE: requires user confirmation.".into(),
+            description: "Update a knowledge entry's name/summary/content/custom_fields. Omitted fields are kept.".into(),
             parameters: project_scoped_params(json!({
                 "entry_id": { "type": "string", "minLength": 1, "maxLength": 64 },
                 "name": { "type": "string", "minLength": 1, "maxLength": 200 },
@@ -405,9 +424,14 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
         ToolDeclaration {
             id: ToolId::new("create_knowledge_entry"),
             name: "create_knowledge_entry".into(),
-            description: "Create a knowledge entry of the given type. WRITE: requires user confirmation.".into(),
+            description: "Create a knowledge entry of the given type. type_id must be a UUID from list_knowledge_types (e.g. builtin Character), never a name slug like character or person.".into(),
             parameters: project_scoped_params(json!({
-                "type_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                "type_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "Knowledge type UUID from list_knowledge_types (not a name slug)."
+                },
                 "name": { "type": "string", "minLength": 1, "maxLength": 200 },
                 "summary": { "type": "string", "maxLength": 4000 },
                 "content": { "type": "string", "maxLength": 8000 }
@@ -420,7 +444,7 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
         ToolDeclaration {
             id: ToolId::new("edit_chapter_content"),
             name: "edit_chapter_content".into(),
-            description: "Propose a full replacement of a chapter's Markdown body. Requires user diff review + confirmation; conflict if the body changed since proposal (ADR-031).".into(),
+            description: "Replace a chapter's Markdown body (full replacement). Fails if the body changed since this edit was prepared.".into(),
             parameters: project_scoped_params(json!({
                 "chapter_id": { "type": "string", "minLength": 1, "maxLength": 64 },
                 "after": { "type": "string", "maxLength": 8000 },
@@ -434,7 +458,7 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
         ToolDeclaration {
             id: ToolId::new("delete_tag"),
             name: "delete_tag".into(),
-            description: "Delete a tag from the project. DANGER: requires preview + strong confirmation.".into(),
+            description: "Delete a tag from the project (destructive).".into(),
             parameters: project_scoped_params(json!({
                 "tag_id": { "type": "string", "minLength": 1, "maxLength": 64 }
             }), &["tag_id"]),
@@ -445,7 +469,7 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
         ToolDeclaration {
             id: ToolId::new("delete_knowledge_entry"),
             name: "delete_knowledge_entry".into(),
-            description: "Permanently delete a knowledge entry. DANGER: requires preview + strong confirmation.".into(),
+            description: "Permanently delete a knowledge entry (destructive).".into(),
             parameters: project_scoped_params(json!({
                 "entry_id": { "type": "string", "minLength": 1, "maxLength": 64 }
             }), &["entry_id"]),
@@ -456,7 +480,7 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
         ToolDeclaration {
             id: ToolId::new("delete_chapter"),
             name: "delete_chapter".into(),
-            description: "Permanently delete a chapter and its sub-chapters. DANGER: requires preview + strong confirmation.".into(),
+            description: "Permanently delete a chapter and its sub-chapters (destructive).".into(),
             parameters: project_scoped_params(json!({
                 "chapter_id": { "type": "string", "minLength": 1, "maxLength": 64 }
             }), &["chapter_id"]),
@@ -467,7 +491,7 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
         ToolDeclaration {
             id: ToolId::new("delete_project"),
             name: "delete_project".into(),
-            description: "Permanently delete an entire project and all its data. DANGER: requires strong confirmation; irreversible.".into(),
+            description: "Permanently delete an entire project and all its data (destructive, irreversible).".into(),
             parameters: project_scoped_params(json!({}), &[]),
             risk_tier: RiskTier::Danger,
             scope_class: ScopeClass::ProjectContent,
@@ -484,7 +508,7 @@ mod tests {
     #[test]
     fn default_registry_is_all_safe_and_unique() {
         let reg = build_default_safe_registry();
-        assert_eq!(reg.len(), 8);
+        assert_eq!(reg.len(), 9);
         for d in reg.iter() {
             assert_eq!(d.risk_tier, RiskTier::Safe);
         }
@@ -492,6 +516,7 @@ mod tests {
             "search_project",
             "list_chapters",
             "get_chapter",
+            "list_knowledge_types",
             "list_knowledge_entries",
             "get_knowledge_entry",
         ];
@@ -514,6 +539,6 @@ mod tests {
     #[test]
     fn provider_callable_matches_all_default_safe() {
         let reg = build_default_safe_registry();
-        assert_eq!(reg.provider_callable_declarations().len(), 8);
+        assert_eq!(reg.provider_callable_declarations().len(), 9);
     }
 }

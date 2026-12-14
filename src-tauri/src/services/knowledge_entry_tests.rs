@@ -539,6 +539,28 @@ fn list_by_tag_does_not_duplicate_multi_tagged_entries() {
 }
 
 #[test]
+fn list_rejects_slug_type_id_with_available_hint() {
+    let connection = setup();
+    let project_id = seed_project(&connection, "Novel");
+    let err = knowledge_entry_service::list_knowledge_entries(
+        &connection,
+        &project_id,
+        Some("character"),
+        None,
+    )
+    .expect_err("slug type_id");
+    match err {
+        AppError::NotFound(msg) => {
+            assert!(msg.contains("character"), "{msg}");
+            assert!(msg.contains("list_knowledge_types"), "{msg}");
+            assert!(msg.contains(BUILTIN_CHARACTER_ID), "{msg}");
+            assert!(msg.contains("Character="), "{msg}");
+        }
+        other => panic!("expected NotFound, got {other:?}"),
+    }
+}
+
+#[test]
 fn list_rejects_missing_and_foreign_tag_filters() {
     let connection = setup();
     let project_a = seed_project(&connection, "A");

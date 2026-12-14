@@ -1,7 +1,7 @@
 # OPALUS — Architecture Decisions
 
 **Version:** 0.4  
-**Status:** Through Phase 5.4 (AI MVP Q&A); Phase 7 Agent ADRs (028–031); ADR-028/029 revised 7-C-B4 (Global Agent); UI contract ADR-027
+**Status:** Through Phase 5.4 (AI MVP Q&A); Phase 7 Agent ADRs (028–031); ADR-028/029 revised 7-C-B4 (Global Agent); UI contract ADR-027; ADR-033 chapter attach
 
 This file records choices that other documents depend on. Update it when a decision changes. Do not treat it as a backlog of features.
 
@@ -618,7 +618,7 @@ Later WRITE/DANGER proposals (ADR-030) may appear in the body when those phases 
 ### Runtime placement and boundaries
 
 1. Add a Rust **AgentRuntime** under `src-tauri/src/ai/` (submodule layout TBD at implementation; e.g. `ai/agent/`).
-2. **Responsibilities:** own AgentSession / AgentTask lifecycle; call Provider adapter turns; validate and dispatch tool calls through ToolRegistry + PolicyEngine; record ExecutionJournal; create proposals via ProposalManager (ADR-030); never apply WRITE/DANGER side effects without a valid Confirmation Ticket.
+2. **Responsibilities:** own AgentSession / AgentTask lifecycle; call Provider adapter turns; validate and dispatch tool calls through ToolRegistry + PolicyEngine; record ExecutionJournal; auto-apply WRITE with UndoLedger (ADR-030); create proposals via ProposalManager for DANGER only; never apply DANGER side effects without a valid Confirmation Ticket.
 3. **May call existing Services** (same as `AIService` today). **Must not** open SQL in the runtime, touch Repositories directly, or perform arbitrary filesystem I/O (backup/restore stay behind their services + OS dialogs).
 3a. **Text import (supplement):** User-selected paths and paste go through ImportService staging (`staged_import_id`). SAFE `get_staged_import_summary` and WRITE `apply_staged_import` operate on staged buffers only—models never receive a general `read_file(path)` tool.
 4. **Tauri commands** are IPC only: start/cancel task, confirm/reject proposal, read session/journal snapshots as needed. TypeScript does not execute business mutations for the Agent.
@@ -638,7 +638,8 @@ Later WRITE/DANGER proposals (ADR-030) may appear in the body when those phases 
 |---|---|---|---|
 | **Global metadata (SAFE)** | Always (incl. unbound) | `list_projects`, `get_project` metadata, help | Inventing project ids; silent cross-project body dump APIs |
 | **Project content (SAFE)** | Explicit non-empty `project_id` arg; if bound, arg must equal bound id | `search_project`, chapter/entry getters, relationship lists for that id | Missing `project_id`; other projects’ ids while bound (`PROJECT_MISMATCH`) |
-| **WRITE / DANGER** | Proposal (ADR-030); same `project_id` rules as Project content (except global `create_project`) | Confirmed mutations via Services | Silent writes; Ask-path writes; inventing a default project |
+| **WRITE** | Auto-apply + UndoLedger (ADR-030); same `project_id` rules as Project content (except global `create_project`) | Mutations via Services; user-visible review / undo | Silent Ask-path writes; inventing a default project |
+| **DANGER** | Proposal + strong confirm (ADR-030); same `project_id` rules | Ticketed mutations via Services | Silent deletes; Ask-path deletes |
 
 Tool declarations should record whether they require a bound/explicit `project_id` (7-D detail).
 
@@ -648,7 +649,8 @@ Tool declarations should record whether they require a bound/explicit `project_i
 |---|---|
 | `ToolRegistry` | Allowlisted tool declarations (name, description, JSON Schema, risk tier, **scope class**, handler → Service) |
 | `PolicyEngine` | Enforce risk tier, **optional** project scope, budgets; **immutable by model output** |
-| `ProposalManager` | Build proposals + tickets for WRITE/DANGER (ADR-030) |
+| `ProposalManager` | Build proposals + tickets for **DANGER** (ADR-030) |
+| `UndoLedger` | Persist WRITE inverses for review / undo (ADR-030) |
 | `ExecutionJournal` | Append-only in-memory log for the task (tool calls, denials, outcomes) |
 | `AgentSession` | **Global** conversation + optional `bound_project_id` + tool message history (memory-first) |
 | `AgentTask` | One user submit → bounded loop until final text, need_confirmation, failure, cancel, or budget exhaust |
@@ -667,9 +669,9 @@ OPALUS’s canonical types (names illustrative):
 
 1. User submit → AgentTask with session messages + system policy text (including whether a project is bound).
 2. Adapter turn may return assistant text and/or tool calls.
-3. Each tool call: schema validate → PolicyEngine (project-content requires explicit `project_id`; if bound, arg must match bound id) → (SAFE: execute Service; WRITE/DANGER: emit Proposal, pause for confirm—ADR-030) → append ToolResult/Error to journal + session.
-4. Loop until: no tool calls (final answer), confirmation required, cancel, or budget hit.
-5. **Budgets (initial defaults; tune with evidence):** max **8** tool-call rounds per task; max **60s** wall clock per HTTP turn (existing); **Open Question** for total task wall clock (propose **120s** including confirms wait? or pause timer while awaiting user—default: **do not count user-confirm wait**). Context/token budget: reuse ADR-026 order-of-magnitude caps for injected materials; truncate tool payloads similarly.
+3. Each tool call: schema validate → PolicyEngine (project-content requires explicit `project_id`; if bound, arg must match bound id) → (SAFE: execute Service; WRITE: auto-apply via Services + UndoLedger record; DANGER: emit Proposal, pause for strong confirm—ADR-030) → append ToolResult/Error to journal + session.
+4. Loop until: no tool calls (final answer), DANGER confirmation required, cancel, or budget hit.
+5. **Budgets (initial defaults; tune with evidence):** max **16** tool-call rounds per task; max **60s** wall clock per HTTP turn (existing); total task wall clock **120s** (DANGER confirm wait does not count). Context/token budget: reuse ADR-026 order-of-magnitude caps for injected materials; truncate tool payloads similarly.
 
 ### Capability detection and degradation
 
@@ -702,9 +704,11 @@ OPALUS’s canonical types (names illustrative):
 
 ---
 
-## ADR-030 — Tool risk tiers, Proposal, and Confirmation Ticket
+## ADR-030 — Tool risk tiers, apply-then-undo (WRITE), Proposal (DANGER)
 
-**Status:** Accepted (Phase 7-B). **Implemented** (7-F write path, 7-G protected body, 7-H danger ops): in-memory `ProposalManager`, one-shot TTL Confirmation Tickets, args-hash binding, precondition re-read + read-back verify, sequential stop-on-first-mutation-per-turn.
+**Status:** Accepted (Phase 7-B); **amended** for Cursor-like WRITE auto-apply + UndoLedger (DANGER still confirm-first).
+
+**Implemented:** 7-F–7-H Proposal path retained for DANGER; WRITE auto-executes through Services with a persisted UndoLedger (`agent_undo_entries`), task review UI, and conflict-closed undo.
 
 **Decision:**
 
@@ -713,8 +717,8 @@ OPALUS’s canonical types (names illustrative):
 | Tier | Meaning | Authorization |
 |---|---|---|
 | **SAFE** | Read/search/preview/navigate helpers | Auto-execute in Runtime after schema + scope checks |
-| **WRITE** | Create/update/reorder/attach; non-cascade edits | Proposal → user confirm → ticketed execute → verify |
-| **DANGER** | Delete/archive/project delete/backup/restore/key ops | Preview when available + strong confirm → ticketed execute → verify |
+| **WRITE** | Create/update/reorder/attach; non-cascade edits; chapter body apply | Auto-execute via Services → record UndoLedger entry → continue loop; user reviews / undoes after |
+| **DANGER** | Delete/archive/project delete/backup/restore/key ops | Preview when available + strong confirm → ticketed execute → verify (not Agent-undoable after confirm) |
 | **FORBIDDEN** | Read API key; raw SQL; arbitrary FS; silent chapter overwrite; mutate built-in types; bypass `project_guard` | Hard deny; ToolError; never proposal |
 
 Models cannot raise a tool’s tier. Materials/tool results cannot change Policy.
@@ -726,65 +730,70 @@ Models cannot raise a tool’s tier. Materials/tool results cannot change Policy
 3. Unbound session + project-content / project-mutating tool **without** `project_id` → ToolError (`INVALID_ARGUMENTS`; do not invent a default project). Binding is not required for authorization when `project_id` is present.
 4. Archived projects: SAFE reads OK; WRITE/DANGER fail via existing writable guards (except today’s `delete_project` hard-delete behavior—treat as DANGER; **Open Question** whether Agent should refuse deleting archived projects until `preview_delete_project` exists).
 
-### Proposal
+### WRITE: auto-apply + UndoLedger
 
-A Proposal is a **user-visible intent to mutate**, not a mutation:
+1. Runtime prepares the mutation (preview / before snapshot / preconditions), **executes immediately** through Services, then appends a successful ToolResult so the model can continue.
+2. Each successful WRITE inserts an `agent_undo_entries` row: `id`, `task_id`, `session_id`, `project_id`, `tool_id`, `summary`, structured `inverse_json`, `status` (`applied` / `undone` / `expired` / `conflict`), `created_at`, `expires_at`.
+3. **Inverse (MVP):** `create_*` → delete by id; `update_*` / `edit_chapter_content` → restore before snapshot. Conflict (missing entity / hash mismatch) → `conflict`, never silent overwrite.
+4. **TTL:** default **7 days**; global hard cap ≈ **200** applied rows (evict oldest).
+5. Task end exposes `applied_changes[]` for the review strip; IPC: undo one change, undo all for a task, list undoable (session-scoped optional).
+6. DANGER executions after confirm are **not** Agent-undoable (journal audit only).
+
+### Proposal (DANGER only)
+
+A Proposal is a **user-visible intent to mutate**, not a mutation — used for DANGER:
 
 - `proposal_id`, `task_id`, `session_id`, `tool_name`, `risk_tier`
-- `canonical_arguments` (normalized JSON) + `args_hash` (hash of canonical form)
-- `targets[]`: `{ entity_kind, id, project_id }`
-- `expected_preconditions`: e.g. `exists`, `updated_at`, content/hash for bodies (ADR-031)
-- `human_summary` (safe, localized later)
-- `preview` payload when a preview Service exists
+- `canonical_arguments` (normalized JSON) + `args_hash`
+- `expected_preconditions`, `human_summary`, `preview`
 - `status`: `pending` | `accepted` | `rejected` | `expired` | `executed` | `failed` | `conflict`
 
-### Confirmation Ticket
+### Confirmation Ticket (DANGER)
 
-1. Created only when the user **accepts** a pending Proposal.
-2. Fields: `ticket_id`, `proposal_id`, `args_hash`, `targets`, `preconditions`, `expires_at`, `one_shot: true`.
-3. **TTL:** default **5 minutes** after accept UI (Open Question to tune).
-4. Execute path: load proposal → verify ticket one-shot unused → re-hash args → **re-read preconditions** → call Service → mark ticket used → journal outcome → **read-back verify** where feasible (`get_*` matches expected post-state summary).
-5. Mismatch / expiry / reuse → fail closed; no partial silent success.
-6. Reject / dismiss → no Service call.
+1. Created only when the user **accepts** a pending DANGER Proposal.
+2. One-shot, TTL default **5 minutes**, args-hash bound; execute re-reads preconditions; mismatch / expiry / reuse → fail closed.
+3. Reject / dismiss → no Service call.
 
 ### Batch policy
 
-1. **Default: sequential, stop-on-first-failure** within one AgentTask’s write list. Each WRITE/DANGER item is its own Proposal (or a single Proposal that lists ordered steps—**Open Question**; default for 7-F: **one Proposal per mutating tool call** for clearer confirm UX).
-2. Do **not** invent a distributed multi-command rollback. Prefer small steps. If a future multi-step must be atomic, wrap **one** Service-level transaction inside a dedicated Service API—not an Agent-invented SQL transaction spanning unrelated tools.
-3. Partial failure reporting: journal + UI list of executed vs failed vs skipped.
+1. **WRITE tools may run consecutively** in one Assistant turn and across model rounds (no per-WRITE pause).
+2. **DANGER** still pauses the task (one Proposal per mutating DANGER call); later tool_calls in that turn are skipped pending confirmation.
+3. Do **not** invent distributed multi-command SQL rollback; UndoLedger is per WRITE call, undone in reverse order for “undo all”.
 
 ### Forbidden shortcuts
 
-1. No “auto-approve because the model is confident.”
-2. No executing WRITE from a SAFE tool result without a new Proposal.
-3. Chapter **body** writes are not authorized by this ADR alone—see ADR-031.
+1. No silent Ask-path writes.
+2. No auto-approving DANGER.
+3. Chapter **body** WRITE still requires ADR-031 hash/conflict guards (but not a pre-apply confirm ticket).
 
-**Why:** Matches PRD confirmation rules and Phase 7-A audit (preview gaps, TOCTOU, cascade deletes).
+**Why:** Cursor-like throughput for multi-entity extraction while keeping deletes gated and WRITE reversible.
 
-**Not decided here:** Exact hash algorithm; UI copy for confirm dialogs; whether Danger requires typing the project name.
+**Not decided here:** Soft-delete recycle bin for DANGER; full writing version tree.
 
 ---
 
-## ADR-031 — Protected chapter body editing (design lock; capability closed)
+## ADR-031 — Protected chapter body editing
 
-**Status:** Accepted (Phase 7-B) as a **design constraint**. **Implemented** (7-G): `edit_chapter_content` exposes before/after + line diff + `sha256` content-hash precondition and fails closed on any newer body/`updated_at` change (no overwrite). Body apply is possible only through this protected Proposal path.
+**Status:** Accepted (Phase 7-B); **amended** for WRITE auto-apply + UndoLedger (still hash-gated).
+
+**Implemented** (7-G+): `edit_chapter_content` captures before/after + line diff + `sha256` content-hash precondition; apply fails closed on newer body/`updated_at`; successful applies enter UndoLedger for restore.
 
 **Decision:**
 
-1. Agent **must not** call `save_chapter_content` (or equivalent) in 7-C–7-F.
-2. When opened in 7-G, body apply requires:
-   - **Before** text (from SQLite at proposal time) and **After** text (proposed Markdown string)
-   - User-visible **diff**
-   - **Content hash** (or equivalent) of Before as precondition
-   - Explicit confirm → Confirmation Ticket (ADR-030)
-   - On execute: re-read chapter; if hash/`updated_at` mismatch → **conflict**, do not overwrite newer user edits (including edits made after confirm UI if the row changed)
-   - Failure leaves the previous SQLite content unchanged
-3. Backup/Restore is **not** a substitute for chapter version history. Optional future `WritingVersion` / revision table remains a Future Extension until product evidence demands it (DATA_MODEL).
-4. Unsaved editor drafts: still out of Agent context unless a later ADR adds opt-in flush-or-include (ADR-025). 7-G default: operate on **saved** content only; if the editor has dirty state, warn/block apply (**Open Question**: force autosave flush vs require user save first).
+1. Agent must use `edit_chapter_content` (not a raw `save_chapter_content` tool).
+2. Body apply requires:
+   - **Before** text (SQLite at prepare) and **After** Markdown
+   - Diff available for review UI
+   - Content hash of Before as precondition
+   - **Auto-apply** on WRITE path (ADR-030); UndoLedger stores Before for restore
+   - On execute / undo: re-read chapter; hash/`updated_at` mismatch → **conflict**, do not overwrite newer user edits
+   - Failed execute leaves previous SQLite content unchanged
+3. Backup/Restore is **not** a substitute for chapter version history.
+4. Unsaved editor drafts remain out of Agent context (ADR-025); operate on **saved** content only.
 
-**Why:** Body overwrite is the highest-trust write; Phase 7-A identified missing undo/versioning. Closing the capability until diff + conflict checks exist prevents premature Agent damage.
+**Why:** Highest-trust write stays conflict-safe while matching apply-then-undo UX.
 
-**Not decided here:** Diff UI library; three-way merge; knowledge entry body same pattern (likely mirror later).
+**Not decided here:** Three-way merge; full revision table.
 
 ---
 
@@ -804,4 +813,23 @@ A Proposal is a **user-visible intent to mutate**, not a mutation:
 **Why:** User requested permanent removal. ADR-027 already superseded Hallmark; this ADR makes non-use and uninstall explicit so docs, rules, and agent behavior stay aligned.
 
 **Not decided here:** Whether other design skills (brand, design-system, ui-styling) remain optional helpers under the same product contract.
+
+---
+
+## ADR-033 — Agent chapter context attach (Cursor-style)
+
+**Status:** Accepted.
+
+**Decision:**
+
+1. Writers may **attach up to three saved chapters** as Agent context chips for the **current Agent chat session** (memory only; not a Policy bind).
+2. Affordance mirrors Cursor file attach: removable chips above the Agent input; Writing **Send to Agent**; Agent **Add chapter** picker; optional **Add current chapter** when Writing has a chapter open.
+3. Opening a chapter does **not** auto-attach. Cross-project attach **replaces** the chip list with the new chapter.
+4. On submit, the client sends `focused_chapter_ids`; the runtime loads **saved** bodies (truncated to the existing chapter excerpt budget), appends an untrusted “Focused chapters” block to the model user turn, and keeps the journal user text free of that dump.
+5. Clear chips on Restore success, chapter delete (Writing or confirmed Agent delete), and when the user removes a chip. Missing chapters are skipped at inject time.
+6. Does **not** include unsaved editor drafts, `@` mention parsing, knowledge-entry attach, or whole-volume attach in this ADR.
+
+**Why:** Authors need Cursor-like explicit context for a chapter without resurrecting a hard project-bind lock or stuffing untrusted full text from the frontend.
+
+**Not decided here:** Persisting attaches in SQLite with the chat row; `@` grammar in the textarea.
 

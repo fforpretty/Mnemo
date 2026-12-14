@@ -3,7 +3,8 @@
 use std::time::Duration;
 
 /// Max model turns (HTTP complete_turn calls) per task.
-pub const MAX_MODEL_ROUNDS: u32 = 8;
+/// Raised for WRITE auto-apply batches (ADR-030); still gated by wall-clock.
+pub const MAX_MODEL_ROUNDS: u32 = 16;
 /// Wall-clock limit for one task (excludes nothing — cancel/check between steps).
 pub const MAX_TASK_WALL_CLOCK: Duration = Duration::from_secs(120);
 

@@ -171,7 +171,7 @@ Global Agent Workspace (React, AppShell column)
   → AgentRuntime (Global Session + optional bound_project_id)
        → PolicyEngine + ToolRegistry (scope classes)
        → existing *_service (Db lock only during Service)
-       → ProposalManager (WRITE/DANGER)
+       → UndoLedger (WRITE) / ProposalManager (DANGER)
   → CredentialStore (after Db unlock, for provider turns)
   → ChatCompletionsClient::complete_turn (tools) or ::complete (degraded project Ask)
   → remote Provider
@@ -318,7 +318,7 @@ opalus/
 - Keep AI providers replaceable.
 - Do not introduce cloud dependencies into core local functionality.
 - Agent tools call Services only; models never gain raw SQL or arbitrary filesystem access (ADR-029).
-- Ask path stays read-only; confirmed writes use Proposal + ticket (ADR-025/030); chapter bodies gated by ADR-031.
+- Ask path stays read-only; Agent WRITE auto-applies with undo (ADR-030); DANGER uses Proposal + ticket; chapter bodies hash-gated (ADR-031).
 - Core writing/knowledge must work with **no** AI provider configured (ADR-028).
 
 ## 11. Security and Privacy

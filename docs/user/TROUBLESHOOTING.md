@@ -156,7 +156,7 @@ The Agent only uses **persisted** project content for search/ask grounding. **Un
 
 ### Agent proposals stuck / rejected
 
-- WRITE needs an explicit confirm; DANGER needs the strong-confirmation checkbox.
+- WRITE applies immediately — use the review strip to undo; DANGER still needs the strong-confirmation checkbox.
 - Chapter edit proposals expire or fail closed if the chapter changed since the proposal was created.
 - Clearing the last Agent chat should leave **one** fresh session (not two). If you see duplicates after an older build, update to v0.2.2+.
 

@@ -8,6 +8,7 @@ import {
   type ProjectFormValues,
 } from "../features/writing/ProjectFormDialog";
 import { ProjectList } from "../features/writing/ProjectList";
+import type { AgentChapterAttach } from "../features/agent/agentChapterAttach";
 import { ProjectWorkspace } from "../features/writing/ProjectWorkspace";
 import { useT } from "../i18n";
 import type { WritingDeepLink } from "../navigation/writingDeepLink";
@@ -52,6 +53,10 @@ type WritingPageProps = {
   onRememberWorkspaceProjectId?: (projectId: string | null) => void;
   /** App-owned: card click binds Agent only (does not open workspace). */
   onBindProjectToAgent?: (projectId: string) => void;
+  /** Reports the open Writing chapter for Agent context affordances. */
+  onWritingChapterChange?: (chapter: AgentChapterAttach | null) => void;
+  /** Writing editor “Send to Agent” — attach + focus Agent input. */
+  onSendChapterToAgent?: (chapter: AgentChapterAttach) => void;
   /** App-owned: notify only after deleteProject succeeds (never archive). */
   onProjectDeleted?: (deletedProjectId: string) => void;
   /** App-owned: notify only for explicit getProject NOT_FOUND. */
@@ -66,6 +71,8 @@ export function WritingPage({
   onWorkspaceProjectIdChange,
   onRememberWorkspaceProjectId,
   onBindProjectToAgent,
+  onWritingChapterChange,
+  onSendChapterToAgent,
   onProjectDeleted,
   onProjectNotFound,
   onOpenKnowledgeEntry,
@@ -303,12 +310,15 @@ export function WritingPage({
           onBack={() => {
             setView({ kind: "list" });
             setPendingChapterId(null);
+            onWritingChapterChange?.(null);
             onRememberWorkspaceProjectId?.(null);
             void refreshProjects();
           }}
           onOpenKnowledgeEntry={(entryId) =>
             onOpenKnowledgeEntry(workspaceProject.id, entryId)
           }
+          onWritingChapterChange={onWritingChapterChange}
+          onSendChapterToAgent={onSendChapterToAgent}
         />
       ) : (
         <p className="status">{translate("writing.projects.opening")}</p>

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
+import type { AgentChapterAttach } from "../agent/agentChapterAttach";
+import { removeChapterAttachEverywhere } from "../agent/agentChapterAttach";
 import { subscribeAgentDataChanged } from "../agent/agentDataChanged";
 import { getLocale, t, useT } from "../../i18n";
 import { listChapters } from "../../services/chapters";
@@ -29,6 +31,8 @@ type ProjectWorkspaceProps = {
   onOpenKnowledgeEntry: (entryId: string) => void;
   initialChapterId?: string | null;
   onInitialChapterApplied?: () => void;
+  onWritingChapterChange?: (chapter: AgentChapterAttach | null) => void;
+  onSendChapterToAgent?: (chapter: AgentChapterAttach) => void;
 };
 
 function readFlag(key: string, defaultValue: boolean): boolean {
@@ -57,6 +61,8 @@ export function ProjectWorkspace({
   onOpenKnowledgeEntry,
   initialChapterId = null,
   onInitialChapterApplied,
+  onWritingChapterChange,
+  onSendChapterToAgent,
 }: ProjectWorkspaceProps) {
   const translate = useT();
   const [selectedChapter, setSelectedChapter] = useState<ChapterSummary | null>(
@@ -77,6 +83,8 @@ export function ProjectWorkspace({
   const editorRef = useRef<ChapterEditorHandle>(null);
   const initialChapterIdRef = useRef<string | null>(initialChapterId);
   const onInitialChapterAppliedRef = useRef(onInitialChapterApplied);
+  const onWritingChapterChangeRef = useRef(onWritingChapterChange);
+  onWritingChapterChangeRef.current = onWritingChapterChange;
   const autoDraftStartedRef = useRef(false);
   initialChapterIdRef.current = initialChapterId;
   onInitialChapterAppliedRef.current = onInitialChapterApplied;
@@ -109,6 +117,24 @@ export function ProjectWorkspace({
     setSelectedChapter(chapter);
   }, []);
 
+  useEffect(() => {
+    if (!selectedChapter) {
+      onWritingChapterChangeRef.current?.(null);
+      return;
+    }
+    onWritingChapterChangeRef.current?.({
+      projectId: project.id,
+      chapterId: selectedChapter.id,
+      title: selectedChapter.title,
+    });
+  }, [project.id, selectedChapter]);
+
+  useEffect(() => {
+    return () => {
+      onWritingChapterChangeRef.current?.(null);
+    };
+  }, []);
+
   function handleTreeSelect(chapter: ChapterSummary | null) {
     const editor = editorRef.current;
     if (!editor) {
@@ -116,6 +142,13 @@ export function ProjectWorkspace({
       return;
     }
     editor.attemptSelectChapter(chapter);
+  }
+
+  function handleChapterDeleted(chapterId: string) {
+    removeChapterAttachEverywhere(chapterId);
+    if (selectedChapter?.id === chapterId) {
+      setSelectedChapter(null);
+    }
   }
 
   function toggleProperties() {
@@ -332,6 +365,7 @@ export function ProjectWorkspace({
               editorRef.current?.discardAndClear();
               setSelectedChapter(null);
             }}
+            onChapterDeleted={handleChapterDeleted}
           />
         }
         center={
@@ -345,6 +379,16 @@ export function ProjectWorkspace({
               projectWritable ? () => void startOrOpenDraft() : undefined
             }
             startWritingBusy={draftBusy}
+            onSendToAgent={
+              onSendChapterToAgent
+                ? (chapter) =>
+                    onSendChapterToAgent({
+                      projectId: project.id,
+                      chapterId: chapter.id,
+                      title: chapter.title,
+                    })
+                : undefined
+            }
           />
         }
         right={

@@ -45,12 +45,8 @@ export function AgentProposalCard({
   const isChapterEdit = proposal.tool_id === "edit_chapter_content";
   const stats = preview.diff?.stats;
   const rows = preview.diff?.rows ?? [];
-
-  const riskLabel = proposal.requires_strong_confirm
-    ? t("agent.proposal.riskDanger")
-    : t("agent.proposal.riskWrite");
-
-  const confirmDisabled = busy || (proposal.requires_strong_confirm && !strongChecked);
+  const isDanger = proposal.requires_strong_confirm;
+  const confirmDisabled = busy || (isDanger && !strongChecked);
 
   return (
     <section
@@ -58,11 +54,26 @@ export function AgentProposalCard({
       aria-label={t("agent.proposal.aria")}
       data-risk={proposal.risk_tier}
     >
-      <div className="agent-proposal__header">
-        <span className="agent-proposal__risk">{riskLabel}</span>
-        <span className="agent-proposal__tool">{proposal.tool_id}</span>
+      {isDanger ? (
+        <p className="agent-proposal__eyebrow">{t("agent.proposal.riskDanger")}</p>
+      ) : null}
+
+      <div className="agent-proposal__row">
+        <p className="agent-proposal__summary">{proposal.human_summary}</p>
+        <div className="agent-proposal__actions">
+          <button
+            type="button"
+            className="button--primary"
+            onClick={() => onConfirm(strongChecked)}
+            disabled={confirmDisabled}
+          >
+            {busy ? t("agent.proposal.working") : t("agent.proposal.confirm")}
+          </button>
+          <button type="button" onClick={onReject} disabled={busy}>
+            {t("agent.proposal.reject")}
+          </button>
+        </div>
       </div>
-      <p className="agent-proposal__summary">{proposal.human_summary}</p>
 
       {isChapterEdit ? (
         <div className="agent-proposal__diff">
@@ -89,13 +100,11 @@ export function AgentProposalCard({
               <pre aria-label={t("agent.proposal.after")}>{preview.after}</pre>
             </div>
           )}
-          {preview.note ? (
-            <p className="status">{preview.note}</p>
-          ) : null}
+          {preview.note ? <p className="status">{preview.note}</p> : null}
         </div>
       ) : null}
 
-      {proposal.requires_strong_confirm ? (
+      {isDanger ? (
         <label className="agent-proposal__strong">
           <input
             type="checkbox"
@@ -108,20 +117,6 @@ export function AgentProposalCard({
       ) : null}
 
       {error ? <p className="status status--error">{error}</p> : null}
-
-      <div className="agent-proposal__actions">
-        <button
-          type="button"
-          className="button--primary"
-          onClick={() => onConfirm(strongChecked)}
-          disabled={confirmDisabled}
-        >
-          {busy ? t("agent.proposal.working") : t("agent.proposal.confirm")}
-        </button>
-        <button type="button" onClick={onReject} disabled={busy}>
-          {t("agent.proposal.reject")}
-        </button>
-      </div>
     </section>
   );
 }

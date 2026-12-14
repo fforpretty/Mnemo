@@ -16,7 +16,8 @@ application for individual writers.
 - Core writing and knowledge work without requiring network or an account.
 - Open-source and user-owned data.
 - AI providers must be replaceable.
-- Never modify or delete original user content without confirmation.
+- User content changes must be visible; Agent WRITE changes are undoable.
+  Destructive deletes (DANGER) require confirmation before execution.
 - Keep the application modular and maintainable.
 
 # Scope

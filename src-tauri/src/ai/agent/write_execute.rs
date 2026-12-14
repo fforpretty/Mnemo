@@ -195,21 +195,29 @@ pub fn prepare_proposal(
             let new_summary = opt_str_arg(call, "summary")
                 .map(str::to_string)
                 .unwrap_or_else(|| entry.summary.clone());
+            let content_chars = entry.content.chars().count();
+            let fingerprint = entry_fingerprint(&entry);
             (
                 format!("Update knowledge entry \"{}\"", entry.name),
                 Some(json!({
                     "action": "update_knowledge_entry",
                     "entry_id": entry_id,
-                    "name": { "before": entry.name, "after": new_name },
-                    "summary": { "before": entry.summary, "after": new_summary },
-                    "content_chars": { "before": entry.content.chars().count() },
+                    "before": {
+                        "name": entry.name.clone(),
+                        "summary": entry.summary.clone(),
+                        "content": entry.content.clone(),
+                        "custom_fields": entry.custom_fields.clone(),
+                    },
+                    "name": { "before": entry.name.clone(), "after": new_name },
+                    "summary": { "before": entry.summary.clone(), "after": new_summary },
+                    "content_chars": { "before": content_chars },
                 })),
                 Preconditions {
                     entity_kind: Some("knowledge_entry".into()),
                     entity_id: Some(entry_id.to_string()),
                     project_id: Some(project_id.clone()),
                     expected_updated_at: Some(entry.updated_at.clone()),
-                    expected_content_hash: Some(entry_fingerprint(&entry)),
+                    expected_content_hash: Some(fingerprint),
                 },
             )
         }

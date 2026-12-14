@@ -58,12 +58,13 @@ This document lists capabilities that are **out of scope or unfinished today**. 
 ## Agent (always-on multi-chat rail)
 
 - There is **no** separate Ask AI header dialog. Read-only Q&A and search both go through the **Agent**.
+- Chapter context chips (up to three) attach **saved** chapter bodies only; they are **not** persisted across app restart and do **not** include unsaved drafts. There is no `@` mention grammar yet.
 - Context for ask/search uses **persisted** project content only. **Unsaved editor drafts are not included.**
 - Streaming responses are **not** a finished product feature in this Early Access build.
 - Agent model features need a configured OpenAI-compatible provider. Remote providers require network access. OPALUS itself does not ship a local model runtime.
 - Related materials may be sent to **the provider URL you configured**. Treat that as leaving your machine when the endpoint is not loopback.
-- The Agent can *propose* changes (tags, knowledge metadata, chapter bodies, staged imports) and dangerous operations (deletes), but **nothing is applied without your explicit confirmation**. Chapter-body edits show a before/after diff and fail closed if the chapter changed since the proposal (no overwriting newer edits).
-- **DANGER** operations require an extra strong confirmation in the UI.
+- The Agent **auto-applies** WRITE changes (tags, knowledge, chapter bodies, staged imports) and shows a review strip so you can **undo** (persisted about 7 days). Chapter-body edits fail closed if the saved chapter changed underfoot.
+- **DANGER** deletes still require strong confirmation before execution and are not Agent-undoable afterward.
 - Multi-chat sessions are **local SQLite rows**.
 - Restore of a database backup **clears** Agent chat sessions.
 - The ask-style fallback path (when tools are unavailable) does not apply WRITE/DANGER mutations.

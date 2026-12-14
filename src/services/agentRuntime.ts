@@ -1,4 +1,5 @@
 import type {
+  AgentAppliedChange,
   AgentSessionSummary,
   AgentTaskSnapshot,
   PersistedAgentSession,
@@ -35,11 +36,13 @@ export function agentStartTask(input: {
   requestId: number;
   sessionId: string;
   userMessage: string;
+  focusedChapterIds?: string[];
 }): Promise<AgentTaskSnapshot> {
   return invokeCommand<AgentTaskSnapshot>("agent_start_task", {
     requestId: input.requestId,
     sessionId: input.sessionId,
     userMessage: input.userMessage,
+    focusedChapterIds: input.focusedChapterIds ?? [],
   });
 }
 
@@ -71,11 +74,13 @@ export function agentCancelTask(input?: {
   });
 }
 
-export function agentGetTaskSnapshot(
-  taskId?: string,
-): Promise<AgentTaskSnapshot | null> {
+export function agentGetTaskSnapshot(input?: {
+  taskId?: string;
+  sessionId?: string;
+}): Promise<AgentTaskSnapshot | null> {
   return invokeCommand<AgentTaskSnapshot | null>("agent_get_task_snapshot", {
-    taskId: taskId ?? null,
+    taskId: input?.taskId ?? null,
+    sessionId: input?.sessionId ?? null,
   });
 }
 
@@ -93,4 +98,28 @@ export function agentAppendAskTurn(input: {
 
 export function agentNotifyRestoreSucceeded(): Promise<void> {
   return invokeCommand<void>("agent_notify_restore_succeeded");
+}
+
+export function agentListUndoable(input?: {
+  sessionId?: string;
+}): Promise<AgentAppliedChange[]> {
+  return invokeCommand<AgentAppliedChange[]>("agent_list_undoable", {
+    sessionId: input?.sessionId ?? null,
+  });
+}
+
+export function agentUndoChange(input: {
+  changeId: string;
+}): Promise<AgentAppliedChange> {
+  return invokeCommand<AgentAppliedChange>("agent_undo_change", {
+    changeId: input.changeId,
+  });
+}
+
+export function agentUndoTaskChanges(input: {
+  taskId: string;
+}): Promise<AgentAppliedChange[]> {
+  return invokeCommand<AgentAppliedChange[]>("agent_undo_task_changes", {
+    taskId: input.taskId,
+  });
 }

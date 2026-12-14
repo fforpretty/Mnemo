@@ -59,6 +59,8 @@ type VolumeChapterTreeProps = {
   onSelectChapter: (chapter: ChapterSummary | null) => void;
   /** Bypass unsaved guard after the selected chapter/volume was deleted. */
   onClearSelection: () => void;
+  /** Notify Agent chapter-attach store when a chapter is deleted. */
+  onChapterDeleted?: (chapterId: string) => void;
 };
 
 type VolumeDialog =
@@ -124,6 +126,7 @@ export function VolumeChapterTree({
   draftBusy = false,
   onSelectChapter,
   onClearSelection,
+  onChapterDeleted,
 }: VolumeChapterTreeProps) {
   const translate = useT();
   const [volumes, setVolumes] = useState<Volume[]>([]);
@@ -559,7 +562,9 @@ export function VolumeChapterTree({
       if (deleteConfirm.kind === "volume") {
         await deleteVolume(deleteConfirm.volume.id);
       } else {
-        await deleteChapter(deleteConfirm.chapter.id);
+        const deletedId = deleteConfirm.chapter.id;
+        await deleteChapter(deletedId);
+        onChapterDeleted?.(deletedId);
       }
       if (deleteConfirm.clearsSelection) {
         onClearSelection();

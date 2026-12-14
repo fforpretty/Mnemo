@@ -1,12 +1,12 @@
 //! Tauri IPC for the Agent Runtime (multi-session chats).
 
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 use crate::ai::agent::{
     append_ask_turn, clear_all_sessions, confirm_proposal, create_session, delete_session,
-    ensure_default_session, list_sessions, load_persisted_session, load_session, reject_proposal,
-    run_agent_task, AgentRuntimeState, AgentSessionSummary, AgentTaskSnapshot,
-    PersistedAgentSession, StartAgentTaskInput,
+    ensure_default_session, list_sessions, list_undoable, load_persisted_session, load_session,
+    reject_proposal, run_agent_task, undo_one, undo_task, AgentRuntimeState, AgentSessionSummary,
+    AgentTaskSnapshot, AppliedChangeView, PersistedAgentSession, StartAgentTaskInput,
 };
 use crate::db::Db;
 use crate::error::{AppError, CommandError};
@@ -88,54 +88,78 @@ pub fn agent_ensure_session(
         .ok_or_else(|| CommandError::from(AppError::Internal("session missing after ensure".into())))
 }
 
+/// Long-running Agent loop: async + spawn_blocking so the WebView stays interactive.
 #[tauri::command]
-pub fn agent_start_task(
-    db: State<'_, Db>,
-    credentials: State<'_, CredentialStore>,
-    runtime: State<'_, AgentRuntimeState>,
+pub async fn agent_start_task(
+    app: AppHandle,
     request_id: i64,
     session_id: String,
     user_message: String,
+    focused_chapter_ids: Option<Vec<String>>,
 ) -> Result<AgentTaskSnapshot, CommandError> {
-    let snap = run_agent_task(
-        &db,
-        credentials.inner(),
-        &runtime,
-        StartAgentTaskInput {
-            request_id,
-            session_id,
-            user_message,
-        },
-    )?;
-    Ok(snap)
+    let focused = focused_chapter_ids.unwrap_or_default();
+    let joined = tauri::async_runtime::spawn_blocking(move || {
+        let db = app.state::<Db>();
+        let credentials = app.state::<CredentialStore>();
+        let runtime = app.state::<AgentRuntimeState>();
+        run_agent_task(
+            db.inner(),
+            credentials.inner(),
+            runtime.inner(),
+            StartAgentTaskInput {
+                request_id,
+                session_id,
+                user_message,
+                focused_chapter_ids: focused,
+            },
+        )
+    })
+    .await
+    .map_err(|e| CommandError::from(AppError::Internal(format!("agent task join failed: {e}"))))?;
+    joined.map_err(CommandError::from)
 }
 
 #[tauri::command]
-pub fn agent_confirm_proposal(
-    db: State<'_, Db>,
-    credentials: State<'_, CredentialStore>,
-    runtime: State<'_, AgentRuntimeState>,
+pub async fn agent_confirm_proposal(
+    app: AppHandle,
     proposal_id: String,
     strong: bool,
 ) -> Result<AgentTaskSnapshot, CommandError> {
-    confirm_proposal(
-        &db,
-        credentials.inner(),
-        &runtime,
-        &proposal_id,
-        strong,
-    )
-    .map_err(CommandError::from)
+    let joined = tauri::async_runtime::spawn_blocking(move || {
+        let db = app.state::<Db>();
+        let credentials = app.state::<CredentialStore>();
+        let runtime = app.state::<AgentRuntimeState>();
+        confirm_proposal(
+            db.inner(),
+            credentials.inner(),
+            runtime.inner(),
+            &proposal_id,
+            strong,
+        )
+    })
+    .await
+    .map_err(|e| {
+        CommandError::from(AppError::Internal(format!("agent confirm join failed: {e}")))
+    })?;
+    joined.map_err(CommandError::from)
 }
 
 #[tauri::command]
-pub fn agent_reject_proposal(
-    db: State<'_, Db>,
-    credentials: State<'_, CredentialStore>,
-    runtime: State<'_, AgentRuntimeState>,
+pub async fn agent_reject_proposal(
+    app: AppHandle,
     proposal_id: String,
 ) -> Result<AgentTaskSnapshot, CommandError> {
-    reject_proposal(&db, credentials.inner(), &runtime, &proposal_id).map_err(CommandError::from)
+    let joined = tauri::async_runtime::spawn_blocking(move || {
+        let db = app.state::<Db>();
+        let credentials = app.state::<CredentialStore>();
+        let runtime = app.state::<AgentRuntimeState>();
+        reject_proposal(db.inner(), credentials.inner(), runtime.inner(), &proposal_id)
+    })
+    .await
+    .map_err(|e| {
+        CommandError::from(AppError::Internal(format!("agent reject join failed: {e}")))
+    })?;
+    joined.map_err(CommandError::from)
 }
 
 #[tauri::command]
@@ -158,7 +182,15 @@ pub fn agent_cancel_task(
 pub fn agent_get_task_snapshot(
     runtime: State<'_, AgentRuntimeState>,
     task_id: Option<String>,
+    session_id: Option<String>,
 ) -> Result<Option<AgentTaskSnapshot>, CommandError> {
+    if let Some(sid) = session_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return Ok(runtime.get_snapshot_for_session(sid));
+    }
     Ok(runtime.get_snapshot(task_id.as_deref()))
 }
 
@@ -199,6 +231,53 @@ pub fn agent_append_ask_turn(
         .ok_or_else(|| {
             CommandError::from(AppError::Internal("session missing after append".into()))
         })
+}
+
+/// List undoable WRITE changes (session-scoped when session_id is set).
+#[tauri::command]
+pub fn agent_list_undoable(
+    db: State<'_, Db>,
+    session_id: Option<String>,
+) -> Result<Vec<AppliedChangeView>, CommandError> {
+    let guard = crate::commands::db_lock::lock_db(&db)?;
+    let sid = session_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let entries = list_undoable(&guard, sid).map_err(CommandError::from)?;
+    Ok(entries.iter().map(AppliedChangeView::from).collect())
+}
+
+/// Undo a single WRITE change by ledger id.
+#[tauri::command]
+pub fn agent_undo_change(
+    db: State<'_, Db>,
+    change_id: String,
+) -> Result<AppliedChangeView, CommandError> {
+    let id = change_id.trim();
+    if id.is_empty() {
+        return Err(CommandError::from(AppError::Validation(
+            "change_id is required".into(),
+        )));
+    }
+    let guard = crate::commands::db_lock::lock_db(&db)?;
+    undo_one(&guard, id).map_err(CommandError::from)
+}
+
+/// Undo all still-applied WRITE changes for a task (newest first).
+#[tauri::command]
+pub fn agent_undo_task_changes(
+    db: State<'_, Db>,
+    task_id: String,
+) -> Result<Vec<AppliedChangeView>, CommandError> {
+    let id = task_id.trim();
+    if id.is_empty() {
+        return Err(CommandError::from(AppError::Validation(
+            "task_id is required".into(),
+        )));
+    }
+    let guard = crate::commands::db_lock::lock_db(&db)?;
+    undo_task(&guard, id).map_err(CommandError::from)
 }
 
 /// Notify Runtime after Restore success.

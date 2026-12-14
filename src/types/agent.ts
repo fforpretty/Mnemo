@@ -92,6 +92,24 @@ export type AgentProposalView = {
   expires_at_ms: number | null;
 };
 
+export type AgentUndoStatus =
+  | "applied"
+  | "undone"
+  | "expired"
+  | "conflict";
+
+export type AgentAppliedChange = {
+  id: string;
+  task_id: string;
+  session_id: string;
+  project_id: string | null;
+  tool_id: string;
+  summary: string;
+  status: AgentUndoStatus;
+  created_at: string;
+  expires_at: string;
+};
+
 export type AgentTaskSnapshot = {
   task_id: string;
   request_id: number;
@@ -106,6 +124,7 @@ export type AgentTaskSnapshot = {
   model_rounds: number;
   tool_result_bytes: number;
   pending_proposal: AgentProposalView | null;
+  applied_changes?: AgentAppliedChange[];
 };
 
 export type AgentSessionSummary = {

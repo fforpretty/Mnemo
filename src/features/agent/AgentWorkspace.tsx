@@ -397,9 +397,16 @@ export const AgentWorkspace = forwardRef<
     setClearBusy(true);
     try {
       void agentCancelTask({ sessionId: activeSessionId }).catch(() => undefined);
+      // Backend `agent_delete_session` already ensures one blank session when
+      // the last chat is removed; creating another here would leave two.
+      const hadOthers = sessions.some((session) => session.id !== activeSessionId);
       await agentDeleteSession(activeSessionId);
-      const created = await agentCreateSession();
-      await refreshSessions(created.id);
+      if (hadOthers) {
+        const created = await agentCreateSession();
+        await refreshSessions(created.id);
+      } else {
+        await refreshSessions(null);
+      }
       setClearConfirmOpen(false);
     } finally {
       setClearBusy(false);

@@ -97,6 +97,7 @@ pub fn run() {
             commands::volumes::preview_delete_volume,
             commands::volumes::delete_volume,
             commands::volumes::move_volume,
+            commands::volumes::reorder_volume,
             commands::knowledge_types::list_knowledge_types,
             commands::knowledge_types::create_custom_knowledge_type,
             commands::knowledge_types::update_custom_knowledge_type,
@@ -132,7 +133,9 @@ pub fn run() {
             commands::chapters::save_chapter_content,
             commands::chapters::preview_delete_chapter,
             commands::chapters::delete_chapter,
-            commands::chapters::move_chapter
+            commands::chapters::move_chapter,
+            commands::chapters::reorder_chapter,
+            commands::chapters::relocate_chapter
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

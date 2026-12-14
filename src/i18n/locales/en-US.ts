@@ -235,8 +235,8 @@ export const enUS = {
   "agent.workspace.returnToGlobal": "Back to global",
   "agent.workspace.hint":
     "Type to search this project, then send to ask the AI.",
-  "agent.workspace.placeholder": "Search or ask about this project… (Enter to send, Shift+Enter for newline)",
-  "agent.workspace.placeholderUnbound": "Ask the Agent about any project… (Enter to send, Shift+Enter for newline)",
+  "agent.workspace.placeholder": "Search or ask about this project…",
+  "agent.workspace.placeholderUnbound": "Ask the Agent about any project…",
   "agent.workspace.toolsUnsupportedUnbound":
     "The current AI service doesn't support tool calling. Turn on tool calling in Settings.",
   "agent.workspace.journalTools": "Tools used: {count}",
@@ -415,6 +415,7 @@ export const enUS = {
   "writing.tree.collapse": "Collapse",
   "writing.tree.moveUp": "Move up",
   "writing.tree.moveDown": "Move down",
+  "writing.tree.dragReorder": "Drag to reorder or move to another volume",
   "writing.tree.addChild": "Add child",
   "writing.tree.addChapter": "Add chapter",
   "writing.tree.rename": "Rename",

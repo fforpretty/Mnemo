@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState } from "../../components/EmptyState";
@@ -8,8 +15,9 @@ import {
   createChapter,
   deleteChapter,
   listChapters,
-  moveChapter,
   previewDeleteChapter,
+  relocateChapter,
+  reorderChapter,
   updateChapter,
 } from "../../services/chapters";
 import {
@@ -20,8 +28,8 @@ import {
   createVolume,
   deleteVolume,
   listVolumes,
-  moveVolume,
   previewDeleteVolume,
+  reorderVolume,
   updateVolume,
 } from "../../services/volumes";
 import type { ChapterSummary } from "../../types/chapter";
@@ -85,6 +93,29 @@ type DeleteConfirm =
       clearsSelection: boolean;
     };
 
+type ChapterDrag =
+  | {
+      kind: "chapter";
+      id: string;
+      volumeId: string;
+      parentId: string | null;
+      fromIndex: number;
+    }
+  | {
+      kind: "volume";
+      id: string;
+      fromIndex: number;
+    };
+
+type DropHint =
+  | {
+      kind: "chapter";
+      volumeId: string;
+      parentId: string | null;
+      index: number;
+    }
+  | { kind: "volume"; index: number };
+
 export function VolumeChapterTree({
   projectId,
   projectWritable = true,
@@ -104,6 +135,12 @@ export function VolumeChapterTree({
   const [volumeDialog, setVolumeDialog] = useState<VolumeDialog>({ kind: "closed" });
   const [chapterDialog, setChapterDialog] = useState<ChapterDialog>({ kind: "closed" });
   const [exportBusy, setExportBusy] = useState(false);
+  const [reorderBusy, setReorderBusy] = useState(false);
+  const [dragging, setDragging] = useState<ChapterDrag | null>(null);
+  const [dropHint, setDropHint] = useState<DropHint | null>(null);
+  /** Pointer-drag payload (HTML5 DnD is unreliable in Tauri WebView2). */
+  const draggingRef = useRef<ChapterDrag | null>(null);
+  const dropHintRef = useRef<DropHint | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<DeleteConfirm>({
     kind: "closed",
@@ -155,6 +192,217 @@ export function VolumeChapterTree({
       setError(translate("writing.export.failed"));
     } finally {
       setExportBusy(false);
+    }
+  }
+
+  function clearDrag() {
+    draggingRef.current = null;
+    dropHintRef.current = null;
+    setDragging(null);
+    setDropHint(null);
+    document.body.classList.remove("is-tree-reordering");
+  }
+
+  function setDropHintBoth(next: DropHint | null) {
+    dropHintRef.current = next;
+    setDropHint(next);
+  }
+
+  function beginPointerDrag(
+    payload: ChapterDrag,
+    event: ReactPointerEvent<HTMLButtonElement>,
+  ) {
+    if (event.button !== 0 || reorderBusy || draftBusy) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    draggingRef.current = payload;
+    setDragging(payload);
+    const initialHint: DropHint =
+      payload.kind === "chapter"
+        ? {
+            kind: "chapter",
+            volumeId: payload.volumeId,
+            parentId: payload.parentId,
+            index: payload.fromIndex,
+          }
+        : { kind: "volume", index: payload.fromIndex };
+    setDropHintBoth(initialHint);
+    document.body.classList.add("is-tree-reordering");
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function updatePointerDropTarget(clientX: number, clientY: number) {
+    const drag = draggingRef.current;
+    if (!drag) {
+      return;
+    }
+    const hit = document
+      .elementFromPoint(clientX, clientY)
+      ?.closest<HTMLElement>("[data-tree-drop]");
+    if (!hit) {
+      return;
+    }
+    const kind = hit.dataset.treeKind;
+    const index = Number(hit.dataset.treeIndex);
+    if (!Number.isFinite(index)) {
+      return;
+    }
+    if (drag.kind === "volume" && kind === "volume") {
+      setDropHintBoth({ kind: "volume", index });
+      return;
+    }
+    if (drag.kind !== "chapter") {
+      return;
+    }
+    if (kind === "volume") {
+      const volumeId = hit.dataset.treeVolumeId ?? "";
+      const appendIndex = Number(hit.dataset.treeRootAppendIndex);
+      if (!volumeId || !Number.isFinite(appendIndex)) {
+        return;
+      }
+      setDropHintBoth({
+        kind: "chapter",
+        volumeId,
+        parentId: null,
+        index: appendIndex,
+      });
+      return;
+    }
+    if (kind === "chapter") {
+      const volumeId = hit.dataset.treeVolumeId ?? "";
+      const parentRaw = hit.dataset.treeParentId ?? "";
+      const parentId = parentRaw === "" ? null : parentRaw;
+      if (!volumeId) {
+        return;
+      }
+      if (
+        parentId !== null &&
+        isChapterInSubtree(chapters, drag.id, parentId)
+      ) {
+        return;
+      }
+      setDropHintBoth({
+        kind: "chapter",
+        volumeId,
+        parentId,
+        index,
+      });
+    }
+  }
+
+  function finishPointerDrag(event: ReactPointerEvent<HTMLButtonElement>) {
+    const drag = draggingRef.current;
+    const hint = dropHintRef.current;
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      // Capture may already be released.
+    }
+    if (!drag || !hint) {
+      clearDrag();
+      return;
+    }
+    if (drag.kind === "chapter" && hint.kind === "chapter") {
+      const sameGroup =
+        drag.volumeId === hint.volumeId &&
+        (drag.parentId ?? null) === (hint.parentId ?? null);
+      if (sameGroup) {
+        void commitChapterReorder(drag.id, drag.fromIndex, hint.index);
+        return;
+      }
+      if (
+        hint.parentId !== null &&
+        isChapterInSubtree(chapters, drag.id, hint.parentId)
+      ) {
+        clearDrag();
+        return;
+      }
+      void commitChapterRelocate(
+        drag.id,
+        hint.volumeId,
+        hint.parentId,
+        hint.index,
+      );
+      return;
+    }
+    if (drag.kind === "volume" && hint.kind === "volume") {
+      void commitVolumeReorder(drag.id, drag.fromIndex, hint.index);
+      return;
+    }
+    clearDrag();
+  }
+
+  async function commitChapterReorder(
+    id: string,
+    fromIndex: number,
+    toIndex: number,
+  ) {
+    if (fromIndex === toIndex || reorderBusy) {
+      clearDrag();
+      return;
+    }
+    setReorderBusy(true);
+    setError(null);
+    try {
+      await reorderChapter(id, toIndex);
+      await refresh();
+    } catch {
+      setError(t("errors.generic", getLocale()));
+    } finally {
+      setReorderBusy(false);
+      clearDrag();
+    }
+  }
+
+  async function commitChapterRelocate(
+    id: string,
+    volumeId: string,
+    parentId: string | null,
+    toIndex: number,
+  ) {
+    if (reorderBusy) {
+      clearDrag();
+      return;
+    }
+    setReorderBusy(true);
+    setError(null);
+    try {
+      await relocateChapter({
+        id,
+        volumeId,
+        parentId,
+        targetIndex: toIndex,
+      });
+      setCollapsedVolumes((current) => ({
+        ...current,
+        [volumeId]: false,
+      }));
+      await refresh();
+    } catch {
+      setError(t("errors.generic", getLocale()));
+    } finally {
+      setReorderBusy(false);
+      clearDrag();
+    }
+  }
+
+  async function commitVolumeReorder(id: string, fromIndex: number, toIndex: number) {
+    if (fromIndex === toIndex || reorderBusy) {
+      clearDrag();
+      return;
+    }
+    setReorderBusy(true);
+    setError(null);
+    try {
+      await reorderVolume(id, toIndex);
+      await refresh();
+    } catch {
+      setError(t("errors.generic", getLocale()));
+    } finally {
+      setReorderBusy(false);
+      clearDrag();
     }
   }
 
@@ -328,14 +576,76 @@ export function VolumeChapterTree({
   function renderChapterNodes(volumeId: string, parentId: string | null, depth: number) {
     const key = `${volumeId}::${parentId ?? "root"}`;
     const nodes = chaptersByParent.get(key) ?? [];
-    return nodes.map((chapter) => {
+    return nodes.map((chapter, index) => {
       const childKey = `${volumeId}::${chapter.id}`;
       const hasChildren = (chaptersByParent.get(childKey) ?? []).length > 0;
       const collapsed = Boolean(collapsedChapters[chapter.id]);
       const selected = selectedChapterId === chapter.id;
+      const isDragging =
+        dragging?.kind === "chapter" && dragging.id === chapter.id;
+      const isDropTarget =
+        dropHint?.kind === "chapter" &&
+        dropHint.volumeId === volumeId &&
+        dropHint.parentId === parentId &&
+        dropHint.index === index &&
+        dragging?.kind === "chapter" &&
+        dragging.id !== chapter.id &&
+        (dragging.volumeId !== volumeId ||
+          (dragging.parentId ?? null) !== parentId ||
+          dragging.fromIndex !== index);
+      const rowClass = [
+        "tree-row",
+        selected ? "is-selected" : "",
+        isDragging ? "is-dragging" : "",
+        isDropTarget ? "is-drop-target" : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
       return (
         <div key={chapter.id} className="tree-node" style={{ ["--depth" as string]: depth }}>
-          <div className={selected ? "tree-row is-selected" : "tree-row"}>
+          <div
+            className={rowClass}
+            data-tree-drop=""
+            data-tree-kind="chapter"
+            data-tree-index={index}
+            data-tree-volume-id={volumeId}
+            data-tree-parent-id={parentId ?? ""}
+          >
+            {projectWritable ? (
+              <button
+                type="button"
+                className="tree-drag-handle"
+                title={translate("writing.tree.dragReorder")}
+                aria-label={translate("writing.tree.dragReorder")}
+                disabled={reorderBusy || draftBusy}
+                onPointerDown={(event) => {
+                  beginPointerDrag(
+                    {
+                      kind: "chapter",
+                      id: chapter.id,
+                      volumeId,
+                      parentId,
+                      fromIndex: index,
+                    },
+                    event,
+                  );
+                }}
+                onPointerMove={(event) => {
+                  if (!draggingRef.current) {
+                    return;
+                  }
+                  updatePointerDropTarget(event.clientX, event.clientY);
+                }}
+                onPointerUp={(event) => {
+                  finishPointerDrag(event);
+                }}
+                onPointerCancel={() => {
+                  clearDrag();
+                }}
+              >
+                <Icon name="grip" size={16} />
+              </button>
+            ) : null}
             {hasChildren ? (
               <button
                 type="button"
@@ -381,36 +691,6 @@ export function VolumeChapterTree({
               </button>
               {projectWritable ? (
                 <>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    title={translate("writing.tree.moveUp")}
-                    aria-label={translate("writing.tree.moveUp")}
-                    onClick={() =>
-                      void moveChapter(chapter.id, "up")
-                        .then(refresh)
-                        .catch(() =>
-                          setError(t("errors.generic", getLocale())),
-                        )
-                    }
-                  >
-                    <Icon name="arrowUp" size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    title={translate("writing.tree.moveDown")}
-                    aria-label={translate("writing.tree.moveDown")}
-                    onClick={() =>
-                      void moveChapter(chapter.id, "down")
-                        .then(refresh)
-                        .catch(() =>
-                          setError(t("errors.generic", getLocale())),
-                        )
-                    }
-                  >
-                    <Icon name="arrowDown" size={14} />
-                  </button>
                   <button
                     type="button"
                     className="icon-button"
@@ -537,11 +817,79 @@ export function VolumeChapterTree({
       ) : null}
 
       <div className="tree-list">
-        {volumes.map((volume) => {
+        {volumes.map((volume, volumeIndex) => {
           const collapsed = Boolean(collapsedVolumes[volume.id]);
+          const rootChapters =
+            chaptersByParent.get(`${volume.id}::root`) ?? [];
+          const rootAppendIndex = rootChapters.length;
+          const isDragging =
+            dragging?.kind === "volume" && dragging.id === volume.id;
+          const isVolumeReorderTarget =
+            dropHint?.kind === "volume" &&
+            dropHint.index === volumeIndex &&
+            dragging?.kind === "volume" &&
+            dragging.id !== volume.id;
+          const isChapterIntoVolumeTarget =
+            dropHint?.kind === "chapter" &&
+            dropHint.volumeId === volume.id &&
+            dropHint.parentId === null &&
+            dropHint.index === rootAppendIndex &&
+            dragging?.kind === "chapter" &&
+            (dragging.volumeId !== volume.id ||
+              dragging.parentId !== null);
+          const volumeRowClass = [
+            "tree-row",
+            "tree-row--volume",
+            isDragging ? "is-dragging" : "",
+            isVolumeReorderTarget || isChapterIntoVolumeTarget
+              ? "is-drop-target"
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" ");
           return (
             <section key={volume.id} className="tree-volume">
-              <div className="tree-row tree-row--volume">
+              <div
+                className={volumeRowClass}
+                data-tree-drop=""
+                data-tree-kind="volume"
+                data-tree-index={volumeIndex}
+                data-tree-root-append-index={rootAppendIndex}
+                data-tree-volume-id={volume.id}
+              >
+                {projectWritable ? (
+                  <button
+                    type="button"
+                    className="tree-drag-handle"
+                    title={translate("writing.tree.dragReorder")}
+                    aria-label={translate("writing.tree.dragReorder")}
+                    disabled={reorderBusy || draftBusy}
+                    onPointerDown={(event) => {
+                      beginPointerDrag(
+                        {
+                          kind: "volume",
+                          id: volume.id,
+                          fromIndex: volumeIndex,
+                        },
+                        event,
+                      );
+                    }}
+                    onPointerMove={(event) => {
+                      if (!draggingRef.current) {
+                        return;
+                      }
+                      updatePointerDropTarget(event.clientX, event.clientY);
+                    }}
+                    onPointerUp={(event) => {
+                      finishPointerDrag(event);
+                    }}
+                    onPointerCancel={() => {
+                      clearDrag();
+                    }}
+                  >
+                    <Icon name="grip" size={16} />
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="tree-toggle"
@@ -563,36 +911,6 @@ export function VolumeChapterTree({
                 </span>
                 {projectWritable ? (
                   <div className="tree-actions">
-                    <button
-                      type="button"
-                      className="icon-button"
-                      title={translate("writing.tree.moveUp")}
-                      aria-label={translate("writing.tree.moveUp")}
-                      onClick={() =>
-                        void moveVolume(volume.id, "up")
-                          .then(refresh)
-                          .catch(() =>
-                            setError(t("errors.generic", getLocale())),
-                          )
-                      }
-                    >
-                      <Icon name="arrowUp" size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      title={translate("writing.tree.moveDown")}
-                      aria-label={translate("writing.tree.moveDown")}
-                      onClick={() =>
-                        void moveVolume(volume.id, "down")
-                          .then(refresh)
-                          .catch(() =>
-                            setError(t("errors.generic", getLocale())),
-                          )
-                      }
-                    >
-                      <Icon name="arrowDown" size={14} />
-                    </button>
                     <button
                       type="button"
                       className="icon-button"
@@ -639,9 +957,20 @@ export function VolumeChapterTree({
               </div>
               {!collapsed ? (
                 <div className="tree-children">
-                  {(chaptersByParent.get(`${volume.id}::root`) ?? []).length ===
-                  0 ? (
-                    <p className="tree-empty">
+                  {rootChapters.length === 0 ? (
+                    <p
+                      className={[
+                        "tree-empty",
+                        isChapterIntoVolumeTarget ? "is-drop-target" : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                      data-tree-drop=""
+                      data-tree-kind="chapter"
+                      data-tree-index={0}
+                      data-tree-volume-id={volume.id}
+                      data-tree-parent-id=""
+                    >
                       {translate("writing.tree.noChapters")}
                     </p>
                   ) : (

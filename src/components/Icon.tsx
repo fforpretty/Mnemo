@@ -159,7 +159,8 @@ const PATHS: Record<IconName, ReactElement> = {
   ),
   grip: (
     <>
-      <path d="M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01" />
+      <path d="M9 5v14" />
+      <path d="M15 5v14" />
     </>
   ),
   paperclip: (

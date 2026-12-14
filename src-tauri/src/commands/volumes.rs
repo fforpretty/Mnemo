@@ -69,3 +69,17 @@ pub fn move_volume(
     let connection = lock_db(&db)?;
     Ok(volume_service::move_volume(&connection, &id, direction)?)
 }
+
+#[tauri::command]
+pub fn reorder_volume(
+    db: State<'_, Db>,
+    id: String,
+    target_index: i64,
+) -> Result<Volume, CommandError> {
+    let connection = lock_db(&db)?;
+    Ok(volume_service::reorder_volume(
+        &connection,
+        &id,
+        target_index,
+    )?)
+}

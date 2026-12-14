@@ -123,6 +123,40 @@ pub fn move_volume(
         .ok_or_else(|| AppError::NotFound(format!("volume not found: {id}")))
 }
 
+/// Move a volume among project volumes to `target_index` (0-based, clamped).
+pub fn reorder_volume(
+    connection: &Connection,
+    id: &str,
+    target_index: i64,
+) -> Result<Volume, AppError> {
+    let volume = volume_repository::get_by_id(connection, id)?
+        .ok_or_else(|| AppError::NotFound(format!("volume not found: {id}")))?;
+    project_guard::require_writable_project(connection, &volume.project_id)?;
+
+    let tx = connection.unchecked_transaction()?;
+    let mut siblings = volume_repository::list_by_project(&tx, &volume.project_id)?;
+    let Some(from) = siblings.iter().position(|item| item.id == id) else {
+        return Err(AppError::NotFound(format!("volume not found: {id}")));
+    };
+    if siblings.is_empty() {
+        return Err(AppError::NotFound(format!("volume not found: {id}")));
+    }
+    let max = siblings.len() - 1;
+    let to = target_index.clamp(0, max as i64) as usize;
+    if from != to {
+        let row = siblings.remove(from);
+        siblings.insert(to, row);
+        let now = utc_now_iso();
+        for (index, sibling) in siblings.iter().enumerate() {
+            volume_repository::set_sort_order(&tx, &sibling.id, index as i64, &now)?;
+        }
+    }
+
+    tx.commit()?;
+    volume_repository::get_by_id(connection, id)?
+        .ok_or_else(|| AppError::NotFound(format!("volume not found: {id}")))
+}
+
 fn normalize_title(title: &str) -> Result<String, AppError> {
     let trimmed = title.trim();
     if trimmed.is_empty() {

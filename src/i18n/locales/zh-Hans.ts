@@ -207,8 +207,8 @@ export const zhHans: Record<MessageKey, string> = {
   "agent.workspace.noProject": "全局",
   "agent.workspace.returnToGlobal": "返回全局",
   "agent.workspace.hint": "输入即可搜索当前项目的内容，提交后向 AI 提问。",
-  "agent.workspace.placeholder": "搜索内容，或向 AI 提问…（Enter 发送，Shift+Enter 换行）",
-  "agent.workspace.placeholderUnbound": "向 Agent 提问任意项目…（Enter 发送，Shift+Enter 换行）",
+  "agent.workspace.placeholder": "搜索内容，或向 AI 提问…",
+  "agent.workspace.placeholderUnbound": "向 Agent 提问任意项目…",
   "agent.workspace.toolsUnsupportedUnbound":
     "当前 AI 服务不支持工具调用。请在设置中开启工具调用。",
   "agent.workspace.journalTools": "已用工具：{count}",
@@ -378,6 +378,7 @@ export const zhHans: Record<MessageKey, string> = {
   "writing.tree.collapse": "折叠",
   "writing.tree.moveUp": "上移",
   "writing.tree.moveDown": "下移",
+  "writing.tree.dragReorder": "拖动排序，或拖到其他卷",
   "writing.tree.addChild": "添加子章节",
   "writing.tree.addChapter": "添加章节",
   "writing.tree.rename": "重命名",

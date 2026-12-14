@@ -47,14 +47,6 @@ Known gaps: [`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md).
 - Manual **backup / restore** of the local database from Settings
 - API keys in **Windows Credential Manager** (not plaintext in SQLite)
 
-## Product visuals
-
-In-repository brand mark (UI screenshots may also appear on the GitHub Release page):
-
-| Mark | Lockup reference |
-|------|------------------|
-| ![OPALUS mark](assets/brand/opalus-mark.png) | ![OPALUS lockup](assets/brand/opalus-lockup-ref.jpg) |
-
 ## Install (Windows x64)
 
 1. Open this repository’s **GitHub Releases** page and select the **v0.2.2** Release (once published).

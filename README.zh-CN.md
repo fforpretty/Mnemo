@@ -47,14 +47,6 @@ OPALUS 帮你在同一处管理项目、章节与世界观设定。需要时，�
 - 设置页提供手动 **备份 / 恢复** 本地数据库
 - API Key 存放在 **Windows 凭据管理器**（不会以明文写入 SQLite）
 
-## 产品视觉
-
-仓库内品牌图（界面截图也可能出现在 GitHub Release 页面）：
-
-| 标志 | 组合参考图 |
-|------|------------|
-| ![OPALUS 标志](assets/brand/opalus-mark.png) | ![OPALUS 组合](assets/brand/opalus-lockup-ref.jpg) |
-
 ## 安装（Windows x64）
 
 1. 打开本仓库的 **GitHub Releases**，选择已发布的 **v0.2.2** Release。

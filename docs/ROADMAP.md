@@ -7,7 +7,7 @@
 
 OPALUS will be developed incrementally.
 
-The priority is to build a stable local-first novel writing and knowledge workspace before introducing AI.
+The priority is to build a stable novel writing and knowledge workspace before introducing AI.
 
 Each phase should produce a usable and testable result.
 
@@ -215,7 +215,7 @@ Coverage delivered in 4.5 (test-focused; no Restore/Search/Backup production log
 
 Deliverable:
 
-A stable local-first writing and knowledge application with unified project search, backup/restore, and stronger integrity guarantees. FTS5 only if performance evidence justifies it.
+A stable writing and knowledge application with unified project search, backup/restore, and stronger integrity guarantees. FTS5 only if performance evidence justifies it.
 
 ## Phase 5 — AI Assistant
 
@@ -426,7 +426,7 @@ OPALUS 1.0 — A usable open-source novel writing and knowledge workspace.
 
 **Prerequisites:** 7-E; dedicated schema ADR before any `AIConversation` tables.
 
-**Done when:** Persistence and advanced features match accepted ADRs (Global Session + optional project) without breaking local-first no-provider use.
+**Done when:** Persistence and advanced features match accepted ADRs (Global Session + optional project) without breaking core writing/knowledge use when no AI provider is configured.
 
 **Non-goals:** Cloud Agent; multi-device sync; local model runtime (Future Development).
 

@@ -15,7 +15,7 @@ Related: `PRD.md`, `ARCHITECTURE.md`, `DECISIONS.md` (ADR-027, ADR-032), `ROADMA
 
 ## 1. Product visual positioning
 
-OPALUS is a **Windows desktop, local-first** writing and knowledge workspace.
+OPALUS is a **Windows desktop** writing and knowledge workspace.
 
 **Cream Gallery** means:
 

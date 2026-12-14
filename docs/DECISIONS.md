@@ -387,7 +387,7 @@ Mutex-only coordination matches the existing single-connection command model. `O
 6. **Do not follow HTTP redirects** for authenticated chat requests in MVP (or equivalent: never re-send `Authorization` to a different host after a redirect). Avoid credential leakage via `Location`.
 7. Logs and error strings must **never** include API keys, `Authorization` headers, or full prompt/context payloads. Truncated, redacted diagnostics only.
 
-**Why:** Chat Completions is the smallest widely supported surface for replaceable API providers. A tiny adapter trait matches “replaceable providers” without designing Agents. Separate metadata vs secrets and hard HTTP limits keep local-first security predictable on Windows first.
+**Why:** Chat Completions is the smallest widely supported surface for replaceable API providers. A tiny adapter trait matches “replaceable providers” without designing Agents. Separate metadata vs secrets and hard HTTP limits keep credential handling predictable on Windows first.
 
 **Not decided here:** Exact Rust HTTP crate/`keyring` versions (chosen when adding dependencies in 5.2–5.3; must be verified on target Windows builds). Exact `AI_*` error code strings. Retry/backoff policy (MVP: no automatic multi-retry of paid calls; user may retry from UI). Proxy environment variable behavior beyond what the chosen HTTP client does by default.
 
@@ -451,7 +451,7 @@ Mutex-only coordination matches the existing single-connection command model. `O
 7. Model **suggestions are not user content**. Showing an answer does not change chapter/entry baselines. Applying text into the editor later needs an explicit user action (ADR-031).
 8. Provider configuration and ask/agent commands use the same `lock_db` / `DATABASE_UNAVAILABLE` rules when they touch SQLite. Credential-store I/O is separate from the DB mutex but must not leave the DB lock held across the HTTP round-trip.
 
-**Why:** Matches PRD “no silent modification,” local-first trust, and existing leave-guard / archive / unavailable patterns. Keeping Ask read-only while adding a separate confirmed-write channel avoids a silent permission escalation.
+**Why:** Matches PRD “no silent modification,” user data trust, and existing leave-guard / archive / unavailable patterns. Keeping Ask read-only while adding a separate confirmed-write channel avoids a silent permission escalation.
 
 **Not decided here:** Rate limiting, per-project AI enable flags, parental/content filters, or multi-window request isolation beyond request-id correlation.
 
@@ -507,7 +507,7 @@ Mutex-only coordination matches the existing single-connection command model. `O
 3. Locked style: **Minimalism & Swiss Style** (dials: variance 3, motion 2, density 8). Product name: **Minimal Swiss Workbench**.
 4. **Filter** skill landing/demo patterns and glass/blur chrome; keep Teal primary with softened neutrals for long writing sessions.
 5. **Keep** React + hand-authored CSS (`src/styles.css`). Do **not** introduce Tailwind or shadcn in this overhaul.
-6. **Keep** system UI fonts for local-first/offline; do not bundle Google Fonts in MVP.
+6. **Keep** system UI fonts for offline-capable desktop use; do not bundle Google Fonts in MVP.
 7. Behavior, DB, AI prompts, and backup/restore semantics stay unchanged unless a separate ADR says otherwise.
 8. **Phase 7 note:** Unifying Search + Ask AI into an AppShell **docked Agent Workspace** (ADR-028) is an **interaction-architecture** change authorized by that ADR. It must reuse the existing design system (`docs/DESIGN_SYSTEM.md` / tokens)—**not** a second visual overhaul. Do not introduce Tailwind/shadcn for the Agent Workspace.
 

@@ -5,7 +5,7 @@
 
 ## 1. Architecture Overview
 
-OPALUS uses a local-first desktop architecture.
+OPALUS uses a desktop architecture with a local SQLite database and replaceable AI providers.
 
 The application separates the user interface, business logic, data access, and AI integration into independent layers.
 

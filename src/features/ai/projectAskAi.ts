@@ -62,19 +62,6 @@ export function sourceTypeLabel(
   }
 }
 
-/** Exclusive Header tool dialogs — opening one closes the other. */
-export type HeaderToolDialog = "search" | "askAi";
-
-export function exclusiveHeaderDialogState(open: HeaderToolDialog): {
-  searchOpen: boolean;
-  askAiOpen: boolean;
-} {
-  return {
-    searchOpen: open === "search",
-    askAiOpen: open === "askAi",
-  };
-}
-
 export type AskAiSourceNavigation =
   | { kind: "chapter"; sourceId: string }
   | { kind: "knowledge_entry"; sourceId: string }

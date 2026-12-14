@@ -3,8 +3,8 @@ alwaysApply: true
 ---
 # Project
 
-Build a local-first writing and knowledge management
-desktop application for individual writers.
+Build a desktop writing and knowledge management
+application for individual writers.
 
 # Core Modules
 - Writing Management
@@ -13,7 +13,7 @@ desktop application for individual writers.
 - Data Management
 
 # Product Principles
-- Local-first: core functionality must work offline.
+- Core writing and knowledge work without requiring network or an account.
 - Open-source and user-owned data.
 - AI providers must be replaceable.
 - Never modify or delete original user content without confirmation.

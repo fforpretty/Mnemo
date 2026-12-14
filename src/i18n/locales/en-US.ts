@@ -208,7 +208,7 @@ export const enUS = {
   "settings.about.version": "Version",
   "settings.about.focus": "Focus",
   "settings.about.focusValue":
-    "Local-first novel writing and knowledge workspace",
+    "Novel writing and knowledge workspace",
 
   "nav.home": "Home",
   "nav.home.description": "Workspace overview",

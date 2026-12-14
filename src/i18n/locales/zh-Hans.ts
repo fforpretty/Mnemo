@@ -181,7 +181,7 @@ export const zhHans: Record<MessageKey, string> = {
   "settings.about.name": "名称",
   "settings.about.version": "版本",
   "settings.about.focus": "定位",
-  "settings.about.focusValue": "本地优先的小说写作与知识工作区",
+  "settings.about.focusValue": "小说写作与知识工作区",
 
   "nav.home": "首页",
   "nav.home.description": "工作区概览",

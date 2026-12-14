@@ -20,6 +20,9 @@ pub const MAX_RESPONSE_BODY_BYTES: usize = 2 * 1024 * 1024;
 /// MVP code defaults — not persisted or exposed in Settings.
 const DEFAULT_TEMPERATURE: f64 = 0.2;
 const DEFAULT_MAX_TOKENS: u32 = 2048;
+/// Agent tool turns often emit large JSON arguments (e.g. knowledge extracts).
+/// 2048 commonly truncates mid-tool-call → invalid JSON → AI_PROTOCOL.
+const AGENT_TURN_MAX_TOKENS: u32 = 8192;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -259,7 +262,7 @@ impl ChatCompletionsAdapter {
             "messages": request.messages,
             "stream": false,
             "temperature": DEFAULT_TEMPERATURE,
-            "max_tokens": DEFAULT_MAX_TOKENS,
+            "max_tokens": AGENT_TURN_MAX_TOKENS,
         });
         // Only attach tools when trusted capability allows it.
         if tools_ok {
@@ -398,6 +401,38 @@ fn parse_chat_completion_value(value: &Value) -> Result<ChatCompletionResult, Ap
     })
 }
 
+/// Accept OpenAI string content or text-part arrays used by some compatible providers.
+fn message_content_text(content_value: &Value) -> Result<Option<String>, AppError> {
+    match content_value {
+        Value::Null => Ok(None),
+        Value::String(s) if s.is_empty() => Ok(None),
+        Value::String(s) => Ok(Some(s.clone())),
+        Value::Array(parts) => {
+            let mut out = String::new();
+            for part in parts {
+                match part {
+                    Value::String(s) => out.push_str(s),
+                    Value::Object(map) => {
+                        if let Some(Value::String(s)) = map.get("text") {
+                            out.push_str(s);
+                        } else if let Some(Value::String(s)) = map.get("content") {
+                            out.push_str(s);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let trimmed = out.trim();
+            if trimmed.is_empty() {
+                Ok(None)
+            } else {
+                Ok(Some(out))
+            }
+        }
+        _ => Err(AppError::AiProtocol),
+    }
+}
+
 fn parse_chat_completion_turn_value(value: &Value) -> Result<ChatCompletionTurnResult, AppError> {
     let choices = value
         .get("choices")
@@ -407,15 +442,18 @@ fn parse_chat_completion_turn_value(value: &Value) -> Result<ChatCompletionTurnR
     let message = first.get("message").ok_or(AppError::AiProtocol)?;
 
     let content = match message.get("content") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(s)) if s.is_empty() => None,
-        Some(Value::String(s)) => Some(s.clone()),
-        Some(_) => return Err(AppError::AiProtocol),
+        None => None,
+        Some(v) => message_content_text(v)?,
     };
 
-    let tool_calls = crate::ai::tool::tool_calls_from_openai_message(message).map_err(|_| {
-        // Map protocol tool-call parse failures to AiProtocol without leaking details.
-        AppError::AiProtocol
+    let tool_calls = crate::ai::tool::tool_calls_from_openai_message(message).map_err(|err| {
+        // Keep code stable; surface our own safe ToolError text for the journal/UI.
+        log::warn!(
+            "agent tool_calls parse failed code={} message={}",
+            err.code,
+            err.message
+        );
+        AppError::Validation(format!("tool_calls_protocol:{}", err.message))
     })?;
 
     let finish_reason = first
@@ -447,9 +485,14 @@ fn finish_chat_completion_turn(
         return Ok(turn);
     }
 
-    registry
-        .validate_turn_tool_calls(offered_ids, &turn.tool_calls)
-        .map_err(|_| AppError::AiProtocol)?;
+    registry.validate_turn_tool_calls(offered_ids, &turn.tool_calls).map_err(|err| {
+        log::warn!(
+            "agent tool_calls validation failed code={} message={}",
+            err.code,
+            err.message
+        );
+        AppError::Validation(format!("tool_calls_protocol:{}", err.message))
+    })?;
 
     Ok(turn)
 }
@@ -1010,6 +1053,25 @@ mod tests {
     }
 
     #[test]
+    fn parse_turn_accepts_content_text_parts_array() {
+        let fixture = json!({
+            "choices": [{
+                "finish_reason": "stop",
+                "message": {
+                    "role": "assistant",
+                    "content": [
+                        {"type": "text", "text": "Hello "},
+                        {"type": "text", "text": "world"}
+                    ]
+                }
+            }]
+        });
+        let turn = parse_chat_completion_turn_value(&fixture).expect("turn");
+        assert_eq!(turn.content.as_deref(), Some("Hello world"));
+        assert!(turn.tool_calls.is_empty());
+    }
+
+    #[test]
     fn complete_turn_rejects_tools_payload_when_capability_unsupported() {
         let reg = crate::ai::tool::build_default_safe_registry();
         // Default adapter: unsupported. Request cannot enable tools by itself.
@@ -1096,7 +1158,9 @@ mod tests {
             .with_tool_capability(crate::ai::tool::ProviderToolCapability::SUPPORTED)
             .complete_turn(&turn_request(&server.base_url(), Some(tools)), &reg)
             .expect_err("unknown tool");
-        assert!(matches!(err, AppError::AiProtocol));
+        assert!(
+            matches!(err, AppError::Validation(msg) if msg.starts_with("tool_calls_protocol:"))
+        );
     }
 
     #[test]
@@ -1115,7 +1179,9 @@ mod tests {
             .with_tool_capability(crate::ai::tool::ProviderToolCapability::SUPPORTED)
             .complete_turn(&turn_request(&server.base_url(), Some(tools)), &reg)
             .expect_err("schema");
-        assert!(matches!(err, AppError::AiProtocol));
+        assert!(
+            matches!(err, AppError::Validation(msg) if msg.starts_with("tool_calls_protocol:"))
+        );
     }
 
     #[test]
@@ -1136,6 +1202,8 @@ mod tests {
         });
         let offered = std::collections::HashSet::from(["list_projects".to_string()]);
         let err = finish_chat_completion_turn(&fixture, true, &reg, &offered).expect_err("dup");
-        assert!(matches!(err, AppError::AiProtocol));
+        assert!(
+            matches!(err, AppError::Validation(msg) if msg.starts_with("tool_calls_protocol:"))
+        );
     }
 }

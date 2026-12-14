@@ -142,7 +142,7 @@ impl AgentRuntimeState {
         None
     }
 
-    fn clear_pending_session(&self, session_id: &str) {
+    pub fn clear_pending_session(&self, session_id: &str) {
         if let Ok(mut paused) = self.paused.lock() {
             paused.remove(session_id);
         }
@@ -367,6 +367,7 @@ pub fn run_agent_task(
     let user_entry = JournalEntry::UserMessage {
         text: user_message.to_string(),
         bound_project_id: None,
+        task_id: Some(task_id.clone()),
     };
 
     // Append user turn first so the live snapshot journal matches full session history
@@ -984,15 +985,24 @@ fn drive_loop(
         let turn = match turn {
             Ok(t) => t,
             Err(err) => {
-                let code = match &err {
-                    AppError::AiTimeout => "AI_TIMEOUT",
-                    AppError::AiHttp => "AI_HTTP",
-                    AppError::AiProtocol => "AI_PROTOCOL",
-                    AppError::AiResponseTooLarge => "AI_RESPONSE_TOO_LARGE",
-                    AppError::Validation(_) => "VALIDATION",
-                    _ => "AI_FAILED",
+                let (code, message) = match &err {
+                    AppError::AiTimeout => ("AI_TIMEOUT", err.to_string()),
+                    AppError::AiHttp => ("AI_HTTP", err.to_string()),
+                    AppError::AiProtocol => ("AI_PROTOCOL", err.to_string()),
+                    AppError::AiResponseTooLarge => ("AI_RESPONSE_TOO_LARGE", err.to_string()),
+                    AppError::Validation(msg)
+                        if msg.starts_with("tool_calls_protocol:") =>
+                    {
+                        (
+                            "AI_PROTOCOL",
+                            msg.trim_start_matches("tool_calls_protocol:")
+                                .to_string(),
+                        )
+                    }
+                    AppError::Validation(_) => ("VALIDATION", err.to_string()),
+                    _ => ("AI_FAILED", err.to_string()),
                 };
-                fail_task(snapshot, runtime, code, &err.to_string());
+                fail_task(snapshot, runtime, code, &message);
                 return Err(err);
             }
         };

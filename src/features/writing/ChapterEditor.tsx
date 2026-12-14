@@ -7,6 +7,10 @@ import {
   useState,
 } from "react";
 import { EmptyState } from "../../components/EmptyState";
+import {
+  shouldReloadChapterEditor,
+  subscribeAgentDataChanged,
+} from "../agent/agentDataChanged";
 import { getLocale, t, useT } from "../../i18n";
 import { getAutosaveEnabled } from "../../preferences/autosaveStore";
 import { getChapter, saveChapterContent } from "../../services/chapters";
@@ -52,7 +56,13 @@ type ChapterEditorProps = {
   onSelectChapter: (next: ChapterSummary | null) => void;
   onStartWriting?: () => void;
   startWritingBusy?: boolean;
-  onSendToAgent?: (chapter: ChapterSummary) => void;
+  /** Add a writing selection excerpt to Agent chat context. */
+  onAddSelectionToChat?: (input: {
+    text: string;
+    sourceLabel: string;
+    projectId: string;
+    chapterId: string;
+  }) => void;
 };
 
 export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>(
@@ -64,7 +74,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       onSelectChapter,
       onStartWriting,
       startWritingBusy = false,
-      onSendToAgent,
+      onAddSelectionToChat,
     },
     ref,
   ) {
@@ -324,6 +334,54 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       [discardAndClear, discardDraftOnly, flushSave, isDirtyStatus],
     );
 
+    const reloadOpenChapterFromDb = useCallback(async () => {
+      const chapterId = activeChapterIdRef.current;
+      if (!chapterId) {
+        return;
+      }
+      const token = ++loadTokenRef.current;
+      controllerRef.current?.cancel();
+      acceptChangesRef.current = false;
+      activityPendingRef.current = false;
+      try {
+        const loaded = await getChapter(chapterId);
+        if (token !== loadTokenRef.current) {
+          return;
+        }
+        if (loaded.project_id !== projectId) {
+          setError({ kind: "mismatch" });
+          return;
+        }
+        applyLoadedChapter(loaded.id, loaded.title, loaded.content);
+        setLoading(false);
+      } catch (err) {
+        if (token !== loadTokenRef.current) {
+          return;
+        }
+        setError({ kind: "invoke", error: err });
+        setStatus("error");
+        setLoading(false);
+      }
+    }, [applyLoadedChapter, projectId]);
+
+    useEffect(() => {
+      return subscribeAgentDataChanged((detail) => {
+        const chapterId = activeChapterIdRef.current;
+        if (!chapterId) {
+          return;
+        }
+        if (
+          !shouldReloadChapterEditor(detail, {
+            projectId,
+            chapterId,
+          })
+        ) {
+          return;
+        }
+        void reloadOpenChapterFromDb();
+      });
+    }, [projectId, reloadOpenChapterFromDb]);
+
     useEffect(() => {
       if (!chapter) {
         loadTokenRef.current += 1;
@@ -536,16 +594,6 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
                 {translate("common.retry")}
               </button>
             ) : null}
-            {chapter && onSendToAgent ? (
-              <button
-                type="button"
-                className="button--ghost button--sm"
-                disabled={loading || editingLocked}
-                onClick={() => onSendToAgent(chapter)}
-              >
-                {translate("agent.chapterAttach.sendToAgent")}
-              </button>
-            ) : null}
             <button
               type="button"
               disabled={!canManualSave}
@@ -597,6 +645,17 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
             initialMarkdown={baseline}
             onMarkdownChange={handleMarkdownChange}
             onEditActivity={handleEditActivity}
+            onAddSelectionToChat={
+              onAddSelectionToChat && chapter
+                ? (text) =>
+                    onAddSelectionToChat({
+                      text,
+                      sourceLabel: title || chapter.title,
+                      projectId,
+                      chapterId: chapter.id,
+                    })
+                : undefined
+            }
             onCompositionEnd={handleCompositionEnd}
             disabled={editingLocked}
           />

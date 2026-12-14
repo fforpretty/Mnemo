@@ -76,6 +76,8 @@ pub fn run() {
             commands::agent::agent_list_undoable,
             commands::agent::agent_undo_change,
             commands::agent::agent_undo_task_changes,
+            commands::agent::agent_keep_changes,
+            commands::agent::agent_rewind_session,
             commands::agent::agent_append_ask_turn,
             commands::agent::agent_notify_restore_succeeded,
             commands::ai_provider_configs::list_ai_provider_configs,

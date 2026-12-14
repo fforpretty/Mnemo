@@ -25,6 +25,9 @@ pub enum JournalEntry {
         /// Bind at the time of this turn (`None` = unbound / global).
         #[serde(default)]
         bound_project_id: Option<String>,
+        /// Task that owns this user turn (for rewind → WRITE undo). Optional for older journals.
+        #[serde(default)]
+        task_id: Option<String>,
     },
     ModelTurn {
         round: u32,

@@ -4,9 +4,10 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::ai::agent::{
     append_ask_turn, clear_all_sessions, confirm_proposal, create_session, delete_session,
-    ensure_default_session, list_sessions, list_undoable, load_persisted_session, load_session,
-    reject_proposal, run_agent_task, undo_one, undo_task, AgentRuntimeState, AgentSessionSummary,
-    AgentTaskSnapshot, AppliedChangeView, PersistedAgentSession, StartAgentTaskInput,
+    ensure_default_session, keep_changes, list_sessions, list_undoable, load_persisted_session,
+    load_session, reject_proposal, rewind_session, run_agent_task, undo_one, undo_task,
+    AgentRewindResult, AgentRuntimeState, AgentSessionSummary, AgentTaskSnapshot,
+    AppliedChangeView, PersistedAgentSession, StartAgentTaskInput,
 };
 use crate::db::Db;
 use crate::error::{AppError, CommandError};
@@ -278,6 +279,42 @@ pub fn agent_undo_task_changes(
     }
     let guard = crate::commands::db_lock::lock_db(&db)?;
     undo_task(&guard, id).map_err(CommandError::from)
+}
+
+/// Dismiss the review strip: mark changes kept (content stays; strip will not return).
+#[tauri::command]
+pub fn agent_keep_changes(
+    db: State<'_, Db>,
+    change_ids: Vec<String>,
+) -> Result<Vec<AppliedChangeView>, CommandError> {
+    if change_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let guard = crate::commands::db_lock::lock_db(&db)?;
+    keep_changes(&guard, &change_ids).map_err(CommandError::from)
+}
+
+/// Truncate chat journal at a user_message index; undo WRITE for that turn and later turns.
+#[tauri::command]
+pub fn agent_rewind_session(
+    db: State<'_, Db>,
+    runtime: State<'_, AgentRuntimeState>,
+    session_id: String,
+    journal_index: u32,
+) -> Result<AgentRewindResult, CommandError> {
+    let id = session_id.trim();
+    if id.is_empty() {
+        return Err(CommandError::from(AppError::Validation(
+            "session_id is required".into(),
+        )));
+    }
+    runtime.cancel_session(id);
+    runtime.clear_pending_session(id);
+    let guard = crate::commands::db_lock::lock_db(&db)?;
+    let (session, result) =
+        rewind_session(&guard, id, journal_index as usize).map_err(CommandError::from)?;
+    runtime.upsert_session(session);
+    Ok(result)
 }
 
 /// Notify Runtime after Restore success.

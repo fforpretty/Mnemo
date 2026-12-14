@@ -1,5 +1,6 @@
 import type {
   AgentAppliedChange,
+  AgentRewindResult,
   AgentSessionSummary,
   AgentTaskSnapshot,
   PersistedAgentSession,
@@ -121,5 +122,25 @@ export function agentUndoTaskChanges(input: {
 }): Promise<AgentAppliedChange[]> {
   return invokeCommand<AgentAppliedChange[]>("agent_undo_task_changes", {
     taskId: input.taskId,
+  });
+}
+
+/** Dismiss review strip: mark changes kept (content stays; strip won’t return). */
+export function agentKeepChanges(input: {
+  changeIds: string[];
+}): Promise<AgentAppliedChange[]> {
+  return invokeCommand<AgentAppliedChange[]>("agent_keep_changes", {
+    changeIds: input.changeIds,
+  });
+}
+
+/** Truncate journal at a user_message index; undo WRITE for that turn and later. */
+export function agentRewindSession(input: {
+  sessionId: string;
+  journalIndex: number;
+}): Promise<AgentRewindResult> {
+  return invokeCommand<AgentRewindResult>("agent_rewind_session", {
+    sessionId: input.sessionId,
+    journalIndex: input.journalIndex,
   });
 }

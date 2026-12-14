@@ -59,7 +59,7 @@ export function App() {
     useState<string | null>(null);
   /** Bumps only on Restore success; AgentWorkspace listens without remounting. */
   const [restoreGeneration, setRestoreGeneration] = useState(0);
-  /** Open Writing chapter for Agent “add current” / Send to Agent. */
+  /** Open Writing chapter for Agent “add current chapter”. */
   const [currentWritingChapter, setCurrentWritingChapter] =
     useState<AgentChapterAttach | null>(null);
   const agentWorkspaceRef = useRef<AgentWorkspaceHandle>(null);
@@ -94,8 +94,13 @@ export function App() {
     setActivePage("settings");
   }
 
-  function handleSendChapterToAgent(chapter: AgentChapterAttach) {
-    const ok = agentWorkspaceRef.current?.attachChapter(chapter) ?? false;
+  function handleAddSelectionToChat(input: {
+    text: string;
+    sourceLabel: string;
+    projectId: string;
+    chapterId: string;
+  }) {
+    const ok = agentWorkspaceRef.current?.attachTextSelection(input) ?? false;
     if (ok) {
       window.requestAnimationFrame(() => {
         agentWorkspaceRef.current?.focusInput();
@@ -271,7 +276,7 @@ export function App() {
           onRememberWritingWorkspaceProjectId:
             rememberWritingWorkspaceProjectId,
           onWritingChapterChange: setCurrentWritingChapter,
-          onSendChapterToAgent: handleSendChapterToAgent,
+          onAddSelectionToChat: handleAddSelectionToChat,
           onProjectDeleted: handleProjectDeleted,
           onProjectNotFound: handleProjectNotFound,
           onRestoreSucceeded: handleRestoreSucceeded,
@@ -295,7 +300,12 @@ type PageCallbacks = {
   onWorkspaceProjectIdChange: (projectId: string | null) => void;
   onRememberWritingWorkspaceProjectId: (projectId: string | null) => void;
   onWritingChapterChange: (chapter: AgentChapterAttach | null) => void;
-  onSendChapterToAgent: (chapter: AgentChapterAttach) => void;
+  onAddSelectionToChat: (input: {
+    text: string;
+    sourceLabel: string;
+    projectId: string;
+    chapterId: string;
+  }) => void;
   onProjectDeleted: (deletedProjectId: string) => void;
   onProjectNotFound: (failedProjectId: string) => void;
   onRestoreSucceeded: () => void;
@@ -326,7 +336,7 @@ function renderPage(page: AppPage, callbacks: PageCallbacks) {
           }
           onBindProjectToAgent={callbacks.onBindProjectToAgent}
           onWritingChapterChange={callbacks.onWritingChapterChange}
-          onSendChapterToAgent={callbacks.onSendChapterToAgent}
+          onAddSelectionToChat={callbacks.onAddSelectionToChat}
           onProjectDeleted={callbacks.onProjectDeleted}
           onProjectNotFound={callbacks.onProjectNotFound}
           onOpenKnowledgeEntry={(projectId, entryId) =>

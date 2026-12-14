@@ -22,10 +22,12 @@ import {
   agentEnsureSession,
   agentGetSession,
   agentGetTaskSnapshot,
+  agentKeepChanges,
   agentListSessions,
   agentListUndoable,
   agentNotifyRestoreSucceeded,
   agentRejectProposal,
+  agentRewindSession,
   agentStartTask,
   agentUndoChange,
   agentUndoTaskChanges,
@@ -54,7 +56,20 @@ import {
   tryAttachChapter,
   type AgentChapterAttach,
 } from "./agentChapterAttach";
+import {
+  clearAllTextAttaches,
+  clearTextAttaches,
+  formatTextAttachesForPrompt,
+  getTextAttaches,
+  MAX_AGENT_TEXT_ATTACHES,
+  removeTextAttach,
+  subscribeTextAttaches,
+  tryAttachText,
+  type AgentTextAttach,
+} from "./agentTextAttach";
 import { notifyAgentDataChanged } from "./agentDataChanged";
+import { displayUserJournalText } from "./agentTranscriptDisplay";
+import { detailFromAgentSnapshot } from "./agentWriteNotify";
 import { AgentGlobalTranscript } from "./AgentGlobalTranscript";
 import { AgentProposalCard } from "./AgentProposalCard";
 import { AgentReviewStrip } from "./AgentReviewStrip";
@@ -66,6 +81,12 @@ const ACTIVE_SESSION_KEY = "opalus.agent.activeSessionId";
 export type AgentWorkspaceHandle = {
   focusInput: () => void;
   attachChapter: (chapter: AgentChapterAttach) => boolean;
+  attachTextSelection: (input: {
+    text: string;
+    sourceLabel: string;
+    projectId?: string;
+    chapterId?: string;
+  }) => boolean;
 };
 
 type AgentWorkspaceProps = {
@@ -126,6 +147,9 @@ export const AgentWorkspace = forwardRef<
   const [chapterAttachError, setChapterAttachError] = useState<string | null>(
     null,
   );
+  const [textAttaches, setTextAttaches] = useState<AgentTextAttach[]>([]);
+  const [textAttachError, setTextAttachError] = useState<string | null>(null);
+  const [rewindNotice, setRewindNotice] = useState<string | null>(null);
 
   activeSessionIdRef.current = activeSessionId;
 
@@ -149,12 +173,45 @@ export const AgentWorkspace = forwardRef<
     return false;
   }
 
+  function applyTextAttachResult(
+    result: ReturnType<typeof tryAttachText>,
+  ): boolean {
+    setTextAttaches(result.attaches);
+    if (result.ok) {
+      setTextAttachError(null);
+      return true;
+    }
+    if (result.reason === "max") {
+      setTextAttachError(
+        t("agent.selection.max", { max: String(MAX_AGENT_TEXT_ATTACHES) }),
+      );
+    } else if (result.reason === "duplicate") {
+      setTextAttachError(t("agent.selection.duplicate"));
+    } else if (result.reason === "empty") {
+      setTextAttachError(t("agent.selection.empty"));
+    }
+    return false;
+  }
+
   function attachChapterToActive(chapter: AgentChapterAttach): boolean {
     const sessionId = activeSessionIdRef.current;
     if (!sessionId) {
       return false;
     }
     return applyAttachResult(tryAttachChapter(sessionId, chapter));
+  }
+
+  function attachTextToActive(input: {
+    text: string;
+    sourceLabel: string;
+    projectId?: string;
+    chapterId?: string;
+  }): boolean {
+    const sessionId = activeSessionIdRef.current;
+    if (!sessionId) {
+      return false;
+    }
+    return applyTextAttachResult(tryAttachText(sessionId, input));
   }
 
   useImperativeHandle(ref, () => ({
@@ -181,15 +238,42 @@ export const AgentWorkspace = forwardRef<
       })();
       return true;
     },
+    attachTextSelection: (input) => {
+      if (activeSessionIdRef.current) {
+        const ok = attachTextToActive(input);
+        if (ok) {
+          window.requestAnimationFrame(() => inputRef.current?.focus());
+        }
+        return ok;
+      }
+      void (async () => {
+        try {
+          await refreshSessions();
+        } catch {
+          return;
+        }
+        const ok = attachTextToActive(input);
+        if (ok) {
+          window.requestAnimationFrame(() => inputRef.current?.focus());
+        }
+      })();
+      return true;
+    },
   }));
 
   useEffect(() => {
     const sync = () => {
       const sessionId = activeSessionIdRef.current;
       setChapterAttaches(sessionId ? getChapterAttaches(sessionId) : []);
+      setTextAttaches(sessionId ? getTextAttaches(sessionId) : []);
     };
     sync();
-    return subscribeChapterAttaches(sync);
+    const unsubChapters = subscribeChapterAttaches(sync);
+    const unsubText = subscribeTextAttaches(sync);
+    return () => {
+      unsubChapters();
+      unsubText();
+    };
   }, [activeSessionId]);
 
   useEffect(() => {
@@ -287,8 +371,11 @@ export const AgentWorkspace = forwardRef<
       try {
         await agentNotifyRestoreSucceeded();
         clearAllChapterAttaches();
+        clearAllTextAttaches();
         setChapterAttaches([]);
         setChapterAttachError(null);
+        setTextAttaches([]);
+        setTextAttachError(null);
         setStagedImport(null);
         setPendingProposal(null);
         setReviewChanges([]);
@@ -332,14 +419,13 @@ export const AgentWorkspace = forwardRef<
     ) {
       if (applied.length > 0) {
         setReviewChanges(applied);
+        // WRITE may already be on disk before DANGER pause / fail / cancel.
+        notifyAgentDataChanged(detailFromAgentSnapshot(snap));
       }
     }
     if (snap.status === "succeeded") {
       setAskError(null);
       setAskLoading(false);
-      if (applied.length > 0) {
-        notifyAgentDataChanged();
-      }
     } else if (snap.status === "awaiting_confirmation") {
       setAskError(null);
       setAskLoading(false);
@@ -356,7 +442,7 @@ export const AgentWorkspace = forwardRef<
   }
 
   function handleInputPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    if (askLoading || importAttachBusy) {
+    if (importAttachBusy) {
       return;
     }
     const pasted = event.clipboardData.getData("text/plain");
@@ -386,10 +472,104 @@ export const AgentWorkspace = forwardRef<
     })();
   }
 
-  function submitAgentOrAsk() {
-    const trimmed = query.trim();
+  async function rewindSessionTo(journalIndex: number): Promise<{
+    restoredText: string;
+    undoneCount: number;
+  } | null> {
     const sessionId = activeSessionIdRef.current;
-    if (!sessionId || !canSubmitAskAi(trimmed, askLoading)) {
+    if (!sessionId) {
+      return null;
+    }
+    // Invalidate in-flight polls / late snapshots for the previous task.
+    const previousRequestId = askRequestIdRef.current;
+    askRequestIdRef.current += 1;
+    if (askLoading) {
+      try {
+        await agentCancelTask({
+          sessionId,
+          requestId: previousRequestId,
+        });
+      } catch {
+        // Best-effort; rewind still proceeds.
+      }
+    }
+    setAskLoading(false);
+    setPendingProposal(null);
+    setProposalError(null);
+    setReviewChanges([]);
+    setReviewError(null);
+    setRewindNotice(null);
+    try {
+      const result = await agentRewindSession({
+        sessionId,
+        journalIndex,
+      });
+      setTranscriptEntries(result.session.journal);
+      setAskError(null);
+      if (result.undone_change_count > 0) {
+        const projectId =
+          result.undone_changes.find((change) => change.project_id)?.project_id ??
+          null;
+        notifyAgentDataChanged({ projectId });
+      }
+      void agentListSessions()
+        .then(setSessions)
+        .catch(() => undefined);
+      return {
+        restoredText: displayUserJournalText(result.restored_text),
+        undoneCount: result.undone_change_count,
+      };
+    } catch (err) {
+      setAskError(err);
+      return null;
+    }
+  }
+
+  function handleRestoreToHere(journalIndex: number) {
+    void (async () => {
+      const result = await rewindSessionTo(journalIndex);
+      if (!result) {
+        return;
+      }
+      setQuery(result.restoredText);
+      if (result.undoneCount > 0) {
+        setRewindNotice(
+          t("agent.transcript.rewindUndone", {
+            count: String(result.undoneCount),
+          }),
+        );
+      }
+      window.requestAnimationFrame(() => {
+        inputRef.current?.focus();
+      });
+    })();
+  }
+
+  function handleEditResubmit(journalIndex: number, text: string) {
+    void (async () => {
+      const result = await rewindSessionTo(journalIndex);
+      if (!result) {
+        return;
+      }
+      if (result.undoneCount > 0) {
+        setRewindNotice(
+          t("agent.transcript.rewindUndone", {
+            count: String(result.undoneCount),
+          }),
+        );
+      }
+      submitAgentOrAsk(text, { ignoreLoading: true });
+    })();
+  }
+
+  function submitAgentOrAsk(
+    overrideMessage?: string,
+    options?: { ignoreLoading?: boolean },
+  ) {
+    const trimmed = (overrideMessage ?? query).trim();
+    const sessionId = activeSessionIdRef.current;
+    const loading = options?.ignoreLoading ? false : askLoading;
+    if (!sessionId || !canSubmitAskAi(trimmed, loading)) {
       return;
     }
     if (!toolsSupported) {
@@ -404,20 +584,30 @@ export const AgentWorkspace = forwardRef<
     }
 
     const requestId = ++askRequestIdRef.current;
-    const userMessage = stagedImport
-      ? `${trimmed}\n\n[${t("agent.import.stagedHint", {
-          label: stagedImport.source_label,
-          id: stagedImport.id,
-          chars: String(stagedImport.char_count),
-        })}]`
-      : trimmed;
+    const selectionBlock = formatTextAttachesForPrompt(
+      getTextAttaches(sessionId),
+    );
+    let userMessage = `${selectionBlock}${trimmed}`;
+    if (stagedImport) {
+      userMessage = `${userMessage}\n\n[${t("agent.import.stagedHint", {
+        label: stagedImport.source_label,
+        id: stagedImport.id,
+        chars: String(stagedImport.char_count),
+      })}]`;
+    }
 
     setAskLoading(true);
     setAskError(null);
+    setRewindNotice(null);
     setQuery("");
     setPendingProposal(null);
     setReviewChanges([]);
     setReviewError(null);
+    if (selectionBlock) {
+      clearTextAttaches(sessionId);
+      setTextAttaches([]);
+      setTextAttachError(null);
+    }
     // Optimistic user bubble so the rail reacts immediately (IPC can take many seconds).
     setTranscriptEntries((prev) => [
       ...prev,
@@ -545,9 +735,12 @@ export const AgentWorkspace = forwardRef<
           );
         }
       }
+      // DANGER path may not create undo ledger entries; still force UI refresh.
+      const fromSnap = detailFromAgentSnapshot(snap);
       notifyAgentDataChanged({
+        ...fromSnap,
         toolId: proposal.tool_id,
-        projectId: proposal.project_id,
+        projectId: proposal.project_id ?? fromSnap.projectId,
       });
     } catch (err) {
       setProposalError(
@@ -600,6 +793,28 @@ export const AgentWorkspace = forwardRef<
         setReviewError(t("agent.review.failed"));
       }
       notifyAgentDataChanged();
+    } catch (err) {
+      setReviewError(
+        err instanceof Error ? err.message : t("agent.review.failed"),
+      );
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
+  async function handleKeepReview() {
+    const ids = reviewChanges.map((c) => c.id);
+    if (ids.length === 0) {
+      setReviewChanges([]);
+      setReviewError(null);
+      return;
+    }
+    setReviewBusy(true);
+    setReviewError(null);
+    try {
+      await agentKeepChanges({ changeIds: ids });
+      setReviewChanges([]);
+      setReviewError(null);
     } catch (err) {
       setReviewError(
         err instanceof Error ? err.message : t("agent.review.failed"),
@@ -695,9 +910,7 @@ export const AgentWorkspace = forwardRef<
           <button
             type="button"
             className="agent-workspace__text-action"
-            disabled={
-              transcriptEntries.length === 0 || askLoading || clearBusy
-            }
+            disabled={transcriptEntries.length === 0 || clearBusy}
             onClick={() => setClearConfirmOpen(true)}
           >
             {t("agent.workspace.clearTranscript")}
@@ -708,7 +921,7 @@ export const AgentWorkspace = forwardRef<
       <AgentSessionList
         sessions={sessions}
         activeSessionId={activeSessionId}
-        busy={sessionBusy || askLoading}
+        busy={sessionBusy}
         onSelect={(id) => void selectSession(id)}
         onCreate={() => void handleCreateSession()}
         onDelete={(id) => void handleDeleteSession(id)}
@@ -721,7 +934,17 @@ export const AgentWorkspace = forwardRef<
             working={
               (askLoading || proposalBusy) && pendingProposal === null
             }
+            actionsEnabled={
+              activeSessionId != null && !askLoading && !proposalBusy
+            }
+            onRestoreToHere={handleRestoreToHere}
+            onEditResubmit={handleEditResubmit}
           />
+          {rewindNotice != null ? (
+            <p className="agent-transcript__notice" role="status">
+              {rewindNotice}
+            </p>
+          ) : null}
           {askError != null ? (
             <p
               className="agent-transcript__notice agent-transcript__notice--error"
@@ -757,10 +980,7 @@ export const AgentWorkspace = forwardRef<
               error={reviewError}
               onUndoAll={() => void handleUndoAllReview()}
               onUndoOne={(id) => void handleUndoOneReview(id)}
-              onDismiss={() => {
-                setReviewChanges([]);
-                setReviewError(null);
-              }}
+              onDismiss={() => void handleKeepReview()}
             />
           </div>
         ) : null}
@@ -796,7 +1016,6 @@ export const AgentWorkspace = forwardRef<
                       type="button"
                       className="agent-chapter-attach__chip-title"
                       title={t("agent.chapterAttach.open")}
-                      disabled={askLoading}
                       onClick={() => {
                         void onOpenChapter(item.projectId, item.chapterId);
                       }}
@@ -808,7 +1027,6 @@ export const AgentWorkspace = forwardRef<
                       className="agent-chapter-attach__chip-remove"
                       title={t("agent.chapterAttach.remove")}
                       aria-label={t("agent.chapterAttach.remove")}
-                      disabled={askLoading}
                       onClick={() => {
                         if (!activeSessionId) {
                           return;
@@ -826,8 +1044,54 @@ export const AgentWorkspace = forwardRef<
               </ul>
             </div>
           ) : null}
+          {textAttaches.length > 0 ? (
+            <div className="agent-chapter-attach">
+              <p className="agent-chapter-attach__label">
+                {t("agent.selection.title")}
+              </p>
+              <ul className="agent-chapter-attach__chips">
+                {textAttaches.map((item) => (
+                  <li
+                    key={item.id}
+                    className="agent-chapter-attach__chip"
+                    aria-label={t("agent.selection.ariaChip", {
+                      label: item.sourceLabel,
+                    })}
+                    title={item.text}
+                  >
+                    <span className="agent-chapter-attach__chip-title">
+                      {t("agent.selection.chipPreview", {
+                        label: item.sourceLabel,
+                        chars: String(item.text.length),
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      className="agent-chapter-attach__chip-remove"
+                      title={t("agent.selection.remove")}
+                      aria-label={t("agent.selection.remove")}
+                      onClick={() => {
+                        if (!activeSessionId) {
+                          return;
+                        }
+                        setTextAttaches(
+                          removeTextAttach(activeSessionId, item.id),
+                        );
+                        setTextAttachError(null);
+                      }}
+                    >
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           {chapterAttachError ? (
             <p className="status status--error">{chapterAttachError}</p>
+          ) : null}
+          {textAttachError ? (
+            <p className="status status--error">{textAttachError}</p>
           ) : null}
           <label className="agent-workspace__input-label">
             <span className="visually-hidden">{t("askAi.aria.question")}</span>
@@ -835,7 +1099,7 @@ export const AgentWorkspace = forwardRef<
               ref={inputRef}
               rows={3}
               value={query}
-              disabled={askLoading || !activeSessionId}
+              disabled={!activeSessionId}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={handleInputKeyDown}
               onPaste={handleInputPaste}
@@ -854,7 +1118,7 @@ export const AgentWorkspace = forwardRef<
               <button
                 type="button"
                 className="button--ghost button--sm"
-                disabled={askLoading || importAttachBusy}
+                disabled={importAttachBusy}
                 onClick={() => {
                   const id = stagedImport.id;
                   setStagedImport(null);
@@ -871,7 +1135,7 @@ export const AgentWorkspace = forwardRef<
                 <button
                   type="button"
                   className="agent-workspace__icon-btn"
-                  disabled={askLoading || !activeSessionId}
+                  disabled={!activeSessionId}
                   title={t("agent.chapterAttach.addCurrent")}
                   aria-label={t("agent.chapterAttach.addCurrent")}
                   onClick={() => {
@@ -884,7 +1148,7 @@ export const AgentWorkspace = forwardRef<
               <button
                 type="button"
                 className="agent-workspace__icon-btn"
-                disabled={askLoading || importAttachBusy}
+                disabled={importAttachBusy}
                 title={t("agent.import.attachFile")}
                 aria-label={t("agent.import.attachFile")}
                 onClick={() => {

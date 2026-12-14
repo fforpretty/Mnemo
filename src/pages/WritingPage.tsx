@@ -55,8 +55,13 @@ type WritingPageProps = {
   onBindProjectToAgent?: (projectId: string) => void;
   /** Reports the open Writing chapter for Agent context affordances. */
   onWritingChapterChange?: (chapter: AgentChapterAttach | null) => void;
-  /** Writing editor “Send to Agent” — attach + focus Agent input. */
-  onSendChapterToAgent?: (chapter: AgentChapterAttach) => void;
+  /** Writing selection “Add to chat” — attach excerpt + focus Agent input. */
+  onAddSelectionToChat?: (input: {
+    text: string;
+    sourceLabel: string;
+    projectId: string;
+    chapterId: string;
+  }) => void;
   /** App-owned: notify only after deleteProject succeeds (never archive). */
   onProjectDeleted?: (deletedProjectId: string) => void;
   /** App-owned: notify only for explicit getProject NOT_FOUND. */
@@ -72,7 +77,7 @@ export function WritingPage({
   onRememberWorkspaceProjectId,
   onBindProjectToAgent,
   onWritingChapterChange,
-  onSendChapterToAgent,
+  onAddSelectionToChat,
   onProjectDeleted,
   onProjectNotFound,
   onOpenKnowledgeEntry,
@@ -318,7 +323,7 @@ export function WritingPage({
             onOpenKnowledgeEntry(workspaceProject.id, entryId)
           }
           onWritingChapterChange={onWritingChapterChange}
-          onSendChapterToAgent={onSendChapterToAgent}
+          onAddSelectionToChat={onAddSelectionToChat}
         />
       ) : (
         <p className="status">{translate("writing.projects.opening")}</p>

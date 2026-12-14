@@ -32,7 +32,12 @@ type ProjectWorkspaceProps = {
   initialChapterId?: string | null;
   onInitialChapterApplied?: () => void;
   onWritingChapterChange?: (chapter: AgentChapterAttach | null) => void;
-  onSendChapterToAgent?: (chapter: AgentChapterAttach) => void;
+  onAddSelectionToChat?: (input: {
+    text: string;
+    sourceLabel: string;
+    projectId: string;
+    chapterId: string;
+  }) => void;
 };
 
 function readFlag(key: string, defaultValue: boolean): boolean {
@@ -62,7 +67,7 @@ export function ProjectWorkspace({
   initialChapterId = null,
   onInitialChapterApplied,
   onWritingChapterChange,
-  onSendChapterToAgent,
+  onAddSelectionToChat,
 }: ProjectWorkspaceProps) {
   const translate = useT();
   const [selectedChapter, setSelectedChapter] = useState<ChapterSummary | null>(
@@ -379,16 +384,7 @@ export function ProjectWorkspace({
               projectWritable ? () => void startOrOpenDraft() : undefined
             }
             startWritingBusy={draftBusy}
-            onSendToAgent={
-              onSendChapterToAgent
-                ? (chapter) =>
-                    onSendChapterToAgent({
-                      projectId: project.id,
-                      chapterId: chapter.id,
-                      title: chapter.title,
-                    })
-                : undefined
-            }
+            onAddSelectionToChat={onAddSelectionToChat}
           />
         }
         right={

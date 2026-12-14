@@ -202,6 +202,7 @@ pub fn append_ask_turn(
     session.journal.push(JournalEntry::UserMessage {
         text: user_text.to_string(),
         bound_project_id: None,
+        task_id: None,
     });
     session.journal.push(JournalEntry::FinalAnswer {
         text: answer_text.to_string(),
@@ -233,6 +234,7 @@ mod tests {
         session.journal.push(JournalEntry::UserMessage {
             text: "hi".into(),
             bound_project_id: None,
+            task_id: None,
         });
         save_session(&conn, &session).unwrap();
 

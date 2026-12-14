@@ -46,6 +46,14 @@ export type MilkdownChapterEditorProps = {
   /** Fires when IME composition ends; parent can clear optimistic Unsaved if draft unchanged. */
   onCompositionEnd?: () => void;
   disabled?: boolean;
+  /** Cursor-like: add the current text selection to Agent chat context. */
+  onAddSelectionToChat?: (text: string) => void;
+};
+
+type SelectionToolbarState = {
+  text: string;
+  top: number;
+  left: number;
 };
 
 function MilkdownInner({
@@ -55,13 +63,17 @@ function MilkdownInner({
   onEditActivity,
   onCompositionEnd,
   disabled = false,
+  onAddSelectionToChat,
 }: MilkdownChapterEditorProps) {
   const translate = useT();
+  const rootElRef = useRef<HTMLDivElement>(null);
   const initialRef = useRef(initialMarkdown);
   const onChangeRef = useRef(onMarkdownChange);
   const onEditActivityRef = useRef(onEditActivity);
   const onCompositionEndRef = useRef(onCompositionEnd);
   const disabledRef = useRef(disabled);
+  const [selectionToolbar, setSelectionToolbar] =
+    useState<SelectionToolbarState | null>(null);
   /** Scheme A: false until the first markdownUpdated has been delivered to the parent. */
   const initialAcceptDoneRef = useRef(false);
   const [initialAcceptDone, setInitialAcceptDone] = useState(false);
@@ -189,8 +201,100 @@ function MilkdownInner({
 
   const lockedChrome = disabled || !initialAcceptDone;
 
+  useEffect(() => {
+    if (!onAddSelectionToChat || lockedChrome) {
+      setSelectionToolbar(null);
+      return;
+    }
+
+    function hideToolbar() {
+      setSelectionToolbar(null);
+    }
+
+    function updateToolbar() {
+      const root = rootElRef.current;
+      if (!root) {
+        hideToolbar();
+        return;
+      }
+      const selection = window.getSelection();
+      if (
+        !selection ||
+        selection.isCollapsed ||
+        selection.rangeCount === 0 ||
+        !selection.anchorNode ||
+        !selection.focusNode ||
+        (!root.contains(selection.anchorNode) &&
+          !root.contains(selection.focusNode))
+      ) {
+        hideToolbar();
+        return;
+      }
+      const text = selection.toString().replace(/\u00a0/g, " ").trim();
+      if (text.length < 1) {
+        hideToolbar();
+        return;
+      }
+      const range = selection.getRangeAt(0);
+      // Multi-line selections: bounding box spans full line width. Use the
+      // last client rect so the chip sits next to the selection end.
+      const clientRects = Array.from(range.getClientRects()).filter(
+        (item) => item.width > 0 || item.height > 0,
+      );
+      const endRect =
+        clientRects.length > 0
+          ? clientRects[clientRects.length - 1]!
+          : range.getBoundingClientRect();
+      if (endRect.width === 0 && endRect.height === 0) {
+        hideToolbar();
+        return;
+      }
+      const toolbarWidth = 132;
+      const top = Math.min(endRect.bottom + 6, window.innerHeight - 44);
+      // Prefer sitting under the last selected glyphs, not the block's right edge.
+      const preferredLeft = endRect.right - toolbarWidth;
+      const left = Math.max(
+        8,
+        Math.min(preferredLeft, window.innerWidth - toolbarWidth - 8),
+      );
+      setSelectionToolbar({ text, top, left });
+    }
+
+    function onPointerUp() {
+      window.requestAnimationFrame(updateToolbar);
+    }
+
+    function onKeyUp(event: KeyboardEvent) {
+      if (
+        event.key === "Shift" ||
+        event.key.startsWith("Arrow") ||
+        event.key === "Home" ||
+        event.key === "End" ||
+        event.key === "A"
+      ) {
+        window.requestAnimationFrame(updateToolbar);
+      }
+    }
+
+    function onScroll() {
+      hideToolbar();
+    }
+
+    document.addEventListener("selectionchange", updateToolbar);
+    document.addEventListener("pointerup", onPointerUp);
+    document.addEventListener("keyup", onKeyUp);
+    rootElRef.current?.addEventListener("scroll", onScroll, true);
+    return () => {
+      document.removeEventListener("selectionchange", updateToolbar);
+      document.removeEventListener("pointerup", onPointerUp);
+      document.removeEventListener("keyup", onKeyUp);
+      rootElRef.current?.removeEventListener("scroll", onScroll, true);
+    };
+  }, [onAddSelectionToChat, lockedChrome, documentKey]);
+
   return (
     <div
+      ref={rootElRef}
       className={`milkdown-chapter ${disabled ? "is-disabled" : ""}${
         !disabled && !initialAcceptDone ? " is-awaiting-accept" : ""
       }`}
@@ -337,6 +441,33 @@ function MilkdownInner({
       >
         <Milkdown />
       </div>
+      {selectionToolbar && onAddSelectionToChat ? (
+        <div
+          className="editor-selection-toolbar"
+          style={{
+            top: selectionToolbar.top,
+            left: selectionToolbar.left,
+          }}
+          role="toolbar"
+          aria-label={translate("agent.selection.addToChatAria")}
+        >
+          <button
+            type="button"
+            className="editor-selection-toolbar__btn"
+            onMouseDown={(event) => {
+              // Keep the selection while activating the button.
+              event.preventDefault();
+            }}
+            onClick={() => {
+              onAddSelectionToChat(selectionToolbar.text);
+              setSelectionToolbar(null);
+              window.getSelection()?.removeAllRanges();
+            }}
+          >
+            {translate("agent.selection.addToChat")}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

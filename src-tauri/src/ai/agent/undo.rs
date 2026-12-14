@@ -22,6 +22,8 @@ pub enum UndoStatus {
     Undone,
     Expired,
     Conflict,
+    /// User dismissed the review strip (“Keep”); content stays, strip must not return.
+    Kept,
 }
 
 impl UndoStatus {
@@ -31,6 +33,7 @@ impl UndoStatus {
             Self::Undone => "undone",
             Self::Expired => "expired",
             Self::Conflict => "conflict",
+            Self::Kept => "kept",
         }
     }
 
@@ -39,6 +42,7 @@ impl UndoStatus {
             "undone" => Self::Undone,
             "expired" => Self::Expired,
             "conflict" => Self::Conflict,
+            "kept" => Self::Kept,
             _ => Self::Applied,
         }
     }
@@ -490,6 +494,30 @@ pub fn undo_one(connection: &Connection, change_id: &str) -> Result<AppliedChang
     }
 }
 
+/// Mark still-applied ledger rows as kept (review dismissed). Does not reverse content.
+pub fn keep_changes(
+    connection: &Connection,
+    change_ids: &[String],
+) -> Result<Vec<AppliedChangeView>, AppError> {
+    let mut views = Vec::new();
+    for raw_id in change_ids {
+        let id = raw_id.trim();
+        if id.is_empty() {
+            continue;
+        }
+        let mut entry = match get_by_id(connection, id)? {
+            Some(e) => e,
+            None => continue,
+        };
+        if entry.status == UndoStatus::Applied {
+            set_status(connection, &entry.id, UndoStatus::Kept)?;
+            entry.status = UndoStatus::Kept;
+        }
+        views.push((&entry).into());
+    }
+    Ok(views)
+}
+
 /// Undo all applied WRITE changes for a task, newest first.
 pub fn undo_task(connection: &Connection, task_id: &str) -> Result<Vec<AppliedChangeView>, AppError> {
     let mut entries = list_applied_for_task(connection, task_id)?;
@@ -797,6 +825,49 @@ mod tests {
         assert!(knowledge_entry_service::get_knowledge_entry(&conn, id1).is_err());
         assert!(knowledge_entry_service::get_knowledge_entry(&conn, id2).is_err());
         assert!(list_applied_for_task(&conn, task_id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn keep_changes_hides_from_undoable_without_deleting_content() {
+        let conn = open_memory_migrated().unwrap();
+        let project = project_service::create_project(
+            &conn,
+            CreateProjectInput {
+                name: "Keep".into(),
+                description: None,
+                status: Some(ProjectStatus::Active),
+            },
+        )
+        .unwrap();
+        let types = knowledge_type_service::list_knowledge_types(&conn, &project.id).unwrap();
+        let type_id = types[0].id.clone();
+        let task_id = "task-keep";
+        let session_id = "session-keep";
+
+        let (_, exec, undo) = auto_apply_write(
+            &conn,
+            &decl("create_knowledge_entry"),
+            &call(
+                "create_knowledge_entry",
+                json!({
+                    "project_id": project.id,
+                    "type_id": type_id,
+                    "name": "Kept",
+                }),
+            ),
+            task_id,
+            session_id,
+        )
+        .unwrap();
+        assert_eq!(exec.status, ProposalStatus::Executed);
+        let change_id = undo.expect("undo row").id;
+        let entry_id = exec.payload.get("entry_id").and_then(|v| v.as_str()).unwrap();
+
+        let views = keep_changes(&conn, &[change_id.clone()]).unwrap();
+        assert_eq!(views.len(), 1);
+        assert_eq!(views[0].status, UndoStatus::Kept);
+        assert!(list_undoable(&conn, Some(session_id)).unwrap().is_empty());
+        assert!(knowledge_entry_service::get_knowledge_entry(&conn, entry_id).is_ok());
     }
 
     #[test]

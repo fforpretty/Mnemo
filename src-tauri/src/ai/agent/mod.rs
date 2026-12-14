@@ -10,6 +10,7 @@ mod persistence;
 mod policy;
 mod proposal;
 mod protected;
+mod rewind;
 mod runtime;
 mod session;
 mod types;
@@ -30,8 +31,9 @@ pub use persistence::{
     AgentSessionSummary, PersistedAgentSession,
 };
 pub use proposal::{ProposalStatus, ProposalView};
+pub use rewind::{rewind_session, AgentRewindResult};
 pub use types::{AgentTaskSnapshot, AgentTaskStatus, StartAgentTaskInput};
 #[allow(unused_imports)]
 pub use types::{AgentSourceRef, JournalEntry};
 #[allow(unused_imports)]
-pub use undo::{list_undoable, undo_one, undo_task, AppliedChangeView};
+pub use undo::{keep_changes, list_undoable, undo_one, undo_task, AppliedChangeView};

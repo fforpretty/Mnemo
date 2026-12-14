@@ -1,11 +1,19 @@
+import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { Icon } from "../../components/Icon";
 import { useT } from "../../i18n";
 import type { AgentJournalEntry } from "../../types/agent";
+import { classifyAgentTaskFailure } from "./agentTaskFailure";
+import { displayUserJournalText } from "./agentTranscriptDisplay";
 import { formatAssistantDisplayText } from "./assistantDisplayText";
 
 type AgentGlobalTranscriptProps = {
   entries: AgentJournalEntry[];
   /** Show an in-transcript “working” row while the Agent task is in flight. */
   working?: boolean;
+  /** When false, hide edit/restore affordances (e.g. no active session). */
+  actionsEnabled?: boolean;
+  onRestoreToHere?: (journalIndex: number) => void;
+  onEditResubmit?: (journalIndex: number, text: string) => void;
 };
 
 /** Entries writers should see; tool/proposal lines stay out of the chat bubbles. */
@@ -17,19 +25,59 @@ function isUserFacingEntry(entry: AgentJournalEntry): boolean {
   );
 }
 
-/** Hide staged-import machine hints appended for the model. */
-function displayText(text: string): string {
-  return text
-    .replace(/\n\n\[[^\]]*(?:staged_import_id|暂存导入)[^\]]*\]\s*$/i, "")
-    .trimEnd();
-}
-
 export function AgentGlobalTranscript({
   entries,
   working = false,
+  actionsEnabled = false,
+  onRestoreToHere,
+  onEditResubmit,
 }: AgentGlobalTranscriptProps) {
   const t = useT();
-  const visible = entries.filter(isUserFacingEntry);
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [editDraft, setEditDraft] = useState("");
+  const visible = entries
+    .map((entry, journalIndex) => ({ entry, journalIndex }))
+    .filter(({ entry }) => isUserFacingEntry(entry));
+
+  function startEdit(journalIndex: number, text: string) {
+    setEditingIndex(journalIndex);
+    setEditDraft(displayUserJournalText(text));
+  }
+
+  function cancelEdit() {
+    setEditingIndex(null);
+    setEditDraft("");
+  }
+
+  function submitEdit(event?: FormEvent) {
+    event?.preventDefault();
+    if (editingIndex == null || !onEditResubmit) {
+      return;
+    }
+    const trimmed = editDraft.trim();
+    if (!trimmed) {
+      return;
+    }
+    const index = editingIndex;
+    cancelEdit();
+    onEditResubmit(index, trimmed);
+  }
+
+  function handleEditKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      cancelEdit();
+      return;
+    }
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
+      event.preventDefault();
+      submitEdit();
+    }
+  }
 
   if (visible.length === 0 && !working) {
     return (
@@ -48,16 +96,91 @@ export function AgentGlobalTranscript({
       aria-label={t("agent.transcript.aria")}
     >
       <ul className="agent-transcript__list">
-        {visible.map((entry, index) => {
-          const key = `${entry.kind}-${index}`;
+        {visible.map(({ entry, journalIndex }) => {
+          const key = `${entry.kind}-${journalIndex}`;
           if (entry.kind === "user_message") {
+            const showActions =
+              actionsEnabled &&
+              editingIndex !== journalIndex &&
+              (onRestoreToHere != null || onEditResubmit != null);
+            if (editingIndex === journalIndex) {
+              return (
+                <li
+                  key={key}
+                  className="agent-transcript__item"
+                  data-kind="user"
+                >
+                  <span className="agent-transcript__role">
+                    {t("agent.transcript.you")}
+                  </span>
+                  <form
+                    className="agent-transcript__edit"
+                    onSubmit={submitEdit}
+                  >
+                    <textarea
+                      className="agent-transcript__edit-input"
+                      rows={3}
+                      value={editDraft}
+                      onChange={(event) => setEditDraft(event.target.value)}
+                      onKeyDown={handleEditKeyDown}
+                      aria-label={t("agent.transcript.editAria")}
+                      autoFocus
+                    />
+                    <div className="agent-transcript__edit-actions">
+                      <button
+                        type="button"
+                        className="button--ghost button--sm"
+                        onClick={cancelEdit}
+                      >
+                        {t("agent.transcript.editCancel")}
+                      </button>
+                      <button
+                        type="submit"
+                        className="button--primary button--sm"
+                        disabled={!editDraft.trim()}
+                      >
+                        {t("agent.transcript.editSubmit")}
+                      </button>
+                    </div>
+                  </form>
+                </li>
+              );
+            }
             return (
               <li key={key} className="agent-transcript__item" data-kind="user">
-                <span className="agent-transcript__role">
-                  {t("agent.transcript.you")}
-                </span>
+                <div className="agent-transcript__user-head">
+                  <span className="agent-transcript__role">
+                    {t("agent.transcript.you")}
+                  </span>
+                  {showActions ? (
+                    <div className="agent-transcript__bubble-actions">
+                      {onEditResubmit ? (
+                        <button
+                          type="button"
+                          className="agent-transcript__action-btn"
+                          title={t("agent.transcript.edit")}
+                          aria-label={t("agent.transcript.edit")}
+                          onClick={() => startEdit(journalIndex, entry.text)}
+                        >
+                          <Icon name="pencil" size={14} />
+                        </button>
+                      ) : null}
+                      {onRestoreToHere ? (
+                        <button
+                          type="button"
+                          className="agent-transcript__action-btn"
+                          title={t("agent.transcript.restore")}
+                          aria-label={t("agent.transcript.restore")}
+                          onClick={() => onRestoreToHere(journalIndex)}
+                        >
+                          <Icon name="arrowLeft" size={14} />
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
                 <p className="agent-transcript__bubble agent-transcript__bubble--user">
-                  {displayText(entry.text)}
+                  {displayUserJournalText(entry.text)}
                 </p>
               </li>
             );
@@ -80,13 +203,14 @@ export function AgentGlobalTranscript({
           }
           if (entry.kind === "task_failed") {
             const cancelled = entry.code === "AGENT_CANCELLED";
-            const message = cancelled
-              ? t("agent.transcript.cancelled")
-              : entry.code === "AGENT_BUDGET_EXCEEDED"
-                ? t("agent.transcript.budgetExceeded")
-                : entry.code === "AGENT_TOOLS_UNSUPPORTED"
-                  ? t("agent.transcript.toolsUnsupported")
-                  : t("agent.transcript.failed");
+            const classified = classifyAgentTaskFailure(
+              entry.code,
+              entry.message,
+            );
+            const message =
+              classified.kind === "protocolToolCalls"
+                ? t("agent.transcript.protocolToolCalls")
+                : t(classified.key);
             return (
               <li
                 key={key}

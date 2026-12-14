@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  shouldReloadOpenProjectSurface,
+  subscribeAgentDataChanged,
+} from "../agent/agentDataChanged";
 import { getLocale, t, useT } from "../../i18n";
 import { listKnowledgeEntries } from "../../services/knowledgeEntries";
 import { listKnowledgeTypes } from "../../services/knowledgeTypes";
@@ -187,6 +191,30 @@ export function ChapterRelatedKnowledgePanel({
     if (chapterId) {
       void refreshRelationships(chapterId);
     }
+  }, [chapterId, projectId, refreshRelationships]);
+
+  useEffect(() => {
+    return subscribeAgentDataChanged((detail) => {
+      if (!shouldReloadOpenProjectSurface(detail, projectId)) {
+        return;
+      }
+      if (!chapterId) {
+        return;
+      }
+      void refreshRelationships(chapterId);
+      const token = ++typesTokenRef.current;
+      void listKnowledgeTypes(projectId)
+        .then((rows) => {
+          if (token === typesTokenRef.current) {
+            setTypes(rows);
+          }
+        })
+        .catch(() => {
+          if (token === typesTokenRef.current) {
+            setTypesError(formatPanelError());
+          }
+        });
+    });
   }, [chapterId, projectId, refreshRelationships]);
 
   function openCreate() {

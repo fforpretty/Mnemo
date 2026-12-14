@@ -714,9 +714,22 @@ export function KnowledgeWorkspace({
           selectedTypeIdRef.current,
           selectedTagIdRef.current,
         );
-        if (selectedEntryIdRef.current) {
-          await refreshEntryTags(selectedEntryIdRef.current);
-          await refreshEntryRelationships(selectedEntryIdRef.current);
+        const entryId = selectedEntryIdRef.current;
+        if (entryId) {
+          await refreshEntryTags(entryId);
+          await refreshEntryRelationships(entryId);
+          // Force selected entry body/metadata reload (list refresh alone is stale).
+          try {
+            const entry = await getKnowledgeEntry(entryId);
+            if (
+              selectedEntryIdRef.current === entryId &&
+              entry.project_id === project.id
+            ) {
+              applyLoadedEntry(entry);
+            }
+          } catch {
+            // Keep current draft; list refresh already ran.
+          }
         }
       })();
     });
@@ -727,6 +740,7 @@ export function KnowledgeWorkspace({
     refreshEntries,
     refreshEntryTags,
     refreshEntryRelationships,
+    applyLoadedEntry,
   ]);
 
   useEffect(() => {

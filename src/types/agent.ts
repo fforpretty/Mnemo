@@ -12,6 +12,8 @@ export type AgentJournalEntry =
       kind: "user_message";
       text: string;
       bound_project_id?: string | null;
+      /** Task that owns this turn (rewind → WRITE undo). Absent on older journals. */
+      task_id?: string | null;
     }
   | {
       kind: "model_turn";
@@ -96,7 +98,8 @@ export type AgentUndoStatus =
   | "applied"
   | "undone"
   | "expired"
-  | "conflict";
+  | "conflict"
+  | "kept";
 
 export type AgentAppliedChange = {
   id: string;
@@ -138,4 +141,11 @@ export type PersistedAgentSession = {
   title: string;
   journal: AgentJournalEntry[];
   updated_at: string;
+};
+
+export type AgentRewindResult = {
+  session: PersistedAgentSession;
+  restored_text: string;
+  undone_change_count: number;
+  undone_changes: AgentAppliedChange[];
 };

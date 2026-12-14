@@ -27,7 +27,10 @@ export type IconName =
   | "language"
   | "info"
   | "panel"
-  | "grip";
+  | "grip"
+  | "paperclip"
+  | "download"
+  | "upload";
 
 type IconProps = {
   name: IconName;
@@ -156,7 +159,27 @@ const PATHS: Record<IconName, ReactElement> = {
   ),
   grip: (
     <>
-      <path d="M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01" />
+      <path d="M9 5v14" />
+      <path d="M15 5v14" />
+    </>
+  ),
+  paperclip: (
+    <>
+      <path d="M16.5 7.5 9.2 14.8a3.2 3.2 0 0 1-4.5-4.5l8.6-8.6a4.5 4.5 0 0 1 6.4 6.4l-9.2 9.2a5.8 5.8 0 0 1-8.2-8.2l8.1-8.1" />
+    </>
+  ),
+  download: (
+    <>
+      <path d="M12 4v10" />
+      <path d="m8 10 4 4 4-4" />
+      <path d="M5 18h14" />
+    </>
+  ),
+  upload: (
+    <>
+      <path d="M12 20V10" />
+      <path d="m8 14 4-4 4 4" />
+      <path d="M5 6h14" />
     </>
   ),
 };

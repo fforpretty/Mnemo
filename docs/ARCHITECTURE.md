@@ -5,7 +5,7 @@
 
 ## 1. Architecture Overview
 
-OPALUS uses a local-first desktop architecture.
+OPALUS uses a desktop architecture with a local SQLite database and replaceable AI providers.
 
 The application separates the user interface, business logic, data access, and AI integration into independent layers.
 
@@ -157,11 +157,11 @@ Sidebar | AppShell Main (Header + page) | Global Agent Workspace (expandable)
 
 **AgentRuntime (ADR-029):** Rust orchestration beside `AIService`. **Global `AgentSession`** with optional bound project (not per-project-only). Calls **Services** only (no direct SQL/Repository/arbitrary FS). Tauri commands are IPC. Internal tool protocol is provider-agnostic. Modules: ToolRegistry (with scope class), PolicyEngine, ProposalManager, ExecutionJournal, AgentSession, AgentTask.
 
-**Risk & confirmation (ADR-030):** SAFE auto (global metadata vs project content per scope); WRITE/DANGER via Proposal + one-shot TTL Confirmation Ticket with args-hash + precondition re-read + read-back verify (7-F/7-H); unbound forbids project-content/mutating tools.
+**Risk & confirmation (ADR-030):** SAFE auto (global metadata vs project content per scope); WRITE/DANGER via Proposal + one-shot TTL Confirmation Ticket with args-hash + precondition re-read + read-back verify (7-F/7-H); any chat session may call project-content/mutating tools with an explicit `project_id`.
 
 **Chapter bodies (ADR-031):** `edit_chapter_content` builds before/after + line diff + `sha256` content-hash precondition; execute fails closed on any newer body/`updated_at` change (7-G). Body apply is possible only through this protected Proposal path.
 
-**Persistence (7-I):** A single `agent_sessions` row (`id='global'`) stores an optional bound project plus JSON messages/journal (nullable bound project). Layout preference (`agentPanelExpanded`) uses `localStorage` only. Streaming / true HTTP abort remain optional follow-ups.
+**Persistence:** Table `agent_chat_sessions` stores one row per chat (`id`, `title`, `messages_json`, `journal_json`). Active chat id may live in `localStorage`. Streaming / true HTTP abort remain optional follow-ups.
 
 Target call chain (Agent, post-7-E):
 
@@ -223,7 +223,7 @@ Phase 4.2 (complete): project-scoped Search API on `LIKE` (ADR-017, ADR-018):
 
 MVP Chinese search stays on `LIKE` without a third-party segmenter. Do not treat `unicode61` or trigram as a drop-in Chinese replacement for `LIKE`.
 
-Phase 7 (ADR-028/029): Project-scoped Search is the **docked Global Agent** instant-query path **when `agentBoundProjectId` is set**, and (later) a primary SAFE project-content tool. It is not a second product entry beside Agent. Unbound Agent uses project **metadata** listing (`list_projects`), not body search. Phase 5 Ask may still pre-call search for grounding; Phase 7-E Agent may call `search_project` as a tool only with an authorized project id.
+Phase 7 (ADR-028/029): Project-scoped Search is the **docked Global Agent** instant-query path **when `agentBoundProjectId` is set**, and a primary SAFE project-content tool. It is not a second product entry beside Agent. Unbound Agent discovers projects via metadata (`list_projects`) and may call `search_project` / other project tools with an explicit `project_id`. Phase 5 Ask may still pre-call search for grounding when bound.
 
 Phase 4.4: FTS5 evaluated and **deferred** (not cancelled). Revisit only after measured performance need and Chinese recall validation. If introduced, index updates share the business write transaction; migrations backfill; rebuild is required; source tables remain the source of truth (ADR-019).
 

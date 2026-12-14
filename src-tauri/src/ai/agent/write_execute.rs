@@ -10,11 +10,12 @@ use serde_json::{json, Value};
 use crate::ai::tool::types::{error_codes, ToolCall, ToolError, ToolDeclaration};
 use crate::error::AppError;
 use crate::models::{
-    Chapter, CreateKnowledgeEntryInput, CreateTagInput, KnowledgeEntry, RenameTagInput,
-    SaveChapterContentInput, UpdateKnowledgeEntryInput,
+    Chapter, CreateChapterInput, CreateKnowledgeEntryInput, CreateProjectInput, CreateTagInput,
+    CreateVolumeInput, KnowledgeEntry, ProjectStatus, RenameTagInput, SaveChapterContentInput,
+    UpdateKnowledgeEntryInput,
 };
 use crate::services::{
-    chapter_service, knowledge_entry_service, project_service, tag_service,
+    chapter_service, knowledge_entry_service, project_service, tag_service, volume_service,
 };
 use super::proposal::{args_hash, now_ms, sha256_hex, Preconditions, Proposal, ProposalStatus};
 use super::protected::diff_content;
@@ -117,6 +118,10 @@ pub fn prepare_proposal(
     call: &ToolCall,
     task_id: &str,
 ) -> Result<Proposal, ToolError> {
+    if decl.id.as_str() == "create_project" {
+        return prepare_create_project_proposal(call, task_id);
+    }
+
     let project_id = project_id_arg(call)?;
 
     let (human_summary, preview, preconditions) = match decl.id.as_str() {
@@ -218,6 +223,113 @@ pub fn prepare_proposal(
                 Some(json!({ "action": "create_knowledge_entry", "type_id": type_id, "name": name })),
                 Preconditions {
                     entity_kind: Some("knowledge_entry".into()),
+                    project_id: Some(project_id.clone()),
+                    ..Default::default()
+                },
+            )
+        }
+        "create_chapter" => {
+            let volume_id = req_str_arg(call, "volume_id")?;
+            let title = req_str_arg(call, "title")?;
+            let content = opt_str_arg(call, "content").unwrap_or("");
+            if content.chars().count() > crate::models::IMPORT_CREATE_CHAPTER_CONTENT_MAX {
+                return Err(ToolError::new(
+                    &call.call_id,
+                    error_codes::INVALID_ARGUMENTS,
+                    format!(
+                        "content exceeds {} characters; stage a large draft and use apply_staged_import",
+                        crate::models::IMPORT_CREATE_CHAPTER_CONTENT_MAX
+                    ),
+                ));
+            }
+            let volume = crate::repositories::volume_repository::get_by_id(connection, volume_id)
+                .map_err(|e| map_prepare_err(&call.call_id, e))?
+                .ok_or_else(|| {
+                    ToolError::new(
+                        &call.call_id,
+                        "NOT_FOUND",
+                        format!("volume not found: {volume_id}"),
+                    )
+                })?;
+            if volume.project_id != project_id {
+                return Err(entity_mismatch(&call.call_id, "volume"));
+            }
+            (
+                format!(
+                    "Create chapter \"{title}\" in volume \"{}\" ({} chars)",
+                    volume.title,
+                    content.chars().count()
+                ),
+                Some(json!({
+                    "action": "create_chapter",
+                    "volume_id": volume_id,
+                    "volume_title": volume.title,
+                    "title": title,
+                    "content_chars": content.chars().count(),
+                    "parent_id": opt_str_arg(call, "parent_id"),
+                })),
+                Preconditions {
+                    entity_kind: Some("chapter".into()),
+                    project_id: Some(project_id.clone()),
+                    ..Default::default()
+                },
+            )
+        }
+        "apply_staged_import" => {
+            let staged_import_id = req_str_arg(call, "staged_import_id")?;
+            let volume_id = req_str_arg(call, "volume_id")?;
+            let mode = match call
+                .arguments
+                .get("mode")
+                .and_then(|v| v.as_str())
+                .unwrap_or("single")
+            {
+                "split_md_headings" => crate::models::ImportSplitMode::SplitMdHeadings,
+                _ => crate::models::ImportSplitMode::Single,
+            };
+            let volume = crate::repositories::volume_repository::get_by_id(connection, volume_id)
+                .map_err(|e| map_prepare_err(&call.call_id, e))?
+                .ok_or_else(|| {
+                    ToolError::new(
+                        &call.call_id,
+                        "NOT_FOUND",
+                        format!("volume not found: {volume_id}"),
+                    )
+                })?;
+            if volume.project_id != project_id {
+                return Err(entity_mismatch(&call.call_id, "volume"));
+            }
+            let summary = crate::services::import_service::summary_for_agent(
+                crate::services::import_staging::global().as_ref(),
+                staged_import_id,
+                mode,
+            )
+            .map_err(|e| map_prepare_err(&call.call_id, e))?;
+            let chapter_count = summary
+                .get("chapter_count")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0);
+            let label = summary
+                .get("source_label")
+                .and_then(|v| v.as_str())
+                .unwrap_or("import");
+            (
+                format!(
+                    "Import \"{label}\" into volume \"{}\" as {chapter_count} chapter(s)",
+                    volume.title
+                ),
+                Some(json!({
+                    "action": "apply_staged_import",
+                    "staged_import_id": staged_import_id,
+                    "volume_id": volume_id,
+                    "volume_title": volume.title,
+                    "mode": mode,
+                    "summary": summary,
+                    "title_overrides": call.arguments.get("title_overrides"),
+                })),
+                Preconditions {
+                    entity_kind: Some("import".into()),
+                    entity_id: Some(staged_import_id.to_string()),
                     project_id: Some(project_id.clone()),
                     ..Default::default()
                 },
@@ -401,6 +513,75 @@ pub fn prepare_proposal(
     })
 }
 
+fn prepare_create_project_proposal(call: &ToolCall, task_id: &str) -> Result<Proposal, ToolError> {
+    let name = req_str_arg(call, "name")?;
+    let description = opt_str_arg(call, "description").unwrap_or("").to_string();
+    let volume_title = opt_str_arg(call, "volume_title").map(str::to_string);
+    let chapter_title = opt_str_arg(call, "chapter_title").map(str::to_string);
+    let chapter_content = opt_str_arg(call, "chapter_content").map(str::to_string);
+    // Volume when any seed field is set; chapter only when title or body is set
+    // (volume_title alone must not invent an empty "Chapter 1").
+    let seed_volume =
+        volume_title.is_some() || chapter_title.is_some() || chapter_content.is_some();
+    let seed_chapter = chapter_title.is_some() || chapter_content.is_some();
+
+    let resolved_volume = volume_title
+        .clone()
+        .unwrap_or_else(|| "Volume 1".to_string());
+    let resolved_chapter = chapter_title
+        .clone()
+        .unwrap_or_else(|| "Chapter 1".to_string());
+    let resolved_content = chapter_content.clone().unwrap_or_default();
+
+    let human_summary = if seed_chapter {
+        format!(
+            "Create project \"{name}\" with volume \"{resolved_volume}\" and chapter \"{resolved_chapter}\" ({} chars)",
+            resolved_content.chars().count()
+        )
+    } else if seed_volume {
+        format!("Create project \"{name}\" with volume \"{resolved_volume}\"")
+    } else {
+        format!("Create project \"{name}\"")
+    };
+
+    Ok(Proposal {
+        proposal_id: uuid::Uuid::new_v4().to_string(),
+        task_id: task_id.to_string(),
+        call_id: call.call_id.clone(),
+        tool_id: "create_project".to_string(),
+        risk_tier: crate::ai::tool::types::RiskTier::Write,
+        args_hash: args_hash(&call.arguments),
+        arguments: call.arguments.clone(),
+        project_id: None,
+        human_summary,
+        preview: Some(json!({
+            "action": "create_project",
+            "name": name,
+            "description": description,
+            "seed": seed_volume,
+            "seed_chapter": seed_chapter,
+            "volume_title": if seed_volume { Value::String(resolved_volume) } else { Value::Null },
+            "chapter_title": if seed_chapter {
+                Value::String(resolved_chapter)
+            } else {
+                Value::Null
+            },
+            "chapter_content_chars": if seed_chapter {
+                Value::from(resolved_content.chars().count() as u64)
+            } else {
+                Value::Null
+            },
+        })),
+        preconditions: Preconditions {
+            entity_kind: Some("project".into()),
+            ..Default::default()
+        },
+        status: ProposalStatus::Pending,
+        created_at_ms: now_ms(),
+        ticket: None,
+    })
+}
+
 fn map_prepare_err(call_id: &str, err: AppError) -> ToolError {
     let (code, message) = map_app_err(err);
     ToolError::new(call_id, code, message)
@@ -440,6 +621,9 @@ pub fn execute_mutating_tool(connection: &Connection, proposal: &Proposal) -> Mu
         .to_string();
 
     match proposal.tool_id.as_str() {
+        "create_project" => execute_create_project(connection, proposal),
+        "create_chapter" => execute_create_chapter(connection, proposal),
+        "apply_staged_import" => execute_apply_staged_import(connection, proposal),
         "create_tag" => {
             let name = proposal.arguments.get("name").and_then(|v| v.as_str()).unwrap_or("");
             match tag_service::create_tag(
@@ -712,6 +896,239 @@ pub fn execute_mutating_tool(connection: &Connection, proposal: &Proposal) -> Mu
     }
 }
 
+fn execute_create_chapter(connection: &Connection, proposal: &Proposal) -> MutationExecution {
+    let project_id = str_arg(&proposal.arguments, "project_id");
+    let volume_id = str_arg(&proposal.arguments, "volume_id");
+    let title = str_arg(&proposal.arguments, "title");
+    let content = proposal
+        .arguments
+        .get("content")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let parent_id = proposal
+        .arguments
+        .get("parent_id")
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+    let summary = match chapter_service::create_chapter(
+        connection,
+        CreateChapterInput {
+            project_id,
+            volume_id,
+            parent_id,
+            title: title.clone(),
+        },
+    ) {
+        Ok(s) => s,
+        Err(err) => return failed_from(err),
+    };
+    if !content.is_empty() {
+        if let Err(err) = chapter_service::save_chapter_content(
+            connection,
+            SaveChapterContentInput {
+                id: summary.id.clone(),
+                content,
+            },
+        ) {
+            return failed_from(err);
+        }
+    }
+    MutationExecution::executed(
+        json!({
+            "ok": true,
+            "chapter_id": summary.id,
+            "title": summary.title,
+            "volume_id": summary.volume_id,
+        }),
+        format!("Created chapter \"{}\"", summary.title),
+    )
+}
+
+fn execute_apply_staged_import(
+    connection: &Connection,
+    proposal: &Proposal,
+) -> MutationExecution {
+    let project_id = str_arg(&proposal.arguments, "project_id");
+    let volume_id = str_arg(&proposal.arguments, "volume_id");
+    let staged_import_id = str_arg(&proposal.arguments, "staged_import_id");
+    let mode = match proposal
+        .arguments
+        .get("mode")
+        .and_then(|v| v.as_str())
+        .unwrap_or("single")
+    {
+        "split_md_headings" => crate::models::ImportSplitMode::SplitMdHeadings,
+        _ => crate::models::ImportSplitMode::Single,
+    };
+    let overrides: Option<Vec<String>> = proposal
+        .arguments
+        .get("title_overrides")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect()
+        });
+    match crate::services::import_service::apply_import(
+        connection,
+        crate::services::import_staging::global().as_ref(),
+        &staged_import_id,
+        &project_id,
+        &volume_id,
+        mode,
+        overrides.as_deref(),
+    ) {
+        Ok(result) => MutationExecution::executed(
+            json!({
+                "ok": true,
+                "chapter_ids": result.chapter_ids,
+                "titles": result.titles,
+            }),
+            format!("Imported {} chapter(s)", result.chapter_ids.len()),
+        ),
+        Err(err) => failed_from(err),
+    }
+}
+
+fn execute_create_project(connection: &Connection, proposal: &Proposal) -> MutationExecution {
+    let name = str_arg(&proposal.arguments, "name");
+    let description = opt_str(&proposal.arguments, "description");
+    let volume_title = opt_str(&proposal.arguments, "volume_title");
+    let chapter_title = opt_str(&proposal.arguments, "chapter_title");
+    let chapter_content = opt_str(&proposal.arguments, "chapter_content");
+    let seed_volume =
+        volume_title.is_some() || chapter_title.is_some() || chapter_content.is_some();
+    let seed_chapter = chapter_title.is_some() || chapter_content.is_some();
+
+    let project = match project_service::create_project(
+        connection,
+        CreateProjectInput {
+            name,
+            description,
+            status: Some(ProjectStatus::Active),
+        },
+    ) {
+        Ok(project) => project,
+        Err(err) => return failed_from(err),
+    };
+
+    if !seed_volume {
+        return MutationExecution::executed(
+            json!({
+                "ok": true,
+                "project": {
+                    "id": project.id,
+                    "name": project.name,
+                    "description": project.description,
+                },
+                "seeded": false,
+                "seed_chapter": false,
+            }),
+            format!("Created project \"{}\"", project.name),
+        );
+    }
+
+    let volume_title = volume_title.unwrap_or_else(|| "Volume 1".to_string());
+
+    let volume = match volume_service::create_volume(
+        connection,
+        CreateVolumeInput {
+            project_id: project.id.clone(),
+            title: volume_title,
+            description: None,
+        },
+    ) {
+        Ok(volume) => volume,
+        Err(err) => return failed_from(err),
+    };
+
+    if !seed_chapter {
+        return MutationExecution::executed(
+            json!({
+                "ok": true,
+                "project": {
+                    "id": project.id,
+                    "name": project.name,
+                    "description": project.description,
+                },
+                "seeded": true,
+                "seed_chapter": false,
+                "volume": {
+                    "id": volume.id,
+                    "title": volume.title,
+                },
+            }),
+            format!(
+                "Created project \"{}\" with volume \"{}\"",
+                project.name, volume.title
+            ),
+        );
+    }
+
+    let chapter_title = chapter_title.unwrap_or_else(|| "Chapter 1".to_string());
+    let chapter_content = chapter_content.unwrap_or_default();
+
+    let chapter = match chapter_service::create_chapter(
+        connection,
+        CreateChapterInput {
+            project_id: project.id.clone(),
+            volume_id: volume.id.clone(),
+            parent_id: None,
+            title: chapter_title,
+        },
+    ) {
+        Ok(chapter) => chapter,
+        Err(err) => return failed_from(err),
+    };
+
+    let content_chars = if chapter_content.is_empty() {
+        0usize
+    } else {
+        match chapter_service::save_chapter_content(
+            connection,
+            SaveChapterContentInput {
+                id: chapter.id.clone(),
+                content: chapter_content.clone(),
+            },
+        ) {
+            Ok(saved) => {
+                if saved.content != chapter_content {
+                    return MutationExecution::failed(
+                        "READBACK_MISMATCH",
+                        "chapter body read-back did not match the proposed content",
+                    );
+                }
+                saved.content.chars().count()
+            }
+            Err(err) => return failed_from(err),
+        }
+    };
+
+    MutationExecution::executed(
+        json!({
+            "ok": true,
+            "project": {
+                "id": project.id,
+                "name": project.name,
+                "description": project.description,
+            },
+            "seeded": true,
+            "seed_chapter": true,
+            "volume": { "id": volume.id, "title": volume.title },
+            "chapter": {
+                "id": chapter.id,
+                "title": chapter.title,
+                "content_chars": content_chars,
+            },
+        }),
+        format!(
+            "Created project \"{}\" with chapter \"{}\"",
+            project.name, chapter.title
+        ),
+    )
+}
+
 fn failed_from(err: AppError) -> MutationExecution {
     let (code, message) = map_app_err(err);
     MutationExecution::failed(code, message)
@@ -799,6 +1216,95 @@ mod tests {
             tool_id: ToolId::new(tool),
             arguments: args,
         }
+    }
+
+    #[test]
+    fn create_project_proposal_then_execute_with_seed() {
+        let conn = open_memory_migrated().unwrap();
+        let proposal = prepare_proposal(
+            &conn,
+            &decl("create_project"),
+            &call(
+                "create_project",
+                json!({
+                    "name": "Winter Road",
+                    "description": "A cold journey",
+                    "volume_title": "卷一",
+                    "chapter_title": "启程",
+                    "chapter_content": "雪落在路上。"
+                }),
+            ),
+            "t0",
+        )
+        .unwrap();
+        assert!(proposal.project_id.is_none());
+        assert!(proposal.human_summary.contains("Winter Road"));
+        let mut accepted = proposal;
+        accepted.accept(false);
+        let exec = execute_mutating_tool(&conn, &accepted);
+        assert_eq!(exec.status, ProposalStatus::Executed);
+        let projects = project_service::list_projects(&conn, false).unwrap();
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects[0].name, "Winter Road");
+        let volumes = volume_service::list_volumes(&conn, &projects[0].id).unwrap();
+        assert_eq!(volumes.len(), 1);
+        assert_eq!(volumes[0].title, "卷一");
+        let chapters = chapter_service::list_chapters(&conn, &projects[0].id).unwrap();
+        assert_eq!(chapters.len(), 1);
+        assert_eq!(chapters[0].title, "启程");
+        let body = chapter_service::get_chapter(&conn, &chapters[0].id).unwrap();
+        assert_eq!(body.content, "雪落在路上。");
+    }
+
+    #[test]
+    fn create_project_without_seed() {
+        let conn = open_memory_migrated().unwrap();
+        let proposal = prepare_proposal(
+            &conn,
+            &decl("create_project"),
+            &call("create_project", json!({"name": "Empty Nest"})),
+            "t0",
+        )
+        .unwrap();
+        let mut accepted = proposal;
+        accepted.accept(false);
+        let exec = execute_mutating_tool(&conn, &accepted);
+        assert_eq!(exec.status, ProposalStatus::Executed);
+        let projects = project_service::list_projects(&conn, false).unwrap();
+        assert_eq!(projects.len(), 1);
+        let volumes = volume_service::list_volumes(&conn, &projects[0].id).unwrap();
+        assert!(volumes.is_empty());
+    }
+
+    #[test]
+    fn create_project_volume_only_does_not_invent_chapter() {
+        let conn = open_memory_migrated().unwrap();
+        let proposal = prepare_proposal(
+            &conn,
+            &decl("create_project"),
+            &call(
+                "create_project",
+                json!({
+                    "name": "Abyss",
+                    "volume_title": "第一卷"
+                }),
+            ),
+            "t0",
+        )
+        .unwrap();
+        assert!(proposal.human_summary.contains("第一卷"));
+        assert!(!proposal.human_summary.contains("chapter"));
+        let mut accepted = proposal;
+        accepted.accept(false);
+        let exec = execute_mutating_tool(&conn, &accepted);
+        assert_eq!(exec.status, ProposalStatus::Executed);
+        let projects = project_service::list_projects(&conn, false).unwrap();
+        assert_eq!(projects.len(), 1);
+        let volumes = volume_service::list_volumes(&conn, &projects[0].id).unwrap();
+        assert_eq!(volumes.len(), 1);
+        assert_eq!(volumes[0].title, "第一卷");
+        let chapters = chapter_service::list_chapters(&conn, &projects[0].id).unwrap();
+        assert!(chapters.is_empty());
     }
 
     #[test]

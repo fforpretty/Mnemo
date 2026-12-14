@@ -7,7 +7,6 @@ import {
   useState,
 } from "react";
 import { EmptyState } from "../../components/EmptyState";
-import { PageHeader } from "../../components/PageHeader";
 import { getLocale, t, useT } from "../../i18n";
 import { getAutosaveEnabled } from "../../preferences/autosaveStore";
 import { getChapter, saveChapterContent } from "../../services/chapters";
@@ -51,11 +50,20 @@ type ChapterEditorProps = {
   chapter: ChapterSummary | null;
   projectWritable: boolean;
   onSelectChapter: (next: ChapterSummary | null) => void;
+  onStartWriting?: () => void;
+  startWritingBusy?: boolean;
 };
 
 export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>(
   function ChapterEditor(
-    { projectId, chapter, projectWritable, onSelectChapter },
+    {
+      projectId,
+      chapter,
+      projectWritable,
+      onSelectChapter,
+      onStartWriting,
+      startWritingBusy = false,
+    },
     ref,
   ) {
     const translate = useT();
@@ -501,18 +509,15 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
         aria-label={translate("writing.editor.aria")}
       >
         <div className="panel-toolbar editor-header">
-          <PageHeader
-            title={
-              chapter
-                ? title || chapter.title
-                : translate("writing.editor.title")
+          <h3
+            className={
+              chapter ? "editor-title" : "editor-title editor-title--muted"
             }
-            description={
-              chapter
-                ? undefined
-                : translate("writing.editor.selectHint")
-            }
-          />
+          >
+            {chapter
+              ? title || chapter.title
+              : translate("writing.editor.noChapter")}
+          </h3>
           <div className="editor-header__actions">
             <span
               className={`editor-status editor-status--${status}`}
@@ -558,10 +563,22 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
         ) : null}
 
         {!chapter ? (
-          <EmptyState
-            title={translate("writing.editor.empty.title")}
-            description={translate("writing.editor.empty.description")}
-          />
+          <div className="editor-empty">
+            <EmptyState
+              title={translate("writing.editor.empty.title")}
+              description={translate("writing.editor.empty.description")}
+            />
+            {onStartWriting ? (
+              <button
+                type="button"
+                className="button--primary button--sm"
+                disabled={startWritingBusy}
+                onClick={onStartWriting}
+              >
+                {translate("writing.editor.startWriting")}
+              </button>
+            ) : null}
+          </div>
         ) : documentKey && !loading ? (
           <MilkdownChapterEditor
             documentKey={documentKey}

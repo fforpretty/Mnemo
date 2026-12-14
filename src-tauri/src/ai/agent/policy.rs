@@ -50,14 +50,10 @@ pub fn authorize_agent_call(
     match decl.scope_class {
         ScopeClass::GlobalMetadata => Ok(decl),
         ScopeClass::ProjectContent => {
-            let Some(bound) = bound_project_id.map(str::trim).filter(|s| !s.is_empty()) else {
-                return Err(ToolError::new(
-                    &call.call_id,
-                    "PROJECT_REQUIRED",
-                    "project content tools require a bound project",
-                ));
-            };
-            let Some(arg_project) = call
+            // Unified Agent: any session may target any project via explicit project_id.
+            // `bound_project_id` is ignored (no session focus lock).
+            let _ = bound_project_id;
+            let Some(_arg_project) = call
                 .arguments
                 .get("project_id")
                 .and_then(|v| v.as_str())
@@ -70,13 +66,6 @@ pub fn authorize_agent_call(
                     "project_id is required",
                 ));
             };
-            if arg_project != bound {
-                return Err(ToolError::new(
-                    &call.call_id,
-                    "PROJECT_MISMATCH",
-                    "project_id does not match the bound agent project",
-                ));
-            }
             Ok(decl)
         }
     }
@@ -135,7 +124,7 @@ mod tests {
     }
 
     #[test]
-    fn unbound_rejects_project_content() {
+    fn unbound_allows_project_content_with_project_id() {
         let reg = build_default_safe_registry();
         let offered = offered_all(&reg);
         let call = ToolCall {
@@ -143,13 +132,42 @@ mod tests {
             tool_id: crate::ai::tool::types::ToolId::new("search_project"),
             arguments: json!({"project_id":"p1","query":"x"}),
         };
-        let err = authorize_tool_call(&reg, &offered, None, &call).unwrap_err();
-        assert_eq!(err.code, "PROJECT_REQUIRED");
-        assert!(is_security_denial(&err.code));
+        authorize_tool_call(&reg, &offered, None, &call).unwrap();
     }
 
     #[test]
-    fn bound_rejects_other_project_id() {
+    fn unbound_rejects_project_content_without_project_id() {
+        let reg = build_default_safe_registry();
+        let offered = offered_all(&reg);
+        let call = ToolCall {
+            call_id: "c1".into(),
+            tool_id: crate::ai::tool::types::ToolId::new("list_chapters"),
+            arguments: json!({}),
+        };
+        let err = authorize_tool_call(&reg, &offered, None, &call).unwrap_err();
+        assert_eq!(err.code, error_codes::INVALID_ARGUMENTS);
+    }
+
+    #[test]
+    fn unbound_allows_apply_staged_import_write() {
+        let reg = build_default_agent_registry();
+        let offered = offered_agent(&reg);
+        let call = ToolCall {
+            call_id: "c1".into(),
+            tool_id: crate::ai::tool::types::ToolId::new("apply_staged_import"),
+            arguments: json!({
+                "project_id": "p1",
+                "staged_import_id": "s1",
+                "volume_id": "v1",
+                "mode": "single"
+            }),
+        };
+        let decl = authorize_agent_call(&reg, &offered, None, &call).unwrap();
+        assert_eq!(decl.risk_tier, RiskTier::Write);
+    }
+
+    #[test]
+    fn allows_any_project_id_even_if_legacy_bound_passed() {
         let reg = build_default_safe_registry();
         let offered = offered_all(&reg);
         let call = ToolCall {
@@ -157,8 +175,7 @@ mod tests {
             tool_id: crate::ai::tool::types::ToolId::new("list_chapters"),
             arguments: json!({"project_id":"B"}),
         };
-        let err = authorize_tool_call(&reg, &offered, Some("A"), &call).unwrap_err();
-        assert_eq!(err.code, "PROJECT_MISMATCH");
+        authorize_tool_call(&reg, &offered, Some("A"), &call).unwrap();
     }
 
     #[test]
@@ -171,6 +188,27 @@ mod tests {
             arguments: json!({}),
         };
         authorize_tool_call(&reg, &offered, None, &call).unwrap();
+    }
+
+    #[test]
+    fn unbound_allows_create_project_write() {
+        let reg = build_default_agent_registry();
+        let offered = offered_agent(&reg);
+        let call = ToolCall {
+            call_id: "c1".into(),
+            tool_id: crate::ai::tool::types::ToolId::new("create_project"),
+            arguments: json!({
+                "name": "New Book",
+                "chapter_title": "Chapter 1",
+                "chapter_content": "Once upon a time."
+            }),
+        };
+        let decl = authorize_agent_call(&reg, &offered, None, &call).unwrap();
+        assert_eq!(decl.risk_tier, RiskTier::Write);
+        assert!(!decl.requires_project);
+        // Read-only path still denies WRITE.
+        let err = authorize_tool_call(&reg, &offered, None, &call).unwrap_err();
+        assert_eq!(err.code, "FORBIDDEN_RISK");
     }
 
     #[test]

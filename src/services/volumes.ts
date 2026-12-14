@@ -40,3 +40,7 @@ export function deleteVolume(id: string): Promise<void> {
 export function moveVolume(id: string, direction: MoveDirection): Promise<Volume> {
   return invokeCommand<Volume>("move_volume", { id, direction });
 }
+
+export function reorderVolume(id: string, targetIndex: number): Promise<Volume> {
+  return invokeCommand<Volume>("reorder_volume", { id, targetIndex });
+}

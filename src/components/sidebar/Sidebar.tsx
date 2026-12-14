@@ -27,15 +27,6 @@ export function Sidebar({
 
   return (
     <aside className="sidebar" aria-label={t("nav.aria.primary")}>
-      <div className="sidebar__brand">
-        <span className="sidebar__brand-mark" aria-hidden="true">
-          O
-        </span>
-        <div className="sidebar__brand-text">
-          <span className="sidebar__brand-name">OPALUS</span>
-          <span className="sidebar__brand-tag">{t("nav.writing.description")}</span>
-        </div>
-      </div>
       <nav className="sidebar__nav">
         {items.map((item) => {
           const isActive = item.id === activePage;

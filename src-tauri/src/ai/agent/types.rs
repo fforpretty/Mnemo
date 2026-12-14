@@ -21,6 +21,9 @@ pub enum AgentTaskStatus {
 pub enum JournalEntry {
     UserMessage {
         text: String,
+        /// Bind at the time of this turn (`None` = unbound / global).
+        #[serde(default)]
+        bound_project_id: Option<String>,
     },
     ModelTurn {
         round: u32,
@@ -49,6 +52,8 @@ pub enum JournalEntry {
     },
     FinalAnswer {
         text: String,
+        #[serde(default)]
+        bound_project_id: Option<String>,
     },
     TaskFailed {
         code: String,
@@ -82,6 +87,9 @@ pub struct AgentSourceRef {
 pub struct AgentTaskSnapshot {
     pub task_id: String,
     pub request_id: i64,
+    pub session_id: String,
+    /// Deprecated: always null. Kept for frontend serde compatibility.
+    #[serde(default)]
     pub bound_project_id: Option<String>,
     pub status: AgentTaskStatus,
     pub journal: Vec<JournalEntry>,
@@ -99,6 +107,6 @@ pub struct AgentTaskSnapshot {
 #[derive(Debug, Clone, Deserialize)]
 pub struct StartAgentTaskInput {
     pub request_id: i64,
-    pub bound_project_id: Option<String>,
+    pub session_id: String,
     pub user_message: String,
 }

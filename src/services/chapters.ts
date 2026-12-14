@@ -60,3 +60,27 @@ export function moveChapter(
 ): Promise<ChapterSummary> {
   return invokeCommand<ChapterSummary>("move_chapter", { id, direction });
 }
+
+export function reorderChapter(
+  id: string,
+  targetIndex: number,
+): Promise<ChapterSummary> {
+  return invokeCommand<ChapterSummary>("reorder_chapter", {
+    id,
+    targetIndex,
+  });
+}
+
+export function relocateChapter(input: {
+  id: string;
+  volumeId: string;
+  parentId?: string | null;
+  targetIndex: number;
+}): Promise<ChapterSummary> {
+  return invokeCommand<ChapterSummary>("relocate_chapter", {
+    id: input.id,
+    volumeId: input.volumeId,
+    parentId: input.parentId ?? null,
+    targetIndex: input.targetIndex,
+  });
+}

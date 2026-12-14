@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { subscribeAgentDataChanged } from "../features/agent/agentDataChanged";
 import { notifyAppAfterProjectListAction } from "../features/agent/projectDeletedNotify";
 import { notifyAppAfterProjectNotFound } from "../features/agent/projectNotFoundNotify";
 import {
@@ -36,9 +37,19 @@ type ConfirmState =
 
 type WritingPageProps = {
   deepLink?: WritingDeepLink | null;
+  /**
+   * App session memory: reopen this project after leaving Writing (e.g. Home)
+   * unless the user explicitly returned to the list.
+   */
+  restoreProjectId?: string | null;
   onDeepLinkConsumed?: () => void;
   /** Reports Main route workspace project only (null = not in a project view). */
   onWorkspaceProjectIdChange?: (projectId: string | null) => void;
+  /**
+   * App session memory for Writing restore. Pass id when workspace is open;
+   * pass null only for intentional leave to list (not page unmount).
+   */
+  onRememberWorkspaceProjectId?: (projectId: string | null) => void;
   /** App-owned: card click binds Agent only (does not open workspace). */
   onBindProjectToAgent?: (projectId: string) => void;
   /** App-owned: notify only after deleteProject succeeds (never archive). */
@@ -50,15 +61,21 @@ type WritingPageProps = {
 
 export function WritingPage({
   deepLink = null,
+  restoreProjectId = null,
   onDeepLinkConsumed,
   onWorkspaceProjectIdChange,
+  onRememberWorkspaceProjectId,
   onBindProjectToAgent,
   onProjectDeleted,
   onProjectNotFound,
   onOpenKnowledgeEntry,
 }: WritingPageProps) {
   const translate = useT();
-  const [view, setView] = useState<View>({ kind: "list" });
+  const [view, setView] = useState<View>(() =>
+    restoreProjectId
+      ? { kind: "workspace", projectId: restoreProjectId }
+      : { kind: "list" },
+  );
   const [projects, setProjects] = useState<Project[]>([]);
   const [workspaceProject, setWorkspaceProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(true);
@@ -75,6 +92,8 @@ export function WritingPage({
   onDeepLinkConsumedRef.current = onDeepLinkConsumed;
   const onWorkspaceProjectIdChangeRef = useRef(onWorkspaceProjectIdChange);
   onWorkspaceProjectIdChangeRef.current = onWorkspaceProjectIdChange;
+  const onRememberWorkspaceProjectIdRef = useRef(onRememberWorkspaceProjectId);
+  onRememberWorkspaceProjectIdRef.current = onRememberWorkspaceProjectId;
   const onProjectNotFoundRef = useRef(onProjectNotFound);
   onProjectNotFoundRef.current = onProjectNotFound;
 
@@ -93,6 +112,9 @@ export function WritingPage({
       workspaceProject !== null &&
       workspaceProject.id === view.projectId;
     onWorkspaceProjectIdChangeRef.current?.(open ? workspaceProject.id : null);
+    if (open) {
+      onRememberWorkspaceProjectIdRef.current?.(workspaceProject.id);
+    }
   }, [view, workspaceProject]);
 
   useEffect(() => {
@@ -119,6 +141,32 @@ export function WritingPage({
   }, [refreshProjects]);
 
   useEffect(() => {
+    return subscribeAgentDataChanged(() => {
+      void refreshProjects();
+      if (view.kind !== "workspace") {
+        return;
+      }
+      const projectId = view.projectId;
+      void getProject(projectId)
+        .then((project) => {
+          setWorkspaceProject(project);
+          setActionError(null);
+        })
+        .catch((error) => {
+          setActionError(error);
+          setPendingChapterId(null);
+          setView({ kind: "list" });
+          onRememberWorkspaceProjectIdRef.current?.(null);
+          notifyAppAfterProjectNotFound({
+            error,
+            projectId,
+            onProjectNotFound: onProjectNotFoundRef.current,
+          });
+        });
+    });
+  }, [refreshProjects, view]);
+
+  useEffect(() => {
     if (view.kind !== "workspace") {
       setWorkspaceProject(null);
       return;
@@ -138,6 +186,7 @@ export function WritingPage({
           setActionError(error);
           setPendingChapterId(null);
           setView({ kind: "list" });
+          onRememberWorkspaceProjectIdRef.current?.(null);
           notifyAppAfterProjectNotFound({
             error,
             projectId: tokenProjectId,
@@ -202,6 +251,7 @@ export function WritingPage({
       if (view.kind === "workspace" && view.projectId === project.id) {
         setView({ kind: "list" });
         setPendingChapterId(null);
+        onRememberWorkspaceProjectId?.(null);
       }
       await refreshProjects();
     } catch (error) {
@@ -253,6 +303,7 @@ export function WritingPage({
           onBack={() => {
             setView({ kind: "list" });
             setPendingChapterId(null);
+            onRememberWorkspaceProjectId?.(null);
             void refreshProjects();
           }}
           onOpenKnowledgeEntry={(entryId) =>

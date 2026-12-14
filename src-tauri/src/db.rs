@@ -48,6 +48,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0009_agent_sessions",
         include_str!("../migrations/0009_agent_sessions.sql"),
     ),
+    (
+        "0010_agent_chat_sessions",
+        include_str!("../migrations/0010_agent_chat_sessions.sql"),
+    ),
 ];
 
 /// Known migration version ids in apply order (derived from [`MIGRATIONS`], not a second list).

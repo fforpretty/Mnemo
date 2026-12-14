@@ -6,7 +6,7 @@
 
 ## 1. Product Overview
 
-OPALUS is an open-source, local-first writing and knowledge management application designed primarily for novelists and long-form writers.
+OPALUS is an open-source desktop writing and knowledge management application designed primarily for novelists and long-form writers.
 
 It provides a unified workspace for managing writing projects, organizing chapters, maintaining worldbuilding knowledge, and connecting written content with structured reference materials.
 
@@ -20,11 +20,11 @@ Help writers organize their creative work, preserve their ideas, and maintain co
 
 ### Core Principles
 
-- Local-first: Users can use the application without creating an account.
+- No account required: Core writing and knowledge features do not require signing up.
 - Data ownership: Users retain control over their writing and knowledge.
 - Structured organization: Writing content and reference knowledge are managed together.
 - AI-assisted: AI helps users understand and manage their own creative materials.
-- Extensible: The application should support future plugins, integrations, and cloud services after the local core is stable.
+- Extensible: The application should support future plugins, integrations, and cloud services after the core product is stable.
 - Open-source: The project is developed transparently and welcomes community contributions.
 
 ## 2. Target Users

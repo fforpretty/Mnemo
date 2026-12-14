@@ -1,0 +1,9 @@
+---
+alwaysApply: true
+---
+# UI skills
+
+- **Do not use Hallmark** for any OPALUS UI work (design, redesign, audit, lint, themes, or craft gates).
+- Hallmark is permanently retired (ADR-032). Do not read its `SKILL.md`, run its scripts, or follow `/hallmark` verbs even if the skill appears in a session catalog.
+- UI product contract: `docs/DESIGN_SYSTEM.md` + `src/styles.css` / `design-system/opalus/`.
+- Allowed UI guidance skill: **ui-ux-pro-max** only (ADR-027).

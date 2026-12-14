@@ -99,3 +99,35 @@ pub fn move_chapter(
     let connection = lock_db(&db)?;
     Ok(chapter_service::move_chapter(&connection, &id, direction)?)
 }
+
+#[tauri::command]
+pub fn reorder_chapter(
+    db: State<'_, Db>,
+    id: String,
+    target_index: i64,
+) -> Result<ChapterSummary, CommandError> {
+    let connection = lock_db(&db)?;
+    Ok(chapter_service::reorder_chapter(
+        &connection,
+        &id,
+        target_index,
+    )?)
+}
+
+#[tauri::command]
+pub fn relocate_chapter(
+    db: State<'_, Db>,
+    id: String,
+    volume_id: String,
+    parent_id: Option<String>,
+    target_index: i64,
+) -> Result<ChapterSummary, CommandError> {
+    let connection = lock_db(&db)?;
+    Ok(chapter_service::relocate_chapter(
+        &connection,
+        &id,
+        &volume_id,
+        parent_id,
+        target_index,
+    )?)
+}

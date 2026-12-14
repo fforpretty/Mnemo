@@ -10,6 +10,7 @@ import {
   resolveTheme,
   subscribeThemePreference,
 } from "./preferences/themeStore";
+import { scheduleRevealMainWindow } from "./window/revealMainWindow";
 import "@milkdown/kit/prose/view/style/prosemirror.css";
 import "@milkdown/kit/prose/tables/style/tables.css";
 import "./styles.css";
@@ -55,3 +56,5 @@ ReactDOM.createRoot(root).render(
     </LocaleProvider>
   </React.StrictMode>,
 );
+
+scheduleRevealMainWindow();

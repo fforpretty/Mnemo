@@ -7,7 +7,7 @@
 
 OPALUS will be developed incrementally.
 
-The priority is to build a stable local-first novel writing and knowledge workspace before introducing AI.
+The priority is to build a stable novel writing and knowledge workspace before introducing AI.
 
 Each phase should produce a usable and testable result.
 
@@ -215,7 +215,7 @@ Coverage delivered in 4.5 (test-focused; no Restore/Search/Backup production log
 
 Deliverable:
 
-A stable local-first writing and knowledge application with unified project search, backup/restore, and stronger integrity guarantees. FTS5 only if performance evidence justifies it.
+A stable writing and knowledge application with unified project search, backup/restore, and stronger integrity guarantees. FTS5 only if performance evidence justifies it.
 
 ## Phase 5 — AI Assistant
 
@@ -284,7 +284,7 @@ An AI assistant that can answer questions from the user's project materials with
 
 Tasks:
 
-- [ ] Improve UI consistency — **Minimal Swiss Workbench** overhaul via ui-ux-pro-max (`docs/DESIGN_SYSTEM.md` v1.0, ADR-027); replace Editorial Workbench / Hallmark.
+- [ ] Improve UI consistency — **Cream Gallery** / design-system overhaul via **ui-ux-pro-max only** (`docs/DESIGN_SYSTEM.md`, ADR-027); Hallmark permanently retired (ADR-032)—do not reinstall or invoke.
 - [ ] Improve keyboard shortcuts.
 - [ ] Improve editor experience.
 - [ ] Add application logging where it helps diagnosis.
@@ -372,13 +372,13 @@ OPALUS 1.0 — A usable open-source novel writing and knowledge workspace.
 
 ### 7-E — Read-only Agent Runtime
 
-**Status:** Complete. Implemented in `src-tauri/src/ai/agent/` (Runtime, ToolRegistry, PolicyEngine, in-memory Global Session/Journal, budgets, cancel/abandon). Unbound sessions can only use global metadata tools.
+**Status:** Complete. Implemented in `src-tauri/src/ai/agent/` (Runtime, ToolRegistry, PolicyEngine, in-memory Global Session/Journal, budgets, cancel/abandon). Unbound sessions may use global metadata tools and project-content tools with an explicit `project_id`.
 
-**Goal:** AgentRuntime + ToolRegistry + PolicyEngine (SAFE tools: **global metadata** always; **project content** only when bound) + in-memory **Global** Session/Task/Journal with optional `bound_project_id`; budgets; cancel/abandon rules; DB lock not held across HTTP. Design true Global Context LLM dialogue here (not in 7-C).
+**Goal:** AgentRuntime + ToolRegistry + PolicyEngine (SAFE tools: **global metadata** always; **project content** with explicit `project_id`, focus-locked when bound) + in-memory **Global** Session/Task/Journal with optional `bound_project_id`; budgets; cancel/abandon rules; DB lock not held across HTTP. Design true Global Context LLM dialogue here (not in 7-C).
 
 **Prerequisites:** 7-D; Agent Workspace can host transcript (7-C recommended in parallel or just before).
 
-**Done when:** Multi-turn SAFE tool use answers questions with journal visibility; unbound cannot call project-content tools; materials cannot grant tools or set bound project; no business row mutations from Agent.
+**Done when:** Multi-turn SAFE tool use answers questions with journal visibility; unbound project-content calls require explicit `project_id` (no invented default); materials cannot grant tools or set bound project; no business row mutations from Agent without Proposal (WRITE/DANGER in later slices).
 
 **Non-goals:** WRITE/DANGER; session SQLite persistence; streaming (optional later).
 
@@ -426,7 +426,7 @@ OPALUS 1.0 — A usable open-source novel writing and knowledge workspace.
 
 **Prerequisites:** 7-E; dedicated schema ADR before any `AIConversation` tables.
 
-**Done when:** Persistence and advanced features match accepted ADRs (Global Session + optional project) without breaking local-first no-provider use.
+**Done when:** Persistence and advanced features match accepted ADRs (Global Session + optional project) without breaking core writing/knowledge use when no AI provider is configured.
 
 **Non-goals:** Cloud Agent; multi-device sync; local model runtime (Future Development).
 

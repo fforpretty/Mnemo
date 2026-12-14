@@ -219,6 +219,44 @@ pub fn set_sort_order(
     Ok(())
 }
 
+pub fn set_parent(
+    connection: &Connection,
+    id: &str,
+    parent_id: Option<&str>,
+    updated_at: &str,
+) -> Result<(), AppError> {
+    let changed = connection.execute(
+        "UPDATE chapters SET parent_id = ?2, updated_at = ?3 WHERE id = ?1",
+        params![id, parent_id, updated_at],
+    )?;
+    if changed == 0 {
+        return Err(AppError::NotFound(format!("chapter not found: {id}")));
+    }
+    Ok(())
+}
+
+/// Set `volume_id` for a chapter and all of its descendants.
+pub fn set_volume_for_subtree(
+    connection: &Connection,
+    root_id: &str,
+    volume_id: &str,
+    updated_at: &str,
+) -> Result<(), AppError> {
+    connection.execute(
+        "WITH RECURSIVE subtree(id) AS (
+            SELECT id FROM chapters WHERE id = ?1
+            UNION ALL
+            SELECT c.id FROM chapters c
+            INNER JOIN subtree s ON c.parent_id = s.id
+         )
+         UPDATE chapters
+         SET volume_id = ?2, updated_at = ?3
+         WHERE id IN (SELECT id FROM subtree)",
+        params![root_id, volume_id, updated_at],
+    )?;
+    Ok(())
+}
+
 pub fn delete(connection: &Connection, id: &str) -> Result<(), AppError> {
     let changed = connection.execute("DELETE FROM chapters WHERE id = ?1", [id])?;
     if changed == 0 {

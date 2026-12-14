@@ -8,7 +8,11 @@ export type AgentTaskStatus =
   | "cancelled";
 
 export type AgentJournalEntry =
-  | { kind: "user_message"; text: string }
+  | {
+      kind: "user_message";
+      text: string;
+      bound_project_id?: string | null;
+    }
   | {
       kind: "model_turn";
       round: number;
@@ -37,7 +41,11 @@ export type AgentJournalEntry =
       message: string;
       security: boolean;
     }
-  | { kind: "final_answer"; text: string }
+  | {
+      kind: "final_answer";
+      text: string;
+      bound_project_id?: string | null;
+    }
   | { kind: "task_failed"; code: string; message: string }
   | {
       kind: "proposal_created";
@@ -87,7 +95,8 @@ export type AgentProposalView = {
 export type AgentTaskSnapshot = {
   task_id: string;
   request_id: number;
-  bound_project_id: string | null;
+  session_id: string;
+  bound_project_id?: string | null;
   status: AgentTaskStatus;
   journal: AgentJournalEntry[];
   answer: string | null;
@@ -99,8 +108,15 @@ export type AgentTaskSnapshot = {
   pending_proposal: AgentProposalView | null;
 };
 
+export type AgentSessionSummary = {
+  id: string;
+  title: string;
+  updated_at: string;
+};
+
 export type PersistedAgentSession = {
-  bound_project_id: string | null;
+  id: string;
+  title: string;
   journal: AgentJournalEntry[];
   updated_at: string;
 };

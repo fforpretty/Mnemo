@@ -14,13 +14,14 @@ mod fixtures;
 #[cfg(test)]
 mod vacuum_into_ro_probe_tests;
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use tauri::Manager;
 
 use crate::db::Db;
 use crate::diagnostics::{DiagEvent, TARGET_STARTUP};
 use crate::services::credential_store::CredentialStore;
+use crate::services::import_staging::{self, ImportStagingStore};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -43,23 +44,36 @@ pub fn run() {
                 path: db_path,
             });
             app.manage(CredentialStore::new());
+            let import_staging = Arc::new(ImportStagingStore::new());
+            import_staging::init_global(import_staging.clone());
+            app.manage(import_staging);
             app.manage(crate::ai::agent::AgentRuntimeState::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::health::ping,
             commands::health::db_health,
+            commands::import::import_parse_path,
+            commands::import::import_parse_text,
+            commands::import::import_preview_plan,
+            commands::import::import_apply,
+            commands::import::import_discard,
+            commands::export::export_project_pdf,
+            commands::export::export_chapter_pdf,
             commands::backup::backup_database,
             commands::restore::restore_database,
             commands::ai::ask_ai_about_project,
+            commands::agent::agent_list_sessions,
+            commands::agent::agent_create_session,
+            commands::agent::agent_delete_session,
+            commands::agent::agent_get_session,
+            commands::agent::agent_ensure_session,
             commands::agent::agent_start_task,
             commands::agent::agent_confirm_proposal,
             commands::agent::agent_reject_proposal,
             commands::agent::agent_cancel_task,
             commands::agent::agent_get_task_snapshot,
-            commands::agent::agent_load_persisted_session,
-            commands::agent::agent_clear_persisted_session,
-            commands::agent::agent_notify_bind_cleared,
+            commands::agent::agent_append_ask_turn,
             commands::agent::agent_notify_restore_succeeded,
             commands::ai_provider_configs::list_ai_provider_configs,
             commands::ai_provider_configs::get_ai_provider_config,
@@ -71,6 +85,7 @@ pub fn run() {
             commands::ai_provider_configs::clear_ai_provider_api_key,
             commands::ai_provider_configs::delete_ai_provider_config,
             commands::projects::list_projects,
+            commands::recent_edits::list_recently_edited,
             commands::projects::get_project,
             commands::projects::create_project,
             commands::projects::update_project,
@@ -82,6 +97,7 @@ pub fn run() {
             commands::volumes::preview_delete_volume,
             commands::volumes::delete_volume,
             commands::volumes::move_volume,
+            commands::volumes::reorder_volume,
             commands::knowledge_types::list_knowledge_types,
             commands::knowledge_types::create_custom_knowledge_type,
             commands::knowledge_types::update_custom_knowledge_type,
@@ -117,7 +133,9 @@ pub fn run() {
             commands::chapters::save_chapter_content,
             commands::chapters::preview_delete_chapter,
             commands::chapters::delete_chapter,
-            commands::chapters::move_chapter
+            commands::chapters::move_chapter,
+            commands::chapters::reorder_chapter,
+            commands::chapters::relocate_chapter
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

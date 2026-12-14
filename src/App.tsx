@@ -9,7 +9,6 @@ import {
   clearAfterProjectDeleted,
   clearAfterProjectNotFound,
   clearAfterRestoreSuccess,
-  clearAgentBoundProjectContext,
   type AgentProjectContextState,
 } from "./features/agent/agentContext";
 import { installWorkspaceSaveShortcut } from "./features/workspaceSaveShortcut";
@@ -34,8 +33,6 @@ import { KnowledgePage } from "./pages/KnowledgePage";
 import { shouldBlockNavigateDuringRestore } from "./pages/settingsDataOps";
 import { SettingsPage } from "./pages/SettingsPage";
 import { WritingPage } from "./pages/WritingPage";
-import { getProject } from "./services/projects";
-import type { SearchHit } from "./services/search";
 
 export function App() {
   const [activePage, setActivePage] = useState<AppPage>("home");
@@ -49,12 +46,16 @@ export function App() {
    * routeWorkspaceProjectId: Main Writing/Knowledge open project (route fact).
    * agentBoundProjectId: Agent Search/Ask binding; retained when route is null.
    */
-  const [projectContext, setProjectContext] = useState<AgentProjectContextState>(
-    {
-      routeWorkspaceProjectId: null,
-      agentBoundProjectId: null,
-    },
-  );
+  const [, setProjectContext] = useState<AgentProjectContextState>({
+    routeWorkspaceProjectId: null,
+    agentBoundProjectId: null,
+  });
+  /**
+   * Last Writing workspace project while navigating away (session memory).
+   * Kept on Home/Settings leave; cleared on Back-to-list, delete/NOT_FOUND, Restore.
+   */
+  const [lastWritingWorkspaceProjectId, setLastWritingWorkspaceProjectId] =
+    useState<string | null>(null);
   /** Bumps only on Restore success; AgentWorkspace listens without remounting. */
   const [restoreGeneration, setRestoreGeneration] = useState(0);
   const agentWorkspaceRef = useRef<AgentWorkspaceHandle>(null);
@@ -83,6 +84,7 @@ export function App() {
     // Unified Restore cleanup (C2-B4-B1): clear route + bound together.
     // Do not use reportRouteWorkspaceProjectId(null) — that retains binding.
     setProjectContext((prev) => clearAfterRestoreSuccess(prev));
+    setLastWritingWorkspaceProjectId(null);
     setRestoreGeneration((generation) => generation + 1);
     setActivePage("settings");
   }
@@ -96,6 +98,9 @@ export function App() {
     setProjectContext((prev) =>
       clearAfterProjectDeleted(prev, deletedProjectId),
     );
+    setLastWritingWorkspaceProjectId((prev) =>
+      prev === deletedProjectId ? null : prev,
+    );
   }
 
   /**
@@ -106,58 +111,22 @@ export function App() {
     setProjectContext((prev) =>
       clearAfterProjectNotFound(prev, failedProjectId),
     );
+    setLastWritingWorkspaceProjectId((prev) =>
+      prev === failedProjectId ? null : prev,
+    );
+  }
+
+  /** Writing: remember open project; null = intentional leave to list. */
+  function rememberWritingWorkspaceProjectId(projectId: string | null) {
+    setLastWritingWorkspaceProjectId(projectId);
   }
 
   /**
-   * C3: clear Agent binding only. Keeps route and current page.
-   * Project Results reset via AgentWorkspace bound A→null (Global Transcript kept).
-   */
-  function clearAgentBinding() {
-    setProjectContext((prev) => clearAgentBoundProjectContext(prev));
-  }
-
-  /**
-   * C3: bind Agent only (Home / Writing / Knowledge card click).
-   * Does not navigate or change route workspace.
+   * Legacy Home/Writing "Ask Agent" card affordance — binding UI removed;
+   * Agent is always global multi-session. Kept as no-op sync for route facts.
    */
   function bindAgentProjectOnly(projectId: string) {
     setProjectContext((prev) => bindAgentProjectId(prev, projectId));
-  }
-
-  /**
-   * C3: bind Agent to projectId and open Writing workspace (project-only deep link).
-   * Cancelling leave leaves binding/route/page unchanged.
-   */
-  async function bindAgentProjectAndOpenWorkspace(
-    projectId: string,
-  ): Promise<boolean> {
-    if (navigating || restoreBusy) {
-      return false;
-    }
-    try {
-      await getProject(projectId);
-    } catch {
-      return false;
-    }
-    if (activePage === "writing" || activePage === "knowledge") {
-      setNavigating(true);
-      try {
-        const allowed = await requestLeaveWorkspace();
-        if (!allowed) {
-          return false;
-        }
-      } finally {
-        setNavigating(false);
-      }
-    }
-    setProjectContext((prev) => bindAgentProjectId(prev, projectId));
-    consumeKnowledgeDeepLink();
-    setKnowledgeDeepLinkState(null);
-    const link: WritingDeepLink = { projectId };
-    setWritingDeepLink(link);
-    setWritingDeepLinkState(link);
-    setActivePage("writing");
-    return true;
   }
 
   async function handleNavigate(page: AppPage) {
@@ -246,14 +215,6 @@ export function App() {
     setWritingDeepLinkState(null);
   }
 
-  async function handleSearchSelect(hit: SearchHit) {
-    if (hit.kind === "chapter") {
-      await openWritingChapter(hit.project_id, hit.id);
-    } else {
-      await openKnowledgeEntry(hit.project_id, hit.id);
-    }
-  }
-
   useEffect(() => {
     return installWorkspaceSearchShortcut(() => ({
       focusAgentInput: () => {
@@ -273,28 +234,24 @@ export function App() {
         agentPanel={
           <AgentWorkspace
             ref={agentWorkspaceRef}
-            projectId={projectContext.agentBoundProjectId}
             restoreGeneration={restoreGeneration}
-            onProjectNotFound={handleProjectNotFound}
-            onBindProject={(projectId) =>
-              bindAgentProjectAndOpenWorkspace(projectId)
-            }
-            onClearBinding={clearAgentBinding}
             onOpenChapter={openWritingChapter}
             onOpenKnowledgeEntry={openKnowledgeEntry}
-            onSelectSearchHit={(hit) => void handleSearchSelect(hit)}
           />
         }
       >
         {renderPage(activePage, {
           knowledgeDeepLink,
           writingDeepLink,
+          lastWritingWorkspaceProjectId,
           onKnowledgeDeepLinkConsumed: handleKnowledgeDeepLinkConsumed,
           onWritingDeepLinkConsumed: handleWritingDeepLinkConsumed,
           onOpenKnowledgeEntry: openKnowledgeEntry,
           onOpenWritingChapter: openWritingChapter,
           onBindProjectToAgent: bindAgentProjectOnly,
           onWorkspaceProjectIdChange: reportRouteWorkspaceProjectId,
+          onRememberWritingWorkspaceProjectId:
+            rememberWritingWorkspaceProjectId,
           onProjectDeleted: handleProjectDeleted,
           onProjectNotFound: handleProjectNotFound,
           onRestoreSucceeded: handleRestoreSucceeded,
@@ -309,12 +266,14 @@ export function App() {
 type PageCallbacks = {
   knowledgeDeepLink: KnowledgeDeepLink | null;
   writingDeepLink: WritingDeepLink | null;
+  lastWritingWorkspaceProjectId: string | null;
   onKnowledgeDeepLinkConsumed: () => void;
   onWritingDeepLinkConsumed: () => void;
   onOpenKnowledgeEntry: (projectId: string, entryId: string) => Promise<boolean>;
   onOpenWritingChapter: (projectId: string, chapterId: string) => Promise<boolean>;
   onBindProjectToAgent: (projectId: string) => void;
   onWorkspaceProjectIdChange: (projectId: string | null) => void;
+  onRememberWritingWorkspaceProjectId: (projectId: string | null) => void;
   onProjectDeleted: (deletedProjectId: string) => void;
   onProjectNotFound: (failedProjectId: string) => void;
   onRestoreSucceeded: () => void;
@@ -329,14 +288,20 @@ function renderPage(page: AppPage, callbacks: PageCallbacks) {
           onBindToAgent={(project) =>
             callbacks.onBindProjectToAgent(project.id)
           }
+          onOpenWritingChapter={callbacks.onOpenWritingChapter}
+          onOpenKnowledgeEntry={callbacks.onOpenKnowledgeEntry}
         />
       );
     case "writing":
       return (
         <WritingPage
           deepLink={callbacks.writingDeepLink}
+          restoreProjectId={callbacks.lastWritingWorkspaceProjectId}
           onDeepLinkConsumed={callbacks.onWritingDeepLinkConsumed}
           onWorkspaceProjectIdChange={callbacks.onWorkspaceProjectIdChange}
+          onRememberWorkspaceProjectId={
+            callbacks.onRememberWritingWorkspaceProjectId
+          }
           onBindProjectToAgent={callbacks.onBindProjectToAgent}
           onProjectDeleted={callbacks.onProjectDeleted}
           onProjectNotFound={callbacks.onProjectNotFound}

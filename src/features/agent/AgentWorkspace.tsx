@@ -4,453 +4,316 @@ import {
   useImperativeHandle,
   useRef,
   useState,
+  type ClipboardEvent,
   type FormEvent,
   type KeyboardEvent,
 } from "react";
+import { open } from "@tauri-apps/plugin-dialog";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { Icon } from "../../components/Icon";
 import { useT } from "../../i18n";
+import { listAiProviderConfigs } from "../../services/aiProviders";
+import { AppError } from "../../services/errors";
 import {
   agentCancelTask,
   agentConfirmProposal,
-  agentNotifyBindCleared,
+  agentCreateSession,
+  agentDeleteSession,
+  agentEnsureSession,
+  agentGetSession,
+  agentListSessions,
   agentNotifyRestoreSucceeded,
   agentRejectProposal,
   agentStartTask,
 } from "../../services/agentRuntime";
-import type { AgentProposalView, AgentTaskSnapshot } from "../../types/agent";
+import {
+  importDiscard,
+  importParsePath,
+  importParseText,
+  type StagedImportView,
+} from "../../services/importText";
+import type {
+  AgentJournalEntry,
+  AgentProposalView,
+  AgentSessionSummary,
+  AgentTaskSnapshot,
+} from "../../types/agent";
+import { canSubmitAskAi } from "../ai/projectAskAi";
+import { notifyAgentDataChanged } from "./agentDataChanged";
+import { AgentGlobalTranscript } from "./AgentGlobalTranscript";
 import { AgentProposalCard } from "./AgentProposalCard";
-import { askAiAboutProject } from "../../services/aiService";
-import { listAiProviderConfigs } from "../../services/aiProviders";
-import { getProject } from "../../services/projects";
-import {
-  searchProject,
-  type SearchHit,
-} from "../../services/search";
-import type { AiSource, AiSourceType } from "../../types/aiAsk";
-import { AppError } from "../../services/errors";
-import { formatSearchError } from "../search/searchError";
-import {
-  canStartSourceNavigation,
-  canSubmitAskAi,
-  formatAskAiError,
-  navigateAskAiSource,
-  sourceNavigationKey,
-  type AskAiNavErrorKind,
-} from "../ai/projectAskAi";
-import { AgentAskTranscript } from "./AgentAskTranscript";
-import { AgentProjectPicker } from "./AgentProjectPicker";
-import { AgentSearchHits } from "./AgentSearchHits";
-import {
-  AGENT_SEARCH_DEBOUNCE_MS,
-  agentRequestScopesEqual,
-  canInvokeProjectScopedAgentApis,
-  clearGlobalTranscript,
-  createInitialGlobalTranscript,
-  projectRequestScope,
-  resolveCurrentAgentRequestScope,
-  shouldApplyAgentResult,
-  shouldApplyRestoreGenerationChange,
-  shouldResetProjectResultsOnBoundChange,
-  type AgentRequestScope,
-} from "./agentWorkspaceLogic";
-import { notifyAppAfterProjectNotFound } from "./projectNotFoundNotify";
+import { AgentSessionList } from "./AgentSessionList";
+
+const AGENT_PASTE_ATTACH_MIN_CHARS = 500;
+const ACTIVE_SESSION_KEY = "opalus.agent.activeSessionId";
 
 export type AgentWorkspaceHandle = {
   focusInput: () => void;
 };
 
 type AgentWorkspaceProps = {
-  /**
-   * Agent bound project context (`agentBoundProjectId`), not the Main route
-   * workspace id. May remain set after leaving Writing/Knowledge.
-   */
-  projectId: string | null;
-  /**
-   * App-owned Restore success counter. AgentWorkspace listens without remounting;
-   * not persisted. Increment only after Restore succeeds.
-   */
+  /** App-owned: bumps after Restore success. */
   restoreGeneration?: number;
-  /** App clears binding only for explicit NOT_FOUND of the current bound id. */
-  onProjectNotFound?: (failedProjectId: string) => void;
-  /** C3: App binds project and opens Writing workspace (leave-guard inside App). */
-  onBindProject?: (projectId: string) => boolean | Promise<boolean>;
-  /** C3: App clears Agent binding only. */
-  onClearBinding?: () => void;
   onOpenChapter: (projectId: string, chapterId: string) => Promise<boolean>;
   onOpenKnowledgeEntry: (
     projectId: string,
     entryId: string,
   ) => Promise<boolean>;
-  onSelectSearchHit: (hit: SearchHit) => void;
 };
 
 export const AgentWorkspace = forwardRef<
   AgentWorkspaceHandle,
   AgentWorkspaceProps
 >(function AgentWorkspace(
-  {
-    projectId,
-    restoreGeneration = 0,
-    onProjectNotFound,
-    onBindProject,
-    onClearBinding,
-    onOpenChapter,
-    onOpenKnowledgeEntry,
-    onSelectSearchHit,
-  },
+  { restoreGeneration = 0, onOpenChapter: _onOpenChapter, onOpenKnowledgeEntry: _onOpenKnowledgeEntry },
   ref,
 ) {
   const t = useT();
-  const projectBound = canInvokeProjectScopedAgentApis(projectId);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const askRequestIdRef = useRef(0);
+  const activeSessionIdRef = useRef<string | null>(null);
 
-  /**
-   * Global Transcript (C2-B2): survives agentBoundProjectId changes.
-   * Cleared on Restore success via restoreGeneration (C2-B4-B1).
-   */
-  const [globalTranscript, setGlobalTranscript] = useState(
-    createInitialGlobalTranscript,
-  );
-  void globalTranscript;
-
-  // —— Project Results (cleared only when binding identity changes) ——
-  const [projectName, setProjectName] = useState<string | null>(null);
+  const [sessions, setSessions] = useState<AgentSessionSummary[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [sessionBusy, setSessionBusy] = useState(false);
+  const [transcriptEntries, setTranscriptEntries] = useState<
+    AgentJournalEntry[]
+  >([]);
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<SearchHit[]>([]);
-  const [searchLoading, setSearchLoading] = useState(false);
-  const [searchError, setSearchError] = useState<unknown | null>(null);
-  const [hasSearched, setHasSearched] = useState(false);
-  const [answer, setAnswer] = useState("");
-  const [sources, setSources] = useState<AiSource[]>([]);
   const [askLoading, setAskLoading] = useState(false);
   const [askError, setAskError] = useState<unknown | null>(null);
-  const [hasAsked, setHasAsked] = useState(false);
-  const [navigatingSourceId, setNavigatingSourceId] = useState<string | null>(
-    null,
-  );
-  const [navigationErrorKind, setNavigationErrorKind] =
-    useState<AskAiNavErrorKind | null>(null);
   const [toolsSupported, setToolsSupported] = useState(false);
-  const [journalSummary, setJournalSummary] = useState<string | null>(null);
   const [pendingProposal, setPendingProposal] =
     useState<AgentProposalView | null>(null);
   const [proposalBusy, setProposalBusy] = useState(false);
   const [proposalError, setProposalError] = useState<string | null>(null);
+  const [stagedImport, setStagedImport] = useState<StagedImportView | null>(
+    null,
+  );
+  const [importAttachBusy, setImportAttachBusy] = useState(false);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [clearBusy, setClearBusy] = useState(false);
 
-  const searchRequestIdRef = useRef(0);
-  const askRequestIdRef = useRef(0);
-  const metaRequestIdRef = useRef(0);
-  const projectIdRef = useRef(projectId);
-  const previousBoundRef = useRef<string | null | undefined>(undefined);
-  const previousRestoreGenerationRef = useRef(restoreGeneration);
-  const onProjectNotFoundRef = useRef(onProjectNotFound);
-  onProjectNotFoundRef.current = onProjectNotFound;
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  projectIdRef.current = projectId;
+  activeSessionIdRef.current = activeSessionId;
 
   useImperativeHandle(ref, () => ({
-    focusInput() {
-      inputRef.current?.focus();
-    },
+    focusInput: () => inputRef.current?.focus(),
   }));
-
-  function currentScope(): ReturnType<typeof resolveCurrentAgentRequestScope> {
-    return resolveCurrentAgentRequestScope(projectIdRef.current);
-  }
-
-  function clearDebounce() {
-    if (debounceTimerRef.current !== null) {
-      clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
-  }
-
-  function invalidateSearch() {
-    searchRequestIdRef.current += 1;
-    clearDebounce();
-  }
-
-  /** Clear Project Results only — never Global Transcript. Invalidates in-flight gens. */
-  function resetProjectResults() {
-    invalidateSearch();
-    askRequestIdRef.current += 1;
-    metaRequestIdRef.current += 1;
-    setProjectName(null);
-    setQuery("");
-    setResults([]);
-    setSearchError(null);
-    setSearchLoading(false);
-    setHasSearched(false);
-    setAnswer("");
-    setSources([]);
-    setAskError(null);
-    setAskLoading(false);
-    setHasAsked(false);
-    setNavigatingSourceId(null);
-    setNavigationErrorKind(null);
-    setJournalSummary(null);
-    setPendingProposal(null);
-    setProposalBusy(false);
-    setProposalError(null);
-  }
 
   useEffect(() => {
     void (async () => {
       try {
         const configs = await listAiProviderConfigs();
-        const enabled = configs.find((c) => c.enabled);
-        setToolsSupported(Boolean(enabled?.supports_tools));
+        setToolsSupported(configs.some((c) => c.enabled && c.supports_tools));
       } catch {
         setToolsSupported(false);
       }
     })();
-  }, [restoreGeneration]);
-
-  useEffect(() => {
-    const previousBound = previousBoundRef.current;
-    previousBoundRef.current = projectId;
-
-    if (
-      previousBound !== undefined &&
-      shouldResetProjectResultsOnBoundChange(previousBound, projectId)
-    ) {
-      void agentCancelTask();
-      void agentNotifyBindCleared();
-      resetProjectResults();
-    }
-
-    if (!canInvokeProjectScopedAgentApis(projectId)) {
-      return;
-    }
-
-    const requestScope = projectRequestScope(projectId);
-    const requestId = ++metaRequestIdRef.current;
-
-    void (async () => {
-      try {
-        const project = await getProject(projectId);
-        if (
-          !shouldApplyAgentResult({
-            requestId,
-            currentRequestId: metaRequestIdRef.current,
-            requestScope,
-            currentScope: currentScope(),
-          })
-        ) {
-          return;
-        }
-        setProjectName(project.name);
-      } catch (error) {
-        if (
-          !shouldApplyAgentResult({
-            requestId,
-            currentRequestId: metaRequestIdRef.current,
-            requestScope,
-            currentScope: currentScope(),
-          })
-        ) {
-          return;
-        }
-        // Only NOT_FOUND notifies App; other errors keep binding.
-        notifyAppAfterProjectNotFound({
-          error,
-          projectId,
-          onProjectNotFound: onProjectNotFoundRef.current,
-        });
-        setProjectName(null);
-      }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- bound projectId gate only
-  }, [projectId]);
-
-  /**
-   * Restore success notification (C2-B4-B1).
-   * Runs even when bound was already null — Global Transcript + in-flight gens
-   * must clear without relying solely on projectId A→null.
-   * Does not remount AgentWorkspace (no key change).
-   */
-  useEffect(() => {
-    const previousGeneration = previousRestoreGenerationRef.current;
-    previousRestoreGenerationRef.current = restoreGeneration;
-    if (
-      !shouldApplyRestoreGenerationChange(previousGeneration, restoreGeneration)
-    ) {
-      return;
-    }
-
-    setGlobalTranscript((prev) => clearGlobalTranscript(prev));
-    void agentNotifyRestoreSucceeded();
-    // Bound A→null also resets Project Results via the projectId effect; when
-    // bound was already null that path is a no-op, so clear UI + gens here too.
-    resetProjectResults();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- restoreGeneration gate only
-  }, [restoreGeneration]);
-
-  useEffect(() => {
-    return () => {
-      searchRequestIdRef.current += 1;
-      askRequestIdRef.current += 1;
-      metaRequestIdRef.current += 1;
-      clearDebounce();
-    };
   }, []);
 
-  function runSearch(rawQuery: string, requestScope: AgentRequestScope) {
-    clearDebounce();
-    const trimmed = rawQuery.trim();
-    if (!trimmed || requestScope.kind !== "project") {
-      invalidateSearch();
-      setResults([]);
-      setSearchError(null);
-      setSearchLoading(false);
-      setHasSearched(false);
+  async function refreshSessions(preferId?: string | null) {
+    let list = await agentListSessions();
+    if (list.length === 0) {
+      const ensured = await agentEnsureSession();
+      list = await agentListSessions();
+      const id = preferId && list.some((s) => s.id === preferId) ? preferId : ensured.id;
+      setSessions(list);
+      await selectSession(id);
       return;
     }
+    setSessions(list);
+    const stored =
+      preferId ??
+      (typeof localStorage !== "undefined"
+        ? localStorage.getItem(ACTIVE_SESSION_KEY)
+        : null);
+    const next =
+      (stored && list.some((s) => s.id === stored) ? stored : null) ??
+      list[0]?.id ??
+      null;
+    if (next) {
+      await selectSession(next);
+    }
+  }
 
-    const live = currentScope();
-    if (!live || !agentRequestScopesEqual(requestScope, live)) {
-      invalidateSearch();
-      setResults([]);
-      setSearchError(null);
-      setSearchLoading(false);
-      setHasSearched(false);
+  async function selectSession(sessionId: string) {
+    setSessionBusy(true);
+    try {
+      const session = await agentGetSession(sessionId);
+      setActiveSessionId(sessionId);
+      try {
+        localStorage.setItem(ACTIVE_SESSION_KEY, sessionId);
+      } catch {
+        // ignore
+      }
+      setTranscriptEntries(session?.journal ?? []);
+      setPendingProposal(null);
+      setProposalError(null);
+      setAskError(null);
+      setQuery("");
+    } finally {
+      setSessionBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    void refreshSessions().catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount hydrate once
+  }, []);
+
+  useEffect(() => {
+    if (restoreGeneration <= 0) {
       return;
     }
-
-    const requestId = ++searchRequestIdRef.current;
-    const searchProjectId = requestScope.projectId;
-    setSearchLoading(true);
-    setSearchError(null);
-    setHasSearched(true);
-
     void (async () => {
       try {
-        const hits = await searchProject({
-          projectId: searchProjectId,
-          query: trimmed,
-        });
-        if (
-          !shouldApplyAgentResult({
-            requestId,
-            currentRequestId: searchRequestIdRef.current,
-            requestScope,
-            currentScope: currentScope(),
-          })
-        ) {
-          return;
+        await agentNotifyRestoreSucceeded();
+        setStagedImport(null);
+        setPendingProposal(null);
+        setAskError(null);
+        setQuery("");
+        try {
+          localStorage.removeItem(ACTIVE_SESSION_KEY);
+        } catch {
+          // ignore
         }
-        setResults(hits);
-        setSearchLoading(false);
-      } catch (err) {
-        if (
-          !shouldApplyAgentResult({
-            requestId,
-            currentRequestId: searchRequestIdRef.current,
-            requestScope,
-            currentScope: currentScope(),
-          })
-        ) {
-          return;
-        }
-        setResults([]);
-        setSearchError(err);
-        setSearchLoading(false);
+        await refreshSessions(null);
+      } catch {
+        // ignore
       }
     })();
-  }
-
-  function scheduleSearch(rawQuery: string) {
-    clearDebounce();
-    const boundAtSchedule = projectIdRef.current;
-    if (!canInvokeProjectScopedAgentApis(boundAtSchedule)) {
-      return;
-    }
-    const capturedScope = projectRequestScope(boundAtSchedule);
-    debounceTimerRef.current = setTimeout(() => {
-      debounceTimerRef.current = null;
-      const live = currentScope();
-      // Bound changed before debounce fired — do not start Search with A's scope.
-      if (!live || !agentRequestScopesEqual(capturedScope, live)) {
-        return;
-      }
-      runSearch(rawQuery, capturedScope);
-    }, AGENT_SEARCH_DEBOUNCE_MS);
-  }
-
-  function handleQueryChange(value: string) {
-    setQuery(value);
-    if (!canInvokeProjectScopedAgentApis(projectIdRef.current)) {
-      invalidateSearch();
-      setResults([]);
-      setSearchError(null);
-      setSearchLoading(false);
-      setHasSearched(false);
-      return;
-    }
-    if (!value.trim()) {
-      invalidateSearch();
-      setResults([]);
-      setSearchError(null);
-      setSearchLoading(false);
-      setHasSearched(false);
-      return;
-    }
-    scheduleSearch(value);
-  }
-
-  function mapAgentSources(
-    sources: { kind: string; id: string; title: string }[],
-  ): AiSource[] {
-    const out: AiSource[] = [];
-    for (const source of sources) {
-      if (source.kind !== "chapter" && source.kind !== "knowledge_entry") {
-        continue;
-      }
-      out.push({
-        source_type: source.kind as AiSourceType,
-        source_id: source.id,
-        title: source.title,
-      });
-    }
-    return out;
-  }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restoreGeneration]);
 
   function applyAgentSnapshot(snap: AgentTaskSnapshot) {
-    const toolCount = snap.journal.filter(
-      (e) => e.kind === "tool_result" || e.kind === "tool_error",
-    ).length;
-    setJournalSummary(
-      toolCount > 0
-        ? t("agent.workspace.journalTools", { count: String(toolCount) })
-        : null,
-    );
+    if (
+      snap.session_id &&
+      activeSessionIdRef.current &&
+      snap.session_id !== activeSessionIdRef.current
+    ) {
+      // Background session finished; refresh list titles only.
+      void agentListSessions()
+        .then(setSessions)
+        .catch(() => undefined);
+      return;
+    }
+    setTranscriptEntries(snap.journal);
     setPendingProposal(snap.pending_proposal ?? null);
     if (snap.status === "succeeded") {
-      setAnswer(snap.answer ?? "");
-      setSources(mapAgentSources(snap.sources));
       setAskError(null);
+      setAskLoading(false);
     } else if (snap.status === "awaiting_confirmation") {
       setAskError(null);
+      setAskLoading(false);
     } else if (snap.status === "failed" || snap.status === "cancelled") {
-      setAnswer(snap.answer ?? "");
-      setSources(mapAgentSources(snap.sources));
       setAskError(
         new AppError(
           snap.error_code ?? "AGENT_FAILED",
           snap.error_message ?? "Agent task failed",
         ),
       );
+      setAskLoading(false);
+    } else if (snap.status === "running") {
+      setAskLoading(true);
     }
-    setAskLoading(false);
+    void agentListSessions()
+      .then(setSessions)
+      .catch(() => undefined);
   }
 
-  function proposalStillCurrent(requestId: number): boolean {
-    return shouldApplyAgentResult({
-      requestId,
-      currentRequestId: askRequestIdRef.current,
-      requestScope: resolveCurrentAgentRequestScope(projectIdRef.current),
-      currentScope: currentScope(),
-    });
+  function handleInputPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    if (askLoading || importAttachBusy) {
+      return;
+    }
+    const pasted = event.clipboardData.getData("text/plain");
+    if (pasted.length < AGENT_PASTE_ATTACH_MIN_CHARS) {
+      return;
+    }
+    event.preventDefault();
+    void (async () => {
+      setImportAttachBusy(true);
+      try {
+        if (stagedImport) {
+          void importDiscard(stagedImport.id).catch(() => undefined);
+        }
+        const view = await importParseText({
+          text: pasted,
+          sourceLabel: t("writing.import.pastedLabel"),
+          formatHint: "txt",
+        });
+        setStagedImport(view);
+      } catch {
+        setAskError(
+          new AppError("VALIDATION", t("writing.import.parseFailed")),
+        );
+      } finally {
+        setImportAttachBusy(false);
+      }
+    })();
+  }
+
+  function submitAgentOrAsk() {
+    const trimmed = query.trim();
+    const sessionId = activeSessionIdRef.current;
+    if (!sessionId || !canSubmitAskAi(trimmed, askLoading)) {
+      return;
+    }
+    if (!toolsSupported) {
+      setAskError(
+        new AppError(
+          "AGENT_TOOLS_UNSUPPORTED",
+          t("agent.workspace.toolsUnsupportedUnbound"),
+        ),
+      );
+      setQuery("");
+      return;
+    }
+
+    const requestId = ++askRequestIdRef.current;
+    const userMessage = stagedImport
+      ? `${trimmed}\n\n[${t("agent.import.stagedHint", {
+          label: stagedImport.source_label,
+          id: stagedImport.id,
+          chars: String(stagedImport.char_count),
+        })}]`
+      : trimmed;
+
+    setAskLoading(true);
+    setAskError(null);
+    setQuery("");
+
+    void (async () => {
+      try {
+        const snap = await agentStartTask({
+          requestId,
+          sessionId,
+          userMessage,
+        });
+        if (askRequestIdRef.current !== requestId) {
+          return;
+        }
+        applyAgentSnapshot(snap);
+      } catch (err) {
+        if (askRequestIdRef.current !== requestId) {
+          return;
+        }
+        setAskError(err);
+        setAskLoading(false);
+      }
+    })();
+  }
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    submitAgentOrAsk();
+  }
+
+  function handleInputKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) {
+      return;
+    }
+    event.preventDefault();
+    submitAgentOrAsk();
   }
 
   async function handleConfirmProposal(strong: boolean) {
@@ -465,10 +328,11 @@ export const AgentWorkspace = forwardRef<
         proposalId: proposal.proposal_id,
         strong,
       });
-      if (!proposalStillCurrent(snap.request_id)) {
-        return;
-      }
       applyAgentSnapshot(snap);
+      notifyAgentDataChanged({
+        toolId: proposal.tool_id,
+        projectId: proposal.project_id,
+      });
     } catch (err) {
       setProposalError(
         err instanceof Error ? err.message : t("agent.proposal.failed"),
@@ -489,9 +353,6 @@ export const AgentWorkspace = forwardRef<
       const snap = await agentRejectProposal({
         proposalId: proposal.proposal_id,
       });
-      if (!proposalStillCurrent(snap.request_id)) {
-        return;
-      }
       applyAgentSnapshot(snap);
     } catch (err) {
       setProposalError(
@@ -502,278 +363,235 @@ export const AgentWorkspace = forwardRef<
     }
   }
 
-  function submitAgentOrAsk() {
-    const trimmed = query.trim();
-    const boundId = projectIdRef.current;
-    if (
-      !canSubmitAskAi(trimmed, askLoading) ||
-      !canStartSourceNavigation({
-        askLoading: false,
-        navigatingSourceId,
-      })
-    ) {
-      return;
-    }
-
-    // Unbound + no tools: do not call Ask; show clear guidance.
-    if (!canInvokeProjectScopedAgentApis(boundId) && !toolsSupported) {
-      setHasAsked(true);
-      setAskError(
-        new AppError(
-          "AGENT_TOOLS_UNSUPPORTED",
-          t("agent.workspace.toolsUnsupportedUnbound"),
-        ),
-      );
-      setAnswer("");
-      setSources([]);
-      setJournalSummary(null);
-      return;
-    }
-
-    const requestId = ++askRequestIdRef.current;
-    const requestScope = resolveCurrentAgentRequestScope(boundId);
-
-    setAskLoading(true);
-    setAskError(null);
-    setNavigationErrorKind(null);
-    setAnswer("");
-    setSources([]);
-    setJournalSummary(null);
-    setHasAsked(true);
-
-    void (async () => {
-      try {
-        if (toolsSupported) {
-          const snap = await agentStartTask({
-            requestId,
-            boundProjectId: boundId,
-            userMessage: trimmed,
-          });
-          if (
-            !shouldApplyAgentResult({
-              requestId,
-              currentRequestId: askRequestIdRef.current,
-              requestScope,
-              currentScope: currentScope(),
-            })
-          ) {
-            return;
-          }
-          applyAgentSnapshot(snap);
-          return;
-        }
-
-        // Tools unsupported + bound → Phase 5 Ask.
-        const result = await askAiAboutProject({
-          projectId: boundId as string,
-          question: trimmed,
-        });
-        if (
-          !shouldApplyAgentResult({
-            requestId,
-            currentRequestId: askRequestIdRef.current,
-            requestScope,
-            currentScope: currentScope(),
-          })
-        ) {
-          return;
-        }
-        setAnswer(result.answer);
-        setSources(result.sources);
-        setAskLoading(false);
-      } catch (err) {
-        if (
-          !shouldApplyAgentResult({
-            requestId,
-            currentRequestId: askRequestIdRef.current,
-            requestScope,
-            currentScope: currentScope(),
-          })
-        ) {
-          return;
-        }
-        setAnswer("");
-        setSources([]);
-        setAskError(err);
-        setAskLoading(false);
-      }
-    })();
-  }
-
-  function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    submitAgentOrAsk();
-  }
-
-  function handleInputKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      submitAgentOrAsk();
-    }
-  }
-
-  async function handleOpenSource(source: AiSource) {
-    const boundId = projectIdRef.current;
-    if (!canInvokeProjectScopedAgentApis(boundId)) {
-      return;
-    }
-    const key = sourceNavigationKey(source);
-    if (
-      !canStartSourceNavigation({
-        askLoading,
-        navigatingSourceId,
-      })
-    ) {
-      return;
-    }
-    setNavigationErrorKind(null);
-    setNavigatingSourceId(key);
+  async function handleCreateSession() {
+    setSessionBusy(true);
     try {
-      const result = await navigateAskAiSource({
-        source,
-        projectId: boundId,
-        onOpenChapter,
-        onOpenKnowledgeEntry,
-      });
-      if (!result.ok) {
-        setNavigationErrorKind(result.errorKind);
-      }
+      const created = await agentCreateSession();
+      const list = await agentListSessions();
+      setSessions(list);
+      await selectSession(created.id);
     } finally {
-      setNavigatingSourceId(null);
+      setSessionBusy(false);
     }
   }
 
-  const canSubmitUnboundTools = !projectBound && toolsSupported;
+  async function handleDeleteSession(sessionId: string) {
+    setSessionBusy(true);
+    try {
+      if (sessionId === activeSessionId) {
+        void agentCancelTask({ sessionId }).catch(() => undefined);
+      }
+      await agentDeleteSession(sessionId);
+      await refreshSessions(
+        activeSessionId === sessionId ? null : activeSessionId,
+      );
+    } finally {
+      setSessionBusy(false);
+    }
+  }
+
+  async function handleClearTranscript() {
+    if (!activeSessionId) {
+      return;
+    }
+    setClearBusy(true);
+    try {
+      void agentCancelTask({ sessionId: activeSessionId }).catch(() => undefined);
+      // Backend `agent_delete_session` already ensures one blank session when
+      // the last chat is removed; creating another here would leave two.
+      const hadOthers = sessions.some((session) => session.id !== activeSessionId);
+      await agentDeleteSession(activeSessionId);
+      if (hadOthers) {
+        const created = await agentCreateSession();
+        await refreshSessions(created.id);
+      } else {
+        await refreshSessions(null);
+      }
+      setClearConfirmOpen(false);
+    } finally {
+      setClearBusy(false);
+    }
+  }
+
   const submitEnabled =
     pendingProposal === null &&
-    (projectBound || canSubmitUnboundTools) &&
-    canSubmitAskAi(query, askLoading) &&
-    canStartSourceNavigation({
-      askLoading: false,
-      navigatingSourceId,
-    });
-  const sourcesInteractive =
-    projectBound &&
-    canStartSourceNavigation({
-      askLoading,
-      navigatingSourceId,
-    });
-
-  const projectLabel = !projectBound
-    ? t("agent.workspace.noProject")
-    : (projectName ?? t("agent.workspace.projectLoading"));
+    toolsSupported &&
+    canSubmitAskAi(query, askLoading);
 
   return (
-    <aside
-      className="agent-workspace"
-      aria-label={t("agent.workspace.aria")}
-    >
+    <aside className="agent-workspace" aria-label={t("agent.workspace.aria")}>
       <header className="agent-workspace__header">
         <div className="agent-workspace__header-text">
           <h2 className="agent-workspace__title">{t("agent.workspace.title")}</h2>
+        </div>
+        <div className="agent-workspace__header-actions">
           <button
             type="button"
-            className="agent-workspace__project-trigger"
-            aria-expanded={pickerOpen}
-            aria-haspopup="dialog"
-            onClick={() => setPickerOpen((open) => !open)}
+            className="agent-workspace__text-action"
+            disabled={
+              transcriptEntries.length === 0 || askLoading || clearBusy
+            }
+            onClick={() => setClearConfirmOpen(true)}
           >
-            {projectLabel}
+            {t("agent.workspace.clearTranscript")}
           </button>
         </div>
       </header>
 
-      {pickerOpen ? (
-        <AgentProjectPicker
-          boundProjectId={projectId}
-          onSelectProject={async (id) => {
-            if (!onBindProject) {
-              return false;
-            }
-            return onBindProject(id);
-          }}
-          onClearBinding={() => {
-            onClearBinding?.();
-          }}
-          onClose={() => setPickerOpen(false)}
-        />
-      ) : null}
+      <AgentSessionList
+        sessions={sessions}
+        activeSessionId={activeSessionId}
+        busy={sessionBusy || askLoading}
+        onSelect={(id) => void selectSession(id)}
+        onCreate={() => void handleCreateSession()}
+        onDelete={(id) => void handleDeleteSession(id)}
+      />
 
-      <div className="agent-workspace__body" aria-live="polite">
-        {!projectBound ? (
-          <p className="status">{t("agent.workspace.hintUnbound")}</p>
-        ) : !query.trim() && !hasAsked ? (
-          <p className="status">{t("agent.workspace.hint")}</p>
-        ) : null}
-        {journalSummary ? (
-          <p className="status status--ok">{journalSummary}</p>
-        ) : null}
-        {pendingProposal ? (
-          <AgentProposalCard
-            proposal={pendingProposal}
-            busy={proposalBusy}
-            error={proposalError}
-            onConfirm={(strong) => void handleConfirmProposal(strong)}
-            onReject={() => void handleRejectProposal()}
-          />
-        ) : null}
-        {projectBound ? (
-          <AgentSearchHits
-            query={query}
-            loading={searchLoading}
-            error={searchError}
-            hasSearched={hasSearched}
-            results={results}
-            formatError={formatSearchError}
-            onSelect={onSelectSearchHit}
-          />
-        ) : null}
-        {projectBound || hasAsked ? (
-          <AgentAskTranscript
-            loading={askLoading}
-            error={askError}
-            hasAsked={hasAsked}
-            answer={answer}
-            sources={sources}
-            navigatingSourceId={navigatingSourceId}
-            navigationErrorKind={navigationErrorKind}
-            sourcesInteractive={sourcesInteractive}
-            formatError={formatAskAiError}
-            onOpenSource={(source) => void handleOpenSource(source)}
-          />
-        ) : null}
-      </div>
-
-      <form className="agent-workspace__footer" onSubmit={handleSubmit}>
-        <label className="agent-workspace__input-label">
-          <span className="visually-hidden">{t("askAi.aria.question")}</span>
-          <textarea
-            ref={inputRef}
-            rows={3}
-            value={query}
-            disabled={askLoading || navigatingSourceId !== null}
-            onChange={(event) => handleQueryChange(event.target.value)}
-            onKeyDown={handleInputKeyDown}
-            placeholder={
-              projectBound
-                ? t("agent.workspace.placeholder")
-                : t("agent.workspace.placeholderUnbound")
-            }
-            aria-label={t("askAi.aria.question")}
-          />
-        </label>
-        <div className="agent-workspace__footer-actions">
-          <button
-            type="submit"
-            className="button--primary"
-            disabled={!submitEnabled}
-          >
-            {askLoading
-              ? t("agent.workspace.submitting")
-              : t("agent.workspace.submit")}
-          </button>
+      <div className="agent-workspace__main">
+        <div className="agent-workspace__body" aria-live="polite">
+          <AgentGlobalTranscript entries={transcriptEntries} />
+          {askError != null ? (
+            <p className="status status--error">
+              {askError instanceof Error
+                ? askError.message
+                : t("errors.generic")}
+            </p>
+          ) : null}
+          {pendingProposal ? (
+            <AgentProposalCard
+              proposal={pendingProposal}
+              busy={proposalBusy}
+              error={proposalError}
+              onConfirm={(strong) => void handleConfirmProposal(strong)}
+              onReject={() => void handleRejectProposal()}
+            />
+          ) : null}
         </div>
-      </form>
+
+        {clearConfirmOpen ? (
+          <ConfirmDialog
+            title={t("agent.workspace.clearTranscriptTitle")}
+            message={t("agent.workspace.clearTranscriptMessage")}
+            confirmLabel={t("agent.workspace.clearTranscript")}
+            busy={clearBusy}
+            danger
+            onCancel={() => setClearConfirmOpen(false)}
+            onConfirm={() => void handleClearTranscript()}
+          />
+        ) : null}
+
+        <form className="agent-workspace__footer" onSubmit={handleSubmit}>
+          <label className="agent-workspace__input-label">
+            <span className="visually-hidden">{t("askAi.aria.question")}</span>
+            <textarea
+              ref={inputRef}
+              rows={3}
+              value={query}
+              disabled={askLoading || !activeSessionId}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={handleInputKeyDown}
+              onPaste={handleInputPaste}
+              placeholder={t("agent.workspace.placeholderUnbound")}
+              aria-label={t("askAi.aria.question")}
+            />
+          </label>
+          {stagedImport ? (
+            <div className="agent-import-chip">
+              <span>
+                {t("agent.import.attached", {
+                  label: stagedImport.source_label,
+                  chars: String(stagedImport.char_count),
+                })}
+              </span>
+              <button
+                type="button"
+                className="button--ghost button--sm"
+                disabled={askLoading || importAttachBusy}
+                onClick={() => {
+                  const id = stagedImport.id;
+                  setStagedImport(null);
+                  void importDiscard(id).catch(() => undefined);
+                }}
+              >
+                {t("agent.import.clear")}
+              </button>
+            </div>
+          ) : null}
+          <div className="agent-workspace__footer-actions">
+            <div className="agent-workspace__footer-tools">
+              <button
+                type="button"
+                className="agent-workspace__icon-btn"
+                disabled={askLoading || importAttachBusy}
+                title={t("agent.import.attachFile")}
+                aria-label={t("agent.import.attachFile")}
+                onClick={() => {
+                  void (async () => {
+                    setImportAttachBusy(true);
+                    try {
+                      const selected = await open({
+                        multiple: false,
+                        filters: [
+                          {
+                              name: t("writing.import.fileFilter"),
+                              extensions: [
+                                "txt",
+                                "md",
+                                "markdown",
+                                "docx",
+                                "pdf",
+                              ],
+                            },
+                        ],
+                      });
+                      if (selected === null) {
+                        return;
+                      }
+                      const path = Array.isArray(selected)
+                        ? selected[0]
+                        : selected;
+                      if (!path) {
+                        return;
+                      }
+                      if (stagedImport) {
+                        void importDiscard(stagedImport.id).catch(
+                          () => undefined,
+                        );
+                      }
+                      const view = await importParsePath(path);
+                      setStagedImport(view);
+                    } catch {
+                      setAskError(
+                        new AppError(
+                          "VALIDATION",
+                          t("writing.import.parseFailed"),
+                        ),
+                      );
+                    } finally {
+                      setImportAttachBusy(false);
+                    }
+                  })();
+                }}
+              >
+                <Icon name="paperclip" size={16} />
+              </button>
+            </div>
+            {query.trim() || askLoading ? (
+              <div className="agent-workspace__footer-send">
+                <button
+                  type="submit"
+                  className="button--primary"
+                  disabled={!submitEnabled}
+                >
+                  {askLoading
+                    ? t("agent.workspace.submitting")
+                    : t("agent.workspace.submit")}
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </form>
+      </div>
     </aside>
   );
 });

@@ -1,88 +1,136 @@
 # OPALUS
 
-OPALUS is a **local-first** desktop app for novelists and long-form writers. It keeps writing projects, chapters, and project knowledge on your own machine—so drafts and worldbuilding stay under your control instead of living only in someone else’s cloud.
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-## Development status
+**v0.2.2 Early Access** — a desktop writing and knowledge workspace for novelists and long-form writers.
 
-OPALUS is under **active development**. It is **not a formally released product**.
+OPALUS helps you manage projects, chapters, and worldbuilding in one place. When you want help, configure your own OpenAI-compatible model provider and use the always-on **Agent** rail to search, ask, and propose changes that apply only after you confirm.
 
-- There is **no official public installer download**.
-- Current users are expected to **build and deploy from source** (and optionally produce their own Windows bundle).
-- Windows **NSIS packaging has been verified in engineering builds**. That proves the project *can* be bundled; it does **not** mean a stable public release, signed distribution, or production support channel exists.
+<p align="center">
+  <img src="assets/brand/opalus-mark.png" alt="OPALUS mark" width="128" />
+</p>
 
-For what is unfinished or out of scope, see [`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md).
+## Status (Early Access)
 
-## Features (implemented today)
+- **OPALUS v0.2.2 Early Access** for **Windows x64**
+- Windows installer: **`OPALUS_0.2.2_x64-setup.exe`** (distributed from this repository’s **GitHub Releases** when the v0.2.2 Release is published)
+- **No code signing** yet — Windows SmartScreen may warn on first run
+- **No** cloud sync, user accounts, or automatic updater
+- Core **Writing** and **Knowledge** work **offline**
+- **Agent** model features need a configured AI provider (and network when that provider is remote)
 
-- **Writing workspace** — projects, volumes, hierarchical chapters, Markdown editing with autosave
-- **Project knowledge base** — built-in and custom types, entries, tags, relationships, chapter↔knowledge links
-- **Keyword search** — within the current project (not semantic/vector search)
-- **Read-only project AI Q&A** — optional OpenAI-compatible provider; answers grounded in **saved** project materials with source links (does not auto-edit your drafts)
-- **Local backup / restore** — manual snapshots from Settings; restore replaces the local database after confirmation
+Known gaps: [`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md).
 
-Core writing and knowledge work offline. Ask AI needs a configured provider (and network when that provider is remote). First-time WebView2 setup on a machine without the runtime may also need network access.
+## Features
 
-## User documentation
+### Writing
+
+- Projects, volumes, and nested chapters with a Markdown editor and autosave
+- Outline rail with drag-and-drop reorder (including moving chapters across volumes)
+- Import drafts from **.txt**, **.md**, **.docx**, **.pdf**, or paste (Word/PDF → plain text)
+- Export a project or a single chapter to **PDF** (plain-text oriented; system CJK fonts when available)
+
+### Knowledge
+
+- Built-in and custom knowledge types, entries, tags, and relationships
+- Chapter ↔ knowledge links from the writing workspace
+
+### Agent (always-on rail)
+
+- Multi-chat sessions stored in local SQLite (create / switch / delete)
+- Ask about any project by name, and search saved chapters and knowledge inside a project
+- Attach a file or paste a long block; Agent can propose imports and other writes
+- Confirmed **WRITE** / **DANGER** proposals only — nothing is applied without your confirmation
+
+### Data
+
+- Manual **backup / restore** of the local database from Settings
+- API keys in **Windows Credential Manager** (not plaintext in SQLite)
+
+## Install (Windows x64)
+
+1. Open this repository’s **GitHub Releases** page and select the **v0.2.2** Release (once published).
+2. Download **`OPALUS_0.2.2_x64-setup.exe`**.
+3. Run the installer. If **SmartScreen** appears (“Windows protected your PC”), choose **More info** → **Run anyway** only if you trust this Release from the official repository.
+4. First launch creates the local database under `%APPDATA%\com.opalus.app\`.
+
+### System requirements
+
+- Windows **x64**
+- **WebView2** runtime (Edge WebView2). Installers use Tauri’s **download bootstrapper**: if WebView2 is missing, the first install may need **network access** to obtain it.
+- Optional: network access for remote AI providers
+
+### Uninstall
+
+- Default uninstall **keeps** application data (including the database).
+- Choosing **delete application data** typically removes Roaming/LocalAppData for `com.opalus.app` (database and usual logs) — treat that as destructive.
+- **API keys in Credential Manager are not reliably removed** by uninstall. Clear keys in Settings first when possible.
+
+## Privacy & security
+
+- **Database:** `%APPDATA%\com.opalus.app\opalus.sqlite`
+- **Logs (typical):** `%LOCALAPPDATA%\com.opalus.app\logs\`
+- Writing and knowledge stay in the local SQLite file
+- **Agent** sends only materials that enter the prompt (saved project content and staged imports you attached) to **the provider URL you configure**
+- Unsaved editor drafts are not included in model context by default
+- **API keys** live in the **Windows Credential Manager** (`com.opalus.app.ai-provider`)
+
+Do not paste API keys, full manuscripts, or live databases into public issues.
+
+## Known limitations (summary)
+
+- Unsigned installer; SmartScreen warnings are expected
+- No macOS/Linux packages in this release
+- No cloud sync, accounts, collaboration, or auto-update
+- Agent project lookup is keyword/`LIKE`, not semantic search
+- PDF import/export is lossy / plain-text oriented
+- Agent mutations apply only after your confirmation
+
+Full list: [`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md).
+
+## User docs
 
 | Doc | Purpose |
 |-----|---------|
-| [`docs/user/USER_GUIDE.md`](docs/user/USER_GUIDE.md) | How to use Writing, Knowledge, Search, Ask AI, Backup/Restore |
-| [`docs/user/TROUBLESHOOTING.md`](docs/user/TROUBLESHOOTING.md) | Build, startup, database, backup/restore, and AI issues |
+| [`docs/user/USER_GUIDE.md`](docs/user/USER_GUIDE.md) | Install, Writing, Knowledge, Agent, Backup/Restore |
+| [`docs/user/TROUBLESHOOTING.md`](docs/user/TROUBLESHOOTING.md) | Install, WebView2, SmartScreen, database, AI, backup/restore |
 | [`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md) | Explicit non-goals and unfinished areas |
 
-## Developer setup
+## Build from source (developers)
 
-**Stack:** React + TypeScript (Vite) frontend, Tauri 2 + Rust + SQLite (`rusqlite`, bundled) backend. Windows-first.
-
-**Prerequisites (typical):**
-
-- [Node.js](https://nodejs.org/) (npm)
-- [Rust](https://rustup.rs/) with the Windows **MSVC** toolchain
-- WebView2 runtime on the machine that runs the app
+**Stack:** React + TypeScript (Vite) · Tauri 2 + Rust + SQLite.
 
 ```bash
 npm install
 npm run tauri dev
 ```
 
-**Release / NSIS build** (for your own deployment—not a public release channel):
+Release / NSIS build:
 
 ```bash
 npm install
 npm run tauri build
 ```
 
-With the default target directory, artifacts usually appear at:
+Typical artifacts:
 
 - `src-tauri/target/release/opalus.exe`
-- `src-tauri/target/release/bundle/nsis/OPALUS_0.1.0_x64-setup.exe` (when NSIS bundling succeeds)
+- `src-tauri/target/release/bundle/nsis/OPALUS_0.2.2_x64-setup.exe`
 
-If `CARGO_TARGET_DIR` is set, look under that directory’s `release/` tree instead.
+| Command | Purpose |
+|---------|---------|
+| `npm run tauri dev` | Dev app |
+| `npm run typecheck` | TypeScript check |
+| `npm run test` | Frontend Vitest suite |
+| `npm run tauri build` | Production binary / NSIS |
 
-Installer builds use WebView2 **downloadBootstrapper**: installing on a PC without WebView2 may require network access. This repo does not ship code signing, MSI/MSIX, CI publish, or an in-app updater.
+Rust tests: `cargo test --lib` from `src-tauri/`.
 
-## Data and privacy
+## Bug reports, feedback, contributing
 
-- **Database (Windows):** `%APPDATA%\com.opalus.app\opalus.sqlite`
-- **Logs (typical):** `%LOCALAPPDATA%\com.opalus.app\logs\`
-- Writing and knowledge stay in the local SQLite file. There is no OPALUS cloud account or built-in sync.
-- **Ask AI** sends only **already saved** project snippets that were selected into the prompt to **the provider URL you configure**. Unsaved editor drafts are not included. The assistant does not automatically modify chapters or knowledge entries.
-- **API keys** are stored in the **Windows Credential Manager** (not as plaintext in SQLite). Clear keys from Settings when possible; uninstall does not reliably remove credential-store entries.
-
-More detail: [`docs/user/USER_GUIDE.md`](docs/user/USER_GUIDE.md).
-
-## Project layout and contribution
-
-High-level layout:
-
-- `src/` — React UI
-- `src-tauri/` — Rust, SQLite, Tauri commands, migrations
-- `docs/` — engineering notes (PRD, architecture, ADRs, roadmap) and `docs/user/` guides
-- `LICENSE` — MIT
-
-Contributor-oriented design history lives under `docs/` (for example `DECISIONS.md`, `ROADMAP.md`). Prefer the **user** docs above for product behavior; prefer ADRs/roadmap when changing the system.
-
-Issues and PRs that respect local-first data safety and the limitations list are welcome. Do not paste API keys, full manuscripts, or live databases into public reports.
+- **Bugs / feedback:** open a GitHub Issue on this repository. Include OPALUS version, Windows version, and redacted steps. Do **not** attach API keys or private manuscripts.
+- **Security-sensitive reports:** prefer a private channel to the maintainers when available; never post live credentials.
+- **Contributions:** PRs that respect user data safety and [`LIMITATIONS.md`](docs/user/LIMITATIONS.md) are welcome. Prefer user docs for product behavior; prefer ADRs/roadmap under `docs/` when changing the system.
 
 ## License
 

@@ -344,6 +344,150 @@ fn move_boundaries_and_sibling_swap() {
 }
 
 #[test]
+fn reorder_chapter_moves_to_target_index() {
+    let connection = setup();
+    let project_id = seed_project(&connection);
+    let volume = volume_service::create_volume(
+        &connection,
+        CreateVolumeInput {
+            project_id: project_id.clone(),
+            title: "Vol".to_string(),
+            description: None,
+        },
+    )
+    .expect("volume");
+    let mut ids = Vec::new();
+    for title in ["A", "B", "C"] {
+        ids.push(
+            chapter_service::create_chapter(
+                &connection,
+                CreateChapterInput {
+                    project_id: project_id.clone(),
+                    volume_id: volume.id.clone(),
+                    parent_id: None,
+                    title: title.to_string(),
+                },
+            )
+            .expect("chapter")
+            .id,
+        );
+    }
+    chapter_service::reorder_chapter(&connection, &ids[0], 2).expect("reorder");
+    let titles: Vec<_> = chapter_service::list_chapters(&connection, &project_id)
+        .expect("list")
+        .into_iter()
+        .filter(|c| c.volume_id == volume.id)
+        .map(|c| c.title)
+        .collect();
+    assert_eq!(titles, vec!["B", "C", "A"]);
+}
+
+#[test]
+fn relocate_chapter_moves_subtree_to_another_volume() {
+    let connection = setup();
+    let project_id = seed_project(&connection);
+    let volume_a = volume_service::create_volume(
+        &connection,
+        CreateVolumeInput {
+            project_id: project_id.clone(),
+            title: "Vol A".to_string(),
+            description: None,
+        },
+    )
+    .expect("volume a");
+    let volume_b = volume_service::create_volume(
+        &connection,
+        CreateVolumeInput {
+            project_id: project_id.clone(),
+            title: "Vol B".to_string(),
+            description: None,
+        },
+    )
+    .expect("volume b");
+    let root = chapter_service::create_chapter(
+        &connection,
+        CreateChapterInput {
+            project_id: project_id.clone(),
+            volume_id: volume_a.id.clone(),
+            parent_id: None,
+            title: "Root".to_string(),
+        },
+    )
+    .expect("root");
+    let child = chapter_service::create_chapter(
+        &connection,
+        CreateChapterInput {
+            project_id: project_id.clone(),
+            volume_id: volume_a.id.clone(),
+            parent_id: Some(root.id.clone()),
+            title: "Child".to_string(),
+        },
+    )
+    .expect("child");
+    let _kept = chapter_service::create_chapter(
+        &connection,
+        CreateChapterInput {
+            project_id: project_id.clone(),
+            volume_id: volume_a.id.clone(),
+            parent_id: None,
+            title: "Kept".to_string(),
+        },
+    )
+    .expect("kept");
+    let existing_b = chapter_service::create_chapter(
+        &connection,
+        CreateChapterInput {
+            project_id: project_id.clone(),
+            volume_id: volume_b.id.clone(),
+            parent_id: None,
+            title: "Existing".to_string(),
+        },
+    )
+    .expect("existing b");
+
+    chapter_service::relocate_chapter(
+        &connection,
+        &root.id,
+        &volume_b.id,
+        None,
+        0,
+    )
+    .expect("relocate");
+
+    let chapters = chapter_service::list_chapters(&connection, &project_id).expect("list");
+    let moved_root = chapters
+        .iter()
+        .find(|c| c.id == root.id)
+        .expect("moved root");
+    let moved_child = chapters
+        .iter()
+        .find(|c| c.id == child.id)
+        .expect("moved child");
+    assert_eq!(moved_root.volume_id, volume_b.id);
+    assert_eq!(moved_root.parent_id, None);
+    assert_eq!(moved_root.sort_order, 0);
+    assert_eq!(moved_child.volume_id, volume_b.id);
+    assert_eq!(moved_child.parent_id.as_deref(), Some(root.id.as_str()));
+
+    let volume_a_roots: Vec<_> = chapters
+        .iter()
+        .filter(|c| c.volume_id == volume_a.id && c.parent_id.is_none())
+        .map(|c| c.title.as_str())
+        .collect();
+    assert_eq!(volume_a_roots, vec!["Kept"]);
+
+    let volume_b_roots: Vec<_> = chapters
+        .iter()
+        .filter(|c| c.volume_id == volume_b.id && c.parent_id.is_none())
+        .map(|c| (c.title.as_str(), c.sort_order))
+        .collect();
+    assert_eq!(
+        volume_b_roots,
+        vec![("Root", 0), (existing_b.title.as_str(), 1)]
+    );
+}
+
+#[test]
 fn move_chapter_reorders_siblings_with_large_content_unchanged() {
     let connection = setup();
     let project_id = seed_project(&connection);

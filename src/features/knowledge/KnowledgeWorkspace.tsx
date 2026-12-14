@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DialogBackdrop } from "../../components/DialogBackdrop";
-import { PageHeader } from "../../components/PageHeader";
+import { Icon } from "../../components/Icon";
+import { subscribeAgentDataChanged } from "../agent/agentDataChanged";
 import {
   getLocale,
   knowledgeTypeDisplayName,
   t,
   useT,
 } from "../../i18n";
+import { WritingSplitLayout } from "../writing/WritingSplitLayout";
 import {
   createKnowledgeEntry,
   deleteKnowledgeEntry,
@@ -695,6 +697,37 @@ export function KnowledgeWorkspace({
       onInitialEntryAppliedRef.current?.();
     })();
   }, [project.id, clearSelection, refreshTypes, refreshTags, refreshEntries]);
+
+  useEffect(() => {
+    return subscribeAgentDataChanged((detail) => {
+      if (
+        detail.projectId != null &&
+        detail.projectId !== "" &&
+        detail.projectId !== project.id
+      ) {
+        return;
+      }
+      void (async () => {
+        await refreshTypes();
+        await refreshTags();
+        await refreshEntries(
+          selectedTypeIdRef.current,
+          selectedTagIdRef.current,
+        );
+        if (selectedEntryIdRef.current) {
+          await refreshEntryTags(selectedEntryIdRef.current);
+          await refreshEntryRelationships(selectedEntryIdRef.current);
+        }
+      })();
+    });
+  }, [
+    project.id,
+    refreshTypes,
+    refreshTags,
+    refreshEntries,
+    refreshEntryTags,
+    refreshEntryRelationships,
+  ]);
 
   useEffect(() => {
     // Deep-link while already in this project workspace.
@@ -1402,26 +1435,31 @@ export function KnowledgeWorkspace({
 
   return (
     <div className="knowledge-workspace">
-      <div className="panel knowledge-workspace__header">
-        <div className="panel-toolbar">
-          <div>
-            <button
-              type="button"
-              className="linkish"
-              disabled={leaving}
-              onClick={() => void handleBack()}
+      <header className="knowledge-workspace__toolbar">
+        <div className="knowledge-workspace__toolbar-start">
+          <button
+            type="button"
+            className="button--ghost button--sm knowledge-workspace__back"
+            disabled={leaving}
+            onClick={() => void handleBack()}
+          >
+            <Icon name="arrowLeft" size={14} />
+            {translate("knowledge.workspace.back")}
+          </button>
+          <h2 className="knowledge-workspace__title">{project.name}</h2>
+          <span className="status-chip" data-status={project.status}>
+            {formatProjectStatus(project.status)}
+          </span>
+          {project.description ? (
+            <span
+              className="knowledge-workspace__meta"
+              title={project.description}
             >
-              {translate("knowledge.workspace.back")}
-            </button>
-            <PageHeader
-              title={project.name}
-              description={`${formatProjectStatus(project.status)}${
-                project.description ? ` · ${project.description}` : ""
-              }`}
-            />
-          </div>
+              {project.description}
+            </span>
+          ) : null}
         </div>
-      </div>
+      </header>
 
       {actionError != null ? (
         <p className="status status--error banner-error">
@@ -1429,89 +1467,105 @@ export function KnowledgeWorkspace({
         </p>
       ) : null}
 
-      <div className="split-layout split-layout--knowledge">
-        <div className="knowledge-workspace__rail">
-          <KnowledgeTypeList
-            types={types}
-            selectedTypeId={selectedTypeId}
+      <WritingSplitLayout
+        storageKey="opalus.knowledge.split-widths.v1"
+        defaultLeftPx={220}
+        defaultRightPx={360}
+        minLeftPx={180}
+        minRightPx={280}
+        minCenterPx={240}
+        resizeLeftLabel={translate("knowledge.split.resizeFilters")}
+        resizeRightLabel={translate("knowledge.split.resizeDetail")}
+        left={
+          <div className="knowledge-workspace__rail">
+            <KnowledgeTypeList
+              types={types}
+              selectedTypeId={selectedTypeId}
+              projectWritable={projectWritable}
+              loading={typesLoading}
+              error={typesError != null ? translate("errors.generic") : null}
+              onSelect={(id) => void handleSelectType(id)}
+              onCreate={() => {
+                setTypeDialogError(null);
+                setTypeDialog({ kind: "create" });
+              }}
+              onEdit={(type) => {
+                setTypeDialogError(null);
+                setTypeDialog({ kind: "edit", type });
+              }}
+              onDelete={(type) => void handleDeleteType(type)}
+            />
+
+            <KnowledgeTagList
+              tags={tags}
+              selectedTagId={selectedTagId}
+              projectWritable={projectWritable}
+              loading={tagsLoading}
+              error={tagsError != null ? translate("errors.generic") : null}
+              onSelect={(id) => void handleSelectTag(id)}
+              onCreate={() => {
+                setTagDialogError(null);
+                setTagDialog({ kind: "create" });
+              }}
+              onRename={(tag) => {
+                setTagDialogError(null);
+                setTagDialog({ kind: "rename", tag });
+              }}
+              onDelete={(tag) => void handleDeleteTag(tag)}
+              onRetry={() => void refreshTags()}
+            />
+          </div>
+        }
+        center={
+          <KnowledgeEntryList
+            entries={entries}
+            selectedEntryId={selectedEntryId}
             projectWritable={projectWritable}
-            loading={typesLoading}
-            error={typesError != null ? translate("errors.generic") : null}
-            onSelect={(id) => void handleSelectType(id)}
-            onCreate={() => {
-              setTypeDialogError(null);
-              setTypeDialog({ kind: "create" });
-            }}
-            onEdit={(type) => {
-              setTypeDialogError(null);
-              setTypeDialog({ kind: "edit", type });
-            }}
-            onDelete={(type) => void handleDeleteType(type)}
+            loading={entriesLoading}
+            error={entriesError != null ? translate("errors.generic") : null}
+            filterLabel={filterLabel}
+            onSelect={(id) => void handleSelectEntry(id)}
+            onCreate={() => void openCreateEntryDialog()}
           />
-
-          <KnowledgeTagList
-            tags={tags}
-            selectedTagId={selectedTagId}
+        }
+        right={
+          <KnowledgeEntryDetail
+            hasSelection={selectedEntryId !== null}
+            draft={draft}
+            dirty={dirty}
+            loading={entryLoading}
+            saving={saving}
+            error={formatEntryUiError(entryError, customFieldsBlockedReason)}
+            customFieldsBlockedReason={customFieldsBlockedReason}
+            customFieldDefinitions={customFieldDefinitions}
+            entryTypeIsBuiltin={entryTypeIsBuiltin}
             projectWritable={projectWritable}
-            loading={tagsLoading}
-            error={tagsError != null ? translate("errors.generic") : null}
-            onSelect={(id) => void handleSelectTag(id)}
-            onCreate={() => {
-              setTagDialogError(null);
-              setTagDialog({ kind: "create" });
-            }}
-            onRename={(tag) => {
-              setTagDialogError(null);
-              setTagDialog({ kind: "rename", tag });
-            }}
-            onDelete={(tag) => void handleDeleteTag(tag)}
-            onRetry={() => void refreshTags()}
+            editorFrozen={editorFrozen}
+            entryTags={entryTags}
+            availableTags={availableTags}
+            entryTagsLoading={entryTagsLoading}
+            entryTagsError={
+              entryTagsError != null ? translate("errors.generic") : null
+            }
+            entryTagBusy={entryTagBusy}
+            relationshipRows={relationshipRows}
+            relationshipsLoading={relationshipsLoading}
+            relationshipsError={
+              relationshipsError != null ? translate("errors.generic") : null
+            }
+            relationshipBusy={relationshipBusy}
+            onChange={handleDraftChange}
+            onSave={() => void flushSave()}
+            onDelete={() => void handleDeleteEntry()}
+            onAttachTag={(tagId) => void handleAttachTag(tagId)}
+            onDetachTag={(tagId) => void handleDetachTag(tagId)}
+            onAddEntryRelationship={openCreateEntryRelationship}
+            onAddChapterRelationship={openCreateChapterRelationship}
+            onEditRelationship={openEditRelationship}
+            onDeleteRelationship={(row) => void handleDeleteRelationship(row)}
           />
-        </div>
-
-        <KnowledgeEntryList
-          entries={entries}
-          selectedEntryId={selectedEntryId}
-          projectWritable={projectWritable}
-          loading={entriesLoading}
-          error={entriesError != null ? translate("errors.generic") : null}
-          filterLabel={filterLabel}
-          onSelect={(id) => void handleSelectEntry(id)}
-          onCreate={() => void openCreateEntryDialog()}
-        />
-
-        <KnowledgeEntryDetail
-          hasSelection={selectedEntryId !== null}
-          draft={draft}
-          dirty={dirty}
-          loading={entryLoading}
-          saving={saving}
-          error={formatEntryUiError(entryError, customFieldsBlockedReason)}
-          customFieldsBlockedReason={customFieldsBlockedReason}
-          customFieldDefinitions={customFieldDefinitions}
-          entryTypeIsBuiltin={entryTypeIsBuiltin}
-          projectWritable={projectWritable}
-          editorFrozen={editorFrozen}
-          entryTags={entryTags}
-          availableTags={availableTags}
-          entryTagsLoading={entryTagsLoading}
-          entryTagsError={entryTagsError != null ? translate("errors.generic") : null}
-          entryTagBusy={entryTagBusy}
-          relationshipRows={relationshipRows}
-          relationshipsLoading={relationshipsLoading}
-          relationshipsError={relationshipsError != null ? translate("errors.generic") : null}
-          relationshipBusy={relationshipBusy}
-          onChange={handleDraftChange}
-          onSave={() => void flushSave()}
-          onDelete={() => void handleDeleteEntry()}
-          onAttachTag={(tagId) => void handleAttachTag(tagId)}
-          onDetachTag={(tagId) => void handleDetachTag(tagId)}
-          onAddEntryRelationship={openCreateEntryRelationship}
-          onAddChapterRelationship={openCreateChapterRelationship}
-          onEditRelationship={openEditRelationship}
-          onDeleteRelationship={(row) => void handleDeleteRelationship(row)}
-        />
-      </div>
+        }
+      />
 
       {typeDialog.kind !== "closed" ? (
         <KnowledgeTypeFormDialog

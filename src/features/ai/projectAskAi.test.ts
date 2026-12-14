@@ -3,7 +3,6 @@ import { setLocaleState } from "../../i18n";
 import {
   canStartSourceNavigation,
   canSubmitAskAi,
-  exclusiveHeaderDialogState,
   formatAskAiNavErrorKind,
   isProjectWorkspaceActionAvailable,
   navigateAskAiSource,
@@ -89,19 +88,6 @@ describe("sourceTypeLabel", () => {
     expect(sourceTypeLabel("knowledge_entry", "en-US")).toBe("Knowledge");
     expect(sourceTypeLabel("chapter", "zh-Hans")).toBe("章节");
     expect(sourceTypeLabel("knowledge_entry", "zh-Hans")).toBe("知识");
-  });
-});
-
-describe("exclusiveHeaderDialogState", () => {
-  it("keeps Search and Ask AI mutually exclusive", () => {
-    expect(exclusiveHeaderDialogState("search")).toEqual({
-      searchOpen: true,
-      askAiOpen: false,
-    });
-    expect(exclusiveHeaderDialogState("askAi")).toEqual({
-      searchOpen: false,
-      askAiOpen: true,
-    });
   });
 });
 

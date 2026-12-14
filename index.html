@@ -2,9 +2,17 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/tauri.svg" />
+    <link rel="icon" type="image/png" href="/opalus-mark.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>OPALUS</title>
+    <!-- Match Cream Gallery before CSS/JS load (reduces WebView2 white FOUC). -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #f3ebe0;
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

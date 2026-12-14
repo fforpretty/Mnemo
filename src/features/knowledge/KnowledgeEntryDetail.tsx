@@ -1,6 +1,12 @@
+import {
+  useCallback,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
-import { PageHeader } from "../../components/PageHeader";
 import { useT } from "../../i18n";
 import {
   formatCustomFieldsBlockReason,
@@ -22,6 +28,86 @@ import {
   textInputToDraftValue,
 } from "./knowledgeEntryCustomFieldInputs";
 import type { KnowledgeField } from "./knowledgeSchema";
+
+const PANE_HEIGHTS_KEY = "opalus.knowledge.entry-pane-heights.v1";
+const DEFAULT_BODY_HEIGHT = 320;
+const DEFAULT_TAGS_HEIGHT = 140;
+const DEFAULT_RELS_HEIGHT = 180;
+const MIN_BODY_HEIGHT = 160;
+const MIN_TAGS_HEIGHT = 96;
+const MIN_RELS_HEIGHT = 96;
+
+type PaneHeights = {
+  body: number;
+  tags: number;
+  relationships: number;
+};
+
+function readPaneHeights(): PaneHeights {
+  try {
+    const raw = localStorage.getItem(PANE_HEIGHTS_KEY);
+    if (!raw) {
+      return {
+        body: DEFAULT_BODY_HEIGHT,
+        tags: DEFAULT_TAGS_HEIGHT,
+        relationships: DEFAULT_RELS_HEIGHT,
+      };
+    }
+    const parsed = JSON.parse(raw) as Partial<PaneHeights>;
+    return {
+      body: clampPaneHeight(
+        typeof parsed.body === "number" ? parsed.body : DEFAULT_BODY_HEIGHT,
+        MIN_BODY_HEIGHT,
+      ),
+      tags: clampPaneHeight(
+        typeof parsed.tags === "number" ? parsed.tags : DEFAULT_TAGS_HEIGHT,
+        MIN_TAGS_HEIGHT,
+      ),
+      relationships: clampPaneHeight(
+        typeof parsed.relationships === "number"
+          ? parsed.relationships
+          : DEFAULT_RELS_HEIGHT,
+        MIN_RELS_HEIGHT,
+      ),
+    };
+  } catch {
+    return {
+      body: DEFAULT_BODY_HEIGHT,
+      tags: DEFAULT_TAGS_HEIGHT,
+      relationships: DEFAULT_RELS_HEIGHT,
+    };
+  }
+}
+
+function clampPaneHeight(value: number, min: number): number {
+  if (!Number.isFinite(value)) {
+    return min;
+  }
+  return Math.max(min, value);
+}
+
+function persistPaneHeights(next: PaneHeights): void {
+  try {
+    localStorage.setItem(PANE_HEIGHTS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore quota / private-mode failures.
+  }
+}
+
+function redistributePair(
+  first: number,
+  second: number,
+  delta: number,
+  minFirst: number,
+  minSecond: number,
+): { first: number; second: number } {
+  const total = first + second;
+  const nextFirst = Math.min(
+    total - minSecond,
+    Math.max(minFirst, first + delta),
+  );
+  return { first: nextFirst, second: total - nextFirst };
+}
 
 export type KnowledgeEntryDraft = {
   name: string;
@@ -150,6 +236,142 @@ export function KnowledgeEntryDetail({
     customFieldsBlocked,
     typeIsBuiltin: entryTypeIsBuiltin,
   });
+  const [paneHeights, setPaneHeights] = useState<PaneHeights>(() =>
+    readPaneHeights(),
+  );
+  const paneDragRef = useRef<{
+    side: "body-tags" | "tags-rels";
+    startY: number;
+    startBody: number;
+    startTags: number;
+    startRels: number;
+  } | null>(null);
+
+  const commitPaneHeights = useCallback(
+    (next: PaneHeights, shouldPersist: boolean) => {
+      setPaneHeights(next);
+      if (shouldPersist) {
+        persistPaneHeights(next);
+      }
+    },
+    [],
+  );
+
+  function onPaneHandlePointerDown(
+    side: "body-tags" | "tags-rels",
+    event: ReactPointerEvent<HTMLDivElement>,
+  ) {
+    if (event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    paneDragRef.current = {
+      side,
+      startY: event.clientY,
+      startBody: paneHeights.body,
+      startTags: paneHeights.tags,
+      startRels: paneHeights.relationships,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    document.body.classList.add("is-resizing-meta-split");
+  }
+
+  function onPaneHandlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = paneDragRef.current;
+    if (!drag) {
+      return;
+    }
+    const delta = event.clientY - drag.startY;
+    if (drag.side === "body-tags") {
+      const pair = redistributePair(
+        drag.startBody,
+        drag.startTags,
+        delta,
+        MIN_BODY_HEIGHT,
+        MIN_TAGS_HEIGHT,
+      );
+      commitPaneHeights(
+        {
+          body: pair.first,
+          tags: pair.second,
+          relationships: drag.startRels,
+        },
+        false,
+      );
+      return;
+    }
+    const pair = redistributePair(
+      drag.startTags,
+      drag.startRels,
+      delta,
+      MIN_TAGS_HEIGHT,
+      MIN_RELS_HEIGHT,
+    );
+    commitPaneHeights(
+      {
+        body: drag.startBody,
+        tags: pair.first,
+        relationships: pair.second,
+      },
+      false,
+    );
+  }
+
+  function onPaneHandlePointerUp(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!paneDragRef.current) {
+      return;
+    }
+    paneDragRef.current = null;
+    document.body.classList.remove("is-resizing-meta-split");
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      // Capture may already be released.
+    }
+    setPaneHeights((prev) => {
+      persistPaneHeights(prev);
+      return prev;
+    });
+  }
+
+  function nudgePanePair(
+    side: "body-tags" | "tags-rels",
+    delta: number,
+  ): void {
+    if (side === "body-tags") {
+      const pair = redistributePair(
+        paneHeights.body,
+        paneHeights.tags,
+        delta,
+        MIN_BODY_HEIGHT,
+        MIN_TAGS_HEIGHT,
+      );
+      commitPaneHeights(
+        {
+          body: pair.first,
+          tags: pair.second,
+          relationships: paneHeights.relationships,
+        },
+        true,
+      );
+      return;
+    }
+    const pair = redistributePair(
+      paneHeights.tags,
+      paneHeights.relationships,
+      delta,
+      MIN_TAGS_HEIGHT,
+      MIN_RELS_HEIGHT,
+    );
+    commitPaneHeights(
+      {
+        body: paneHeights.body,
+        tags: pair.first,
+        relationships: pair.second,
+      },
+      true,
+    );
+  }
 
   function patchCustomField(key: string, value: unknown) {
     if (!draft) {
@@ -169,17 +391,21 @@ export function KnowledgeEntryDetail({
       className="panel panel--detail"
       aria-label={t("knowledge.workspace.aria.detail")}
     >
-      <div className="panel-toolbar">
-        <PageHeader
-          title={t("knowledge.entries.detail")}
-          description={
-            hasSelection
-              ? dirty
+      <div className="rail-toolbar editor-header">
+        <div className="rail-toolbar__lead">
+          <h3 className="editor-title">
+            {hasSelection
+              ? draft?.name || t("knowledge.entries.detail")
+              : t("knowledge.entries.detail")}
+          </h3>
+          {hasSelection ? (
+            <span className="rail-meta">
+              {dirty
                 ? t("knowledge.entries.unsaved")
-                : t("knowledge.entries.saved")
-              : undefined
-          }
-        />
+                : t("knowledge.entries.saved")}
+            </span>
+          ) : null}
+        </div>
         {hasSelection ? (
           <div className="editor-header__actions">
             <button
@@ -225,7 +451,15 @@ export function KnowledgeEntryDetail({
       ) : null}
 
       {hasSelection && draft && !loading ? (
-        <div className="form-stack knowledge-entry-detail">
+        <div className="knowledge-entry-detail knowledge-entry-detail--split">
+          <div
+            className="form-stack knowledge-entry-body"
+            style={
+              {
+                "--knowledge-pane-height": `${paneHeights.body}px`,
+              } as CSSProperties
+            }
+          >
           <label className="field">
             <span>{t("common.name")}</span>
             <input
@@ -243,13 +477,12 @@ export function KnowledgeEntryDetail({
             />
           </label>
 
-          <label className="field">
+          <label className="field knowledge-entry-body__content-field">
             <span>{t("knowledge.entries.content")}</span>
             <textarea
               className="knowledge-entry-detail__content"
               value={draft.content}
               disabled={fieldsLocked}
-              rows={16}
               onChange={(event) => onChange({ content: event.target.value })}
             />
           </label>
@@ -344,10 +577,39 @@ export function KnowledgeEntryDetail({
               </div>
             </div>
           ) : null}
+          </div>
+
+          <div
+            className="knowledge-entry-meta-split__handle"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label={t("knowledge.split.resizeBodyTags")}
+            tabIndex={0}
+            onPointerDown={(event) =>
+              onPaneHandlePointerDown("body-tags", event)
+            }
+            onPointerMove={onPaneHandlePointerMove}
+            onPointerUp={onPaneHandlePointerUp}
+            onPointerCancel={onPaneHandlePointerUp}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+                event.preventDefault();
+                nudgePanePair(
+                  "body-tags",
+                  event.key === "ArrowDown" ? 16 : -16,
+                );
+              }
+            }}
+          />
 
           <div
             className="knowledge-entry-tags"
             aria-label={t("knowledge.tags.onEntry.aria")}
+            style={
+              {
+                "--knowledge-pane-height": `${paneHeights.tags}px`,
+              } as CSSProperties
+            }
           >
             <div className="knowledge-entry-tags__header">
               <span className="field__label">{t("knowledge.tags.title")}</span>
@@ -424,8 +686,36 @@ export function KnowledgeEntryDetail({
           </div>
 
           <div
+            className="knowledge-entry-meta-split__handle"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label={t("knowledge.split.resizeTagsRelationships")}
+            tabIndex={0}
+            onPointerDown={(event) =>
+              onPaneHandlePointerDown("tags-rels", event)
+            }
+            onPointerMove={onPaneHandlePointerMove}
+            onPointerUp={onPaneHandlePointerUp}
+            onPointerCancel={onPaneHandlePointerUp}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+                event.preventDefault();
+                nudgePanePair(
+                  "tags-rels",
+                  event.key === "ArrowDown" ? 16 : -16,
+                );
+              }
+            }}
+          />
+
+          <div
             className="knowledge-entry-relationships"
             aria-label={t("knowledge.relationships.aria")}
+            style={
+              {
+                "--knowledge-pane-height": `${paneHeights.relationships}px`,
+              } as CSSProperties
+            }
           >
             <div className="knowledge-entry-relationships__header">
               <span className="field__label">

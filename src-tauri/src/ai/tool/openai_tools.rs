@@ -271,7 +271,7 @@ mod tests {
         let decls = reg.provider_callable_declarations();
         let tools = declarations_to_openai_tools(&decls);
         let arr = tools.as_array().unwrap();
-        assert_eq!(arr.len(), 7);
+        assert_eq!(arr.len(), 8);
         let first = &arr[0];
         assert_eq!(first["type"], "function");
         assert!(first["function"]["name"].is_string());

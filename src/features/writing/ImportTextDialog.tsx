@@ -82,7 +82,7 @@ export function ImportTextDialog({
       filters: [
         {
           name: t("writing.import.fileFilter"),
-          extensions: ["txt", "md", "markdown", "docx"],
+          extensions: ["txt", "md", "markdown", "docx", "pdf"],
         },
       ],
     });

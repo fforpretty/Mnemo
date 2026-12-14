@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { save } from "@tauri-apps/plugin-dialog";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
@@ -11,6 +12,10 @@ import {
   previewDeleteChapter,
   updateChapter,
 } from "../../services/chapters";
+import {
+  exportChapterPdf,
+  exportProjectPdf,
+} from "../../services/exportPdf";
 import {
   createVolume,
   deleteVolume,
@@ -98,6 +103,7 @@ export function VolumeChapterTree({
   const [collapsedChapters, setCollapsedChapters] = useState<Record<string, boolean>>({});
   const [volumeDialog, setVolumeDialog] = useState<VolumeDialog>({ kind: "closed" });
   const [chapterDialog, setChapterDialog] = useState<ChapterDialog>({ kind: "closed" });
+  const [exportBusy, setExportBusy] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<DeleteConfirm>({
     kind: "closed",
@@ -126,6 +132,56 @@ export function VolumeChapterTree({
   useEffect(() => {
     void refresh();
   }, [refresh, reloadToken]);
+
+  async function runExportProject() {
+    setError(null);
+    setExportBusy(true);
+    try {
+      const path = await save({
+        title: translate("writing.export.dialogTitle"),
+        filters: [
+          {
+            name: translate("writing.export.fileFilter"),
+            extensions: ["pdf"],
+          },
+        ],
+        defaultPath: `${translate("writing.export.defaultName")}.pdf`,
+      });
+      if (path === null) {
+        return;
+      }
+      await exportProjectPdf(projectId, path);
+    } catch {
+      setError(translate("writing.export.failed"));
+    } finally {
+      setExportBusy(false);
+    }
+  }
+
+  async function runExportChapter(chapter: ChapterSummary) {
+    setError(null);
+    setExportBusy(true);
+    try {
+      const path = await save({
+        title: translate("writing.export.dialogTitle"),
+        filters: [
+          {
+            name: translate("writing.export.fileFilter"),
+            extensions: ["pdf"],
+          },
+        ],
+        defaultPath: `${chapter.title || translate("writing.export.defaultName")}.pdf`,
+      });
+      if (path === null) {
+        return;
+      }
+      await exportChapterPdf(chapter.id, path);
+    } catch {
+      setError(translate("writing.export.failed"));
+    } finally {
+      setExportBusy(false);
+    }
+  }
 
   const chaptersByParent = useMemo(() => {
     const map = new Map<string, ChapterSummary[]>();
@@ -316,67 +372,85 @@ export function VolumeChapterTree({
               <button
                 type="button"
                 className="icon-button"
-                title={translate("writing.tree.moveUp")}
-                aria-label={translate("writing.tree.moveUp")}
-                onClick={() =>
-                  void moveChapter(chapter.id, "up")
-                    .then(refresh)
-                    .catch(() => setError(t("errors.generic", getLocale())))
-                }
+                title={translate("writing.export.chapter")}
+                aria-label={translate("writing.export.chapter")}
+                disabled={exportBusy || draftBusy}
+                onClick={() => void runExportChapter(chapter)}
               >
-                <Icon name="arrowUp" size={14} />
+                <Icon name="download" size={14} />
               </button>
-              <button
-                type="button"
-                className="icon-button"
-                title={translate("writing.tree.moveDown")}
-                aria-label={translate("writing.tree.moveDown")}
-                onClick={() =>
-                  void moveChapter(chapter.id, "down")
-                    .then(refresh)
-                    .catch(() => setError(t("errors.generic", getLocale())))
-                }
-              >
-                <Icon name="arrowDown" size={14} />
-              </button>
-              <button
-                type="button"
-                className="icon-button"
-                title={translate("writing.tree.addChild")}
-                aria-label={translate("writing.tree.addChild")}
-                onClick={() => {
-                  setDialogError(null);
-                  setChapterDialog({
-                    kind: "create",
-                    volumeId,
-                    parentId: chapter.id,
-                    context: { type: "child", title: chapter.title },
-                  });
-                }}
-              >
-                <Icon name="plus" size={14} />
-              </button>
-              <button
-                type="button"
-                className="icon-button"
-                title={translate("writing.tree.rename")}
-                aria-label={translate("writing.tree.rename")}
-                onClick={() => {
-                  setDialogError(null);
-                  setChapterDialog({ kind: "edit", chapter });
-                }}
-              >
-                <Icon name="pencil" size={14} />
-              </button>
-              <button
-                type="button"
-                className="icon-button icon-button--danger"
-                title={translate("common.delete")}
-                aria-label={translate("common.delete")}
-                onClick={() => void requestDeleteChapter(chapter)}
-              >
-                <Icon name="trash" size={14} />
-              </button>
+              {projectWritable ? (
+                <>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    title={translate("writing.tree.moveUp")}
+                    aria-label={translate("writing.tree.moveUp")}
+                    onClick={() =>
+                      void moveChapter(chapter.id, "up")
+                        .then(refresh)
+                        .catch(() =>
+                          setError(t("errors.generic", getLocale())),
+                        )
+                    }
+                  >
+                    <Icon name="arrowUp" size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    title={translate("writing.tree.moveDown")}
+                    aria-label={translate("writing.tree.moveDown")}
+                    onClick={() =>
+                      void moveChapter(chapter.id, "down")
+                        .then(refresh)
+                        .catch(() =>
+                          setError(t("errors.generic", getLocale())),
+                        )
+                    }
+                  >
+                    <Icon name="arrowDown" size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    title={translate("writing.tree.addChild")}
+                    aria-label={translate("writing.tree.addChild")}
+                    onClick={() => {
+                      setDialogError(null);
+                      setChapterDialog({
+                        kind: "create",
+                        volumeId,
+                        parentId: chapter.id,
+                        context: { type: "child", title: chapter.title },
+                      });
+                    }}
+                  >
+                    <Icon name="plus" size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    title={translate("writing.tree.rename")}
+                    aria-label={translate("writing.tree.rename")}
+                    onClick={() => {
+                      setDialogError(null);
+                      setChapterDialog({ kind: "edit", chapter });
+                    }}
+                  >
+                    <Icon name="pencil" size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button icon-button--danger"
+                    title={translate("common.delete")}
+                    aria-label={translate("common.delete")}
+                    onClick={() => void requestDeleteChapter(chapter)}
+                  >
+                    <Icon name="trash" size={14} />
+                  </button>
+                </>
+              ) : null}
             </div>
           </div>
           {hasChildren && !collapsed
@@ -409,30 +483,45 @@ export function VolumeChapterTree({
     >
       <div className="rail-toolbar">
         <h3 className="rail-title">{translate("writing.tree.title")}</h3>
-        {projectWritable ? (
-          <div className="rail-toolbar__actions">
-            <button
-              type="button"
-              className="button--ghost button--sm"
-              disabled={draftBusy || volumes.length === 0}
-              onClick={() => setImportOpen(true)}
-            >
-              {translate("writing.import.action")}
-            </button>
-            <button
-              type="button"
-              className="button--ghost button--sm"
-              disabled={draftBusy}
-              onClick={() => {
-                setDialogError(null);
-                setVolumeDialog({ kind: "create" });
-              }}
-            >
-              <Icon name="plus" size={14} />
-              {translate("writing.tree.newVolume")}
-            </button>
-          </div>
-        ) : null}
+        <div className="rail-toolbar__actions">
+          <button
+            type="button"
+            className="icon-button"
+            disabled={exportBusy || draftBusy || chapters.length === 0}
+            title={translate("writing.export.project")}
+            aria-label={translate("writing.export.project")}
+            onClick={() => void runExportProject()}
+          >
+            <Icon name="download" size={15} />
+          </button>
+          {projectWritable ? (
+            <>
+              <button
+                type="button"
+                className="icon-button"
+                disabled={draftBusy || volumes.length === 0}
+                title={translate("writing.import.action")}
+                aria-label={translate("writing.import.action")}
+                onClick={() => setImportOpen(true)}
+              >
+                <Icon name="upload" size={15} />
+              </button>
+              <button
+                type="button"
+                className="icon-button"
+                disabled={draftBusy}
+                title={translate("writing.tree.newVolume")}
+                aria-label={translate("writing.tree.newVolume")}
+                onClick={() => {
+                  setDialogError(null);
+                  setVolumeDialog({ kind: "create" });
+                }}
+              >
+                <Icon name="plus" size={15} />
+              </button>
+            </>
+          ) : null}
+        </div>
       </div>
 
       {loading ? (
@@ -472,76 +561,81 @@ export function VolumeChapterTree({
                 <span className="tree-label tree-label--volume">
                   {volume.title}
                 </span>
-                <div className="tree-actions">
-                  <button
-                    type="button"
-                    className="icon-button"
-                    title={translate("writing.tree.moveUp")}
-                    aria-label={translate("writing.tree.moveUp")}
-                    onClick={() =>
-                      void moveVolume(volume.id, "up")
-                        .then(refresh)
-                        .catch(() =>
-                          setError(t("errors.generic", getLocale())),
-                        )
-                    }
-                  >
-                    <Icon name="arrowUp" size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    title={translate("writing.tree.moveDown")}
-                    aria-label={translate("writing.tree.moveDown")}
-                    onClick={() =>
-                      void moveVolume(volume.id, "down")
-                        .then(refresh)
-                        .catch(() =>
-                          setError(t("errors.generic", getLocale())),
-                        )
-                    }
-                  >
-                    <Icon name="arrowDown" size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    title={translate("writing.tree.addChapter")}
-                    aria-label={translate("writing.tree.addChapter")}
-                    onClick={() => {
-                      setDialogError(null);
-                      setChapterDialog({
-                        kind: "create",
-                        volumeId: volume.id,
-                        parentId: null,
-                        context: { type: "root", volumeTitle: volume.title },
-                      });
-                    }}
-                  >
-                    <Icon name="plus" size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    title={translate("common.edit")}
-                    aria-label={translate("common.edit")}
-                    onClick={() => {
-                      setDialogError(null);
-                      setVolumeDialog({ kind: "edit", volume });
-                    }}
-                  >
-                    <Icon name="pencil" size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button icon-button--danger"
-                    title={translate("common.delete")}
-                    aria-label={translate("common.delete")}
-                    onClick={() => void requestDeleteVolume(volume)}
-                  >
-                    <Icon name="trash" size={14} />
-                  </button>
-                </div>
+                {projectWritable ? (
+                  <div className="tree-actions">
+                    <button
+                      type="button"
+                      className="icon-button"
+                      title={translate("writing.tree.moveUp")}
+                      aria-label={translate("writing.tree.moveUp")}
+                      onClick={() =>
+                        void moveVolume(volume.id, "up")
+                          .then(refresh)
+                          .catch(() =>
+                            setError(t("errors.generic", getLocale())),
+                          )
+                      }
+                    >
+                      <Icon name="arrowUp" size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      title={translate("writing.tree.moveDown")}
+                      aria-label={translate("writing.tree.moveDown")}
+                      onClick={() =>
+                        void moveVolume(volume.id, "down")
+                          .then(refresh)
+                          .catch(() =>
+                            setError(t("errors.generic", getLocale())),
+                          )
+                      }
+                    >
+                      <Icon name="arrowDown" size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      title={translate("writing.tree.addChapter")}
+                      aria-label={translate("writing.tree.addChapter")}
+                      onClick={() => {
+                        setDialogError(null);
+                        setChapterDialog({
+                          kind: "create",
+                          volumeId: volume.id,
+                          parentId: null,
+                          context: {
+                            type: "root",
+                            volumeTitle: volume.title,
+                          },
+                        });
+                      }}
+                    >
+                      <Icon name="plus" size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      title={translate("common.edit")}
+                      aria-label={translate("common.edit")}
+                      onClick={() => {
+                        setDialogError(null);
+                        setVolumeDialog({ kind: "edit", volume });
+                      }}
+                    >
+                      <Icon name="pencil" size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button icon-button--danger"
+                      title={translate("common.delete")}
+                      aria-label={translate("common.delete")}
+                      onClick={() => void requestDeleteVolume(volume)}
+                    >
+                      <Icon name="trash" size={14} />
+                    </button>
+                  </div>
+                ) : null}
               </div>
               {!collapsed ? (
                 <div className="tree-children">

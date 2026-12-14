@@ -42,11 +42,16 @@ This document lists capabilities that are **out of scope or unfinished today**. 
 ## Text import
 
 - Import targets **writing chapters** only (not knowledge entries).
-- Supported inputs: **.txt**, **.md** / **.markdown**, **.docx**, and paste. Other formats (epub, pdf, rtf, …) are out of scope.
-- **.docx** extraction is **lossy**: styles, images, tables, and complex layout are discarded; you get plain paragraph text.
+- Supported inputs: **.txt**, **.md** / **.markdown**, **.docx**, **.pdf**, and paste. Other formats (epub, rtf, …) are out of scope.
+- **.docx** / **.pdf** extraction is **lossy**: styles, images, tables, and complex layout are discarded; you get plain paragraph text. Some PDFs (scanned images, uncommon CJK encodings) may yield little or no text.
 - Size caps apply (about **5 MiB** raw / **500k** characters after parse). Oversized files are rejected.
 - Staged imports for Agent live **in memory** (about one hour TTL) and are cleared on app restart.
 - The Agent **cannot** read arbitrary filesystem paths; only content you staged via Import UI or Agent attach.
+
+## PDF export
+
+- Export is **plain-text oriented**: Markdown is lightly stripped; there is no full typesetting, images, or custom print CSS.
+- Glyphs depend on a Windows system font when one can be loaded; otherwise Latin builtin Helvetica is used and some CJK characters may be missing.
 
 ## Ask AI
 

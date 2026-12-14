@@ -74,9 +74,20 @@ Autosave lowers the chance of losing work; it is **not** a guarantee against cra
 With a writable project open in Writing:
 
 1. In the volume/chapter rail, choose **Import**.
-2. Pick a **.txt**, **.md**, or **.docx** file, or paste text into the Paste tab.
+2. Pick a **.txt**, **.md**, **.docx**, or **.pdf** file, or paste text into the Paste tab.
 3. Choose the target volume. Optionally split Markdown by `#` / `##` headings into multiple chapters.
 4. Review the preview, then confirm. OPALUS creates the chapter(s) and opens the first one when possible.
+
+PDF and Word imports keep **plain text only** (no layout, images, or styles).
+
+### Exporting to PDF
+
+In the volume/chapter rail:
+
+- **Export** writes the whole project (volumes and chapters in order) to a `.pdf` you choose.
+- On a chapter row, the download icon exports **that chapter** only.
+
+Export uses a system Chinese-capable font when available (for example SimHei / YaHei on Windows). Markdown markers are lightly stripped for readability; this is not a typeset print pipeline.
 
 The **Agent** panel is a Cursor-style multi-chat column: create or switch chats in the session list, then ask about any project (name it; no project “bind” step). You can **Attach file**, or paste a long block (about **500+** characters)—OPALUS stages that paste automatically. Ask the Agent to import into a project/volume; it must show a confirmation proposal before chapters are created. The Agent cannot open arbitrary disk paths—only dialog-selected or auto-staged pasted content.
 

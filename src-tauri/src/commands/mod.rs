@@ -4,6 +4,7 @@ pub mod ai_provider_configs;
 pub mod backup;
 pub mod chapters;
 pub mod db_lock;
+pub mod export;
 pub mod health;
 pub mod import;
 pub mod knowledge_entries;

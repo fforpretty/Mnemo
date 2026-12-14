@@ -526,9 +526,15 @@ export const AgentWorkspace = forwardRef<
                         multiple: false,
                         filters: [
                           {
-                            name: t("writing.import.fileFilter"),
-                            extensions: ["txt", "md", "markdown", "docx"],
-                          },
+                              name: t("writing.import.fileFilter"),
+                              extensions: [
+                                "txt",
+                                "md",
+                                "markdown",
+                                "docx",
+                                "pdf",
+                              ],
+                            },
                         ],
                       });
                       if (selected === null) {

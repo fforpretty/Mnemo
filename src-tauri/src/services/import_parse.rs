@@ -1,4 +1,4 @@
-//! Format parsers for chapter import (txt / md / docx).
+//! Format parsers for chapter import (txt / md / docx / pdf).
 
 use std::io::{Cursor, Read};
 use std::path::Path;
@@ -18,8 +18,9 @@ pub fn detect_format(path: &Path) -> Result<&'static str, AppError> {
         "txt" => Ok("txt"),
         "md" | "markdown" => Ok("md"),
         "docx" => Ok("docx"),
+        "pdf" => Ok("pdf"),
         other => Err(AppError::Validation(format!(
-            "unsupported import format: .{other} (use .txt, .md, or .docx)"
+            "unsupported import format: .{other} (use .txt, .md, .docx, or .pdf)"
         ))),
     }
 }
@@ -33,6 +34,7 @@ pub fn parse_bytes(format: &str, bytes: &[u8]) -> Result<String, AppError> {
     let text = match format {
         "txt" | "md" => decode_utf8(bytes)?,
         "docx" => extract_docx_text(bytes)?,
+        "pdf" => extract_pdf_text(bytes)?,
         other => {
             return Err(AppError::Validation(format!(
                 "unsupported import format: {other}"
@@ -74,6 +76,19 @@ fn enforce_char_cap(text: &str) -> Result<(), AppError> {
 
 fn normalize_newlines(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// Lossy PDF → plain text via pdf-extract (layout/images discarded).
+fn extract_pdf_text(bytes: &[u8]) -> Result<String, AppError> {
+    let text = pdf_extract::extract_text_from_mem(bytes).map_err(|err| {
+        AppError::Validation(format!("could not extract text from PDF: {err}"))
+    })?;
+    if text.trim().is_empty() {
+        return Err(AppError::Validation(
+            "PDF contained no extractable text".to_string(),
+        ));
+    }
+    Ok(text)
 }
 
 /// Lossy DOCX → plain text: concatenate `w:t` runs; paragraph breaks on `w:p`.
@@ -176,6 +191,29 @@ mod tests {
         assert_eq!(detect_format(Path::new("a.TXT")).unwrap(), "txt");
         assert_eq!(detect_format(Path::new("a.markdown")).unwrap(), "md");
         assert_eq!(detect_format(Path::new("a.docx")).unwrap(), "docx");
-        assert!(detect_format(Path::new("a.pdf")).is_err());
+        assert_eq!(detect_format(Path::new("a.pdf")).unwrap(), "pdf");
+        assert!(detect_format(Path::new("a.epub")).is_err());
+    }
+
+    #[test]
+    fn extract_printpdf_roundtrip_latin() {
+        use printpdf::{BuiltinFont, Mm, PdfDocument};
+        use std::io::{BufWriter, Cursor};
+
+        let (doc, page, layer) = PdfDocument::new("t", Mm(210.0), Mm(297.0), "Layer 1");
+        let font = doc.add_builtin_font(BuiltinFont::Helvetica).unwrap();
+        doc.get_page(page)
+            .get_layer(layer)
+            .use_text("HelloPDF", 14.0, Mm(20.0), Mm(270.0), &font);
+        let mut cursor = Cursor::new(Vec::new());
+        {
+            let mut writer = BufWriter::new(&mut cursor);
+            doc.save(&mut writer).unwrap();
+        }
+        let text = extract_pdf_text(cursor.get_ref()).unwrap();
+        assert!(
+            text.to_ascii_lowercase().contains("hellopdf"),
+            "got: {text:?}"
+        );
     }
 }

@@ -2,6 +2,7 @@ pub mod ai_provider_config_service;
 pub mod backup_service;
 pub mod chapter_service;
 pub mod credential_store;
+pub mod export_pdf;
 pub mod import_parse;
 pub mod import_service;
 pub mod import_staging;

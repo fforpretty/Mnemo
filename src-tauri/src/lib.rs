@@ -58,6 +58,8 @@ pub fn run() {
             commands::import::import_preview_plan,
             commands::import::import_apply,
             commands::import::import_discard,
+            commands::export::export_project_pdf,
+            commands::export::export_chapter_pdf,
             commands::backup::backup_database,
             commands::restore::restore_database,
             commands::ai::ask_ai_about_project,

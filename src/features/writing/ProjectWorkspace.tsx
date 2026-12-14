@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
+import { subscribeAgentDataChanged } from "../agent/agentDataChanged";
 import { getLocale, t, useT } from "../../i18n";
 import { listChapters } from "../../services/chapters";
 import { formatProjectStatus, type Project } from "../../types/project";
@@ -90,6 +91,19 @@ export function ProjectWorkspace({
   );
 
   useEffect(() => subscribeEditorFrozen(setEditorFrozen), []);
+
+  useEffect(() => {
+    return subscribeAgentDataChanged((detail) => {
+      if (
+        detail.projectId != null &&
+        detail.projectId !== "" &&
+        detail.projectId !== project.id
+      ) {
+        return;
+      }
+      setOutlineTick((value) => value + 1);
+    });
+  }, [project.id]);
 
   const commitSelectChapter = useCallback((chapter: ChapterSummary | null) => {
     setSelectedChapter(chapter);

@@ -372,13 +372,13 @@ OPALUS 1.0 — A usable open-source novel writing and knowledge workspace.
 
 ### 7-E — Read-only Agent Runtime
 
-**Status:** Complete. Implemented in `src-tauri/src/ai/agent/` (Runtime, ToolRegistry, PolicyEngine, in-memory Global Session/Journal, budgets, cancel/abandon). Unbound sessions can only use global metadata tools.
+**Status:** Complete. Implemented in `src-tauri/src/ai/agent/` (Runtime, ToolRegistry, PolicyEngine, in-memory Global Session/Journal, budgets, cancel/abandon). Unbound sessions may use global metadata tools and project-content tools with an explicit `project_id`.
 
-**Goal:** AgentRuntime + ToolRegistry + PolicyEngine (SAFE tools: **global metadata** always; **project content** only when bound) + in-memory **Global** Session/Task/Journal with optional `bound_project_id`; budgets; cancel/abandon rules; DB lock not held across HTTP. Design true Global Context LLM dialogue here (not in 7-C).
+**Goal:** AgentRuntime + ToolRegistry + PolicyEngine (SAFE tools: **global metadata** always; **project content** with explicit `project_id`, focus-locked when bound) + in-memory **Global** Session/Task/Journal with optional `bound_project_id`; budgets; cancel/abandon rules; DB lock not held across HTTP. Design true Global Context LLM dialogue here (not in 7-C).
 
 **Prerequisites:** 7-D; Agent Workspace can host transcript (7-C recommended in parallel or just before).
 
-**Done when:** Multi-turn SAFE tool use answers questions with journal visibility; unbound cannot call project-content tools; materials cannot grant tools or set bound project; no business row mutations from Agent.
+**Done when:** Multi-turn SAFE tool use answers questions with journal visibility; unbound project-content calls require explicit `project_id` (no invented default); materials cannot grant tools or set bound project; no business row mutations from Agent without Proposal (WRITE/DANGER in later slices).
 
 **Non-goals:** WRITE/DANGER; session SQLite persistence; streaming (optional later).
 

@@ -69,6 +69,17 @@ Logs (when file logging starts) usually go under Local AppData, for example:
 
 Autosave lowers the chance of losing work; it is **not** a guarantee against crash or forced quit before the last save finishes. For important edits, use **Ctrl+S** and wait for a successful save.
 
+### Importing text into chapters
+
+With a writable project open in Writing:
+
+1. In the volume/chapter rail, choose **Import**.
+2. Pick a **.txt**, **.md**, or **.docx** file, or paste text into the Paste tab.
+3. Choose the target volume. Optionally split Markdown by `#` / `##` headings into multiple chapters.
+4. Review the preview, then confirm. OPALUS creates the chapter(s) and opens the first one when possible.
+
+The **Agent** panel is a Cursor-style multi-chat column: create or switch chats in the session list, then ask about any project (name it; no project “bind” step). You can **Attach file**, or paste a long block (about **500+** characters)—OPALUS stages that paste automatically. Ask the Agent to import into a project/volume; it must show a confirmation proposal before chapters are created. The Agent cannot open arbitrary disk paths—only dialog-selected or auto-staged pasted content.
+
 Word-count and progress dashboards are **not** finished product features yet.
 
 ---

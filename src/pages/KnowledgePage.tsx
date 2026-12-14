@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { subscribeAgentDataChanged } from "../features/agent/agentDataChanged";
 import { notifyAppAfterProjectListAction } from "../features/agent/projectDeletedNotify";
 import { notifyAppAfterProjectNotFound } from "../features/agent/projectNotFoundNotify";
 import { KnowledgeWorkspace } from "../features/knowledge/KnowledgeWorkspace";
@@ -114,6 +115,30 @@ export function KnowledgePage({
   useEffect(() => {
     void refreshProjects();
   }, [refreshProjects]);
+
+  useEffect(() => {
+    return subscribeAgentDataChanged(() => {
+      void refreshProjects();
+      if (view.kind !== "workspace") {
+        return;
+      }
+      const projectId = view.projectId;
+      void getProject(projectId)
+        .then((project) => {
+          setWorkspaceProject(project);
+          setActionError(null);
+        })
+        .catch((error) => {
+          setActionError(error);
+          setView({ kind: "list" });
+          notifyAppAfterProjectNotFound({
+            error,
+            projectId,
+            onProjectNotFound: onProjectNotFoundRef.current,
+          });
+        });
+    });
+  }, [refreshProjects, view]);
 
   useEffect(() => {
     if (view.kind !== "workspace") {

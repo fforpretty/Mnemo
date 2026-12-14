@@ -39,10 +39,19 @@ This document lists capabilities that are **out of scope or unfinished today**. 
 - The search UI is **query-only** for the current project. **Type and tag filters are not available in the UI** (even if related APIs exist for other callers).
 - Results are capped (about **100** merged hits). Search is not a full-text index product.
 
+## Text import
+
+- Import targets **writing chapters** only (not knowledge entries).
+- Supported inputs: **.txt**, **.md** / **.markdown**, **.docx**, and paste. Other formats (epub, pdf, rtf, …) are out of scope.
+- **.docx** extraction is **lossy**: styles, images, tables, and complex layout are discarded; you get plain paragraph text.
+- Size caps apply (about **5 MiB** raw / **500k** characters after parse). Oversized files are rejected.
+- Staged imports for Agent live **in memory** (about one hour TTL) and are cleared on app restart.
+- The Agent **cannot** read arbitrary filesystem paths; only content you staged via Import UI or Agent attach.
+
 ## Ask AI
 
 - Ask AI is **read-only Q&A**. It does **not** write back into chapters or knowledge entries and does **not** automatically modify your drafts.
-- The **Agent** can *propose* changes (tags, knowledge metadata, chapter bodies) and dangerous operations (deletes), but **nothing is applied without your explicit confirmation**. Chapter-body edits show a before/after diff and fail closed if the chapter changed since the proposal (no overwriting newer edits). The ask path itself never writes.
+- The **Agent** can *propose* changes (tags, knowledge metadata, chapter bodies, staged imports) and dangerous operations (deletes), but **nothing is applied without your explicit confirmation**. Chapter-body edits show a before/after diff and fail closed if the chapter changed since the proposal (no overwriting newer edits). The ask path itself never writes. Multi-chat sessions are local SQLite rows; Restore clears them.
 - Context is built from **persisted** project content only. **Unsaved editor drafts are not included.**
 - There is **no conversation history** and **no streaming** responses in the current UI.
 - Ask AI needs a configured OpenAI-compatible provider. Remote providers require network access. OPALUS itself does not ship a local model runtime.

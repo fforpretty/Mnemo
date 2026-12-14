@@ -166,6 +166,31 @@ pub fn default_safe_declarations() -> Vec<ToolDeclaration> {
             scope_class: ScopeClass::ProjectContent,
             requires_project: true,
         },
+        ToolDeclaration {
+            id: ToolId::new("get_staged_import_summary"),
+            name: "get_staged_import_summary".into(),
+            description: "Summarize a user-staged text import (from the Import UI or Agent attach). Returns label, char count, and chapter preview titles — not the full body. Use before apply_staged_import.".into(),
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "staged_import_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                    },
+                    "mode": {
+                        "type": "string",
+                        "enum": ["single", "split_md_headings"],
+                        "description": "Preview split mode. Default single (one chapter)."
+                    }
+                },
+                "required": ["staged_import_id"],
+                "additionalProperties": false
+            }),
+            risk_tier: RiskTier::Safe,
+            scope_class: ScopeClass::GlobalMetadata,
+            requires_project: false,
+        },
     ]
 }
 
@@ -221,7 +246,7 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
         ToolDeclaration {
             id: ToolId::new("create_project"),
             name: "create_project".into(),
-            description: "Create a new writing project (global WRITE; works without a bound project). Optionally seed a first volume + chapter with initial Markdown body. Requires user confirmation before it is applied.".into(),
+            description: "Create a new writing project (global WRITE; works without a bound project). Optionally seed a first volume and/or first chapter with Markdown body. A chapter is created only when chapter_title or chapter_content is set — volume_title alone does not invent an empty chapter. Requires user confirmation before it is applied.".into(),
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -240,18 +265,18 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 200,
-                        "description": "Optional first volume title. If any seed field is set, a volume is created (default Volume 1)."
+                        "description": "Optional first volume title. Creates a volume when set (or when a chapter seed is set; default Volume 1). Does not create a chapter by itself."
                     },
                     "chapter_title": {
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 200,
-                        "description": "Optional first chapter title. If any seed field is set, a chapter is created (default Chapter 1)."
+                        "description": "Optional first chapter title. When set (or when chapter_content is set), a chapter is created (default title Chapter 1 if only content is provided)."
                     },
                     "chapter_content": {
                         "type": "string",
                         "maxLength": 8000,
-                        "description": "Optional Markdown body for the first chapter."
+                        "description": "Optional Markdown body for the first chapter. Prefer passing chapter_title together with this field."
                     }
                 },
                 "required": ["name"],
@@ -260,6 +285,58 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
             risk_tier: RiskTier::Write,
             scope_class: ScopeClass::GlobalMetadata,
             requires_project: false,
+        },
+        // ——— WRITE: chapter create + staged import ———
+        ToolDeclaration {
+            id: ToolId::new("create_chapter"),
+            name: "create_chapter".into(),
+            description: "Create a chapter in a volume. Optional initial Markdown/plain body (max 32000 chars). For large drafts, stage via import and use apply_staged_import instead. Requires confirmation.".into(),
+            parameters: project_scoped_params(
+                json!({
+                    "volume_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                    "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+                    "content": {
+                        "type": "string",
+                        "maxLength": 32000,
+                        "description": "Optional initial chapter body."
+                    },
+                    "parent_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "description": "Optional parent chapter id."
+                    }
+                }),
+                &["volume_id", "title"],
+            ),
+            risk_tier: RiskTier::Write,
+            scope_class: ScopeClass::ProjectContent,
+            requires_project: true,
+        },
+        ToolDeclaration {
+            id: ToolId::new("apply_staged_import"),
+            name: "apply_staged_import".into(),
+            description: "Apply a staged text import into a volume as one or more chapters. Requires a staged_import_id from the user attach/import flow. Requires confirmation. Does not read arbitrary filesystem paths.".into(),
+            parameters: project_scoped_params(
+                json!({
+                    "staged_import_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                    "volume_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                    "mode": {
+                        "type": "string",
+                        "enum": ["single", "split_md_headings"],
+                        "description": "single = one chapter; split_md_headings = split on # / ##."
+                    },
+                    "title_overrides": {
+                        "type": "array",
+                        "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+                        "description": "Optional titles matching planned chapter count."
+                    }
+                }),
+                &["staged_import_id", "volume_id"],
+            ),
+            risk_tier: RiskTier::Write,
+            scope_class: ScopeClass::ProjectContent,
+            requires_project: true,
         },
         // ——— WRITE: tag family (7-F reference family) ———
         ToolDeclaration {
@@ -407,7 +484,7 @@ mod tests {
     #[test]
     fn default_registry_is_all_safe_and_unique() {
         let reg = build_default_safe_registry();
-        assert_eq!(reg.len(), 7);
+        assert_eq!(reg.len(), 8);
         for d in reg.iter() {
             assert_eq!(d.risk_tier, RiskTier::Safe);
         }
@@ -428,11 +505,15 @@ mod tests {
             reg.get_str("list_projects").unwrap().scope_class,
             ScopeClass::GlobalMetadata
         );
+        assert!(!reg
+            .get_str("get_staged_import_summary")
+            .unwrap()
+            .requires_project);
     }
 
     #[test]
     fn provider_callable_matches_all_default_safe() {
         let reg = build_default_safe_registry();
-        assert_eq!(reg.provider_callable_declarations().len(), 7);
+        assert_eq!(reg.provider_callable_declarations().len(), 8);
     }
 }

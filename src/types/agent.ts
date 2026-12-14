@@ -95,7 +95,8 @@ export type AgentProposalView = {
 export type AgentTaskSnapshot = {
   task_id: string;
   request_id: number;
-  bound_project_id: string | null;
+  session_id: string;
+  bound_project_id?: string | null;
   status: AgentTaskStatus;
   journal: AgentJournalEntry[];
   answer: string | null;
@@ -107,8 +108,15 @@ export type AgentTaskSnapshot = {
   pending_proposal: AgentProposalView | null;
 };
 
+export type AgentSessionSummary = {
+  id: string;
+  title: string;
+  updated_at: string;
+};
+
 export type PersistedAgentSession = {
-  bound_project_id: string | null;
+  id: string;
+  title: string;
   journal: AgentJournalEntry[];
   updated_at: string;
 };

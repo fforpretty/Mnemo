@@ -1,30 +1,31 @@
-//! In-memory Global Agent Session (Phase 7-E). No SQLite persistence.
+//! In-memory Agent chat session (multi-session; ADR multi-chat).
 
 use serde_json::Value;
 
 use super::types::JournalEntry;
 
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Clone)]
 pub struct AgentSession {
-    /// Trusted bind from the client task request (not model-writable).
-    pub bound_project_id: Option<String>,
+    pub id: String,
+    pub title: String,
     /// Working message list for the active/recent task (OpenAI-shaped Value messages).
     pub messages: Vec<Value>,
     pub journal: Vec<JournalEntry>,
 }
 
 impl AgentSession {
-    pub fn clear_for_restore(&mut self) {
-        self.bound_project_id = None;
-        self.messages.clear();
-        self.journal.clear();
+    pub fn new(id: String, title: String) -> Self {
+        Self {
+            id,
+            title,
+            messages: Vec::new(),
+            journal: Vec::new(),
+        }
     }
 
-    pub fn rebind(&mut self, bound_project_id: Option<String>) {
-        self.bound_project_id = bound_project_id;
-        // Working model context must not leak across binds.
-        // Display transcript (`journal`) is retained for Global Transcript (ADR-029).
+    pub fn clear_contents(&mut self) {
         self.messages.clear();
+        self.journal.clear();
     }
 }
 
@@ -34,29 +35,18 @@ mod tests {
     use crate::ai::agent::types::JournalEntry;
 
     #[test]
-    fn rebind_keeps_journal_clears_messages() {
-        let mut session = AgentSession::default();
-        session.bound_project_id = Some("a".into());
-        session.messages.push(serde_json::json!({"role":"user","content":"hi"}));
-        session.journal.push(JournalEntry::UserMessage {
-            text: "hi".into(),
-            bound_project_id: None,
-        });
-        session.rebind(Some("b".into()));
-        assert_eq!(session.bound_project_id.as_deref(), Some("b"));
-        assert!(session.messages.is_empty());
-        assert_eq!(session.journal.len(), 1);
-    }
-
-    #[test]
-    fn restore_clears_journal() {
-        let mut session = AgentSession::default();
+    fn clear_contents_empties_journal_and_messages() {
+        let mut session = AgentSession::new("s1".into(), "t".into());
+        session
+            .messages
+            .push(serde_json::json!({"role":"user","content":"hi"}));
         session.journal.push(JournalEntry::FinalAnswer {
             text: "bye".into(),
             bound_project_id: None,
         });
-        session.clear_for_restore();
+        session.clear_contents();
+        assert!(session.messages.is_empty());
         assert!(session.journal.is_empty());
-        assert!(session.bound_project_id.is_none());
+        assert_eq!(session.id, "s1");
     }
 }

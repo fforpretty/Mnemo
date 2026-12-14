@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { EmptyState } from "../components/EmptyState";
 import { PageHeader } from "../components/PageHeader";
+import { subscribeAgentDataChanged } from "../features/agent/agentDataChanged";
 import { useT } from "../i18n";
 import { listProjects } from "../services/projects";
 import {
@@ -36,39 +37,38 @@ export function HomePage({
   const [recentFailed, setRecentFailed] = useState(false);
   const [openingId, setOpeningId] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      setLoading(true);
-      setLoadFailed(false);
-      setRecentFailed(false);
-      const projectsResult = await listProjects()
-        .then((rows) => ({ ok: true as const, rows }))
-        .catch(() => ({ ok: false as const }));
-      const recentResult = await listRecentlyEdited(10)
-        .then((rows) => ({ ok: true as const, rows }))
-        .catch(() => ({ ok: false as const }));
-      if (cancelled) {
-        return;
-      }
-      if (projectsResult.ok) {
-        setProjects(projectsResult.rows.slice(0, 5));
-      } else {
-        setLoadFailed(true);
-        setProjects([]);
-      }
-      if (recentResult.ok) {
-        setRecentItems(recentResult.rows);
-      } else {
-        setRecentFailed(true);
-        setRecentItems([]);
-      }
-      setLoading(false);
-    })();
-    return () => {
-      cancelled = true;
-    };
+  const refreshHome = useCallback(async () => {
+    setLoading(true);
+    setLoadFailed(false);
+    setRecentFailed(false);
+    const projectsResult = await listProjects()
+      .then((rows) => ({ ok: true as const, rows }))
+      .catch(() => ({ ok: false as const }));
+    const recentResult = await listRecentlyEdited(10)
+      .then((rows) => ({ ok: true as const, rows }))
+      .catch(() => ({ ok: false as const }));
+    if (projectsResult.ok) {
+      setProjects(projectsResult.rows.slice(0, 5));
+    } else {
+      setLoadFailed(true);
+      setProjects([]);
+    }
+    if (recentResult.ok) {
+      setRecentItems(recentResult.rows);
+    } else {
+      setRecentFailed(true);
+      setRecentItems([]);
+    }
+    setLoading(false);
   }, []);
+
+  useEffect(() => {
+    void refreshHome();
+  }, [refreshHome]);
+
+  useEffect(() => subscribeAgentDataChanged(() => {
+    void refreshHome();
+  }), [refreshHome]);
 
   async function handleOpenRecent(item: RecentlyEditedItem) {
     if (openingId !== null) {

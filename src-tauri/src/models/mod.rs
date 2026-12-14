@@ -1,5 +1,6 @@
 pub mod ai_provider_config;
 pub mod chapter;
+pub mod import;
 pub mod knowledge_entry;
 pub mod knowledge_type;
 pub mod project;
@@ -15,6 +16,11 @@ pub use ai_provider_config::{
 pub use chapter::{
     Chapter, ChapterStatus, ChapterSummary, CreateChapterInput, SaveChapterContentInput,
     UpdateChapterInput,
+};
+pub use import::{
+    ImportApplyResult, ImportChapterPlanItem, ImportPreviewPlan, ImportSourceKind, ImportSplitMode,
+    StagedImportView, IMPORT_CREATE_CHAPTER_CONTENT_MAX, IMPORT_MAX_BYTES, IMPORT_MAX_CHARS,
+    IMPORT_PREVIEW_CHARS, IMPORT_STAGING_TTL_SECS,
 };
 pub use knowledge_entry::{
     CreateKnowledgeEntryInput, KnowledgeEntry, KnowledgeEntryDeletePreview, KnowledgeEntrySummary,

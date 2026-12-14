@@ -87,6 +87,9 @@ pub struct AgentSourceRef {
 pub struct AgentTaskSnapshot {
     pub task_id: String,
     pub request_id: i64,
+    pub session_id: String,
+    /// Deprecated: always null. Kept for frontend serde compatibility.
+    #[serde(default)]
     pub bound_project_id: Option<String>,
     pub status: AgentTaskStatus,
     pub journal: Vec<JournalEntry>,
@@ -104,6 +107,6 @@ pub struct AgentTaskSnapshot {
 #[derive(Debug, Clone, Deserialize)]
 pub struct StartAgentTaskInput {
     pub request_id: i64,
-    pub bound_project_id: Option<String>,
+    pub session_id: String,
     pub user_message: String,
 }

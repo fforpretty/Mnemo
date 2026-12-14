@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DialogBackdrop } from "../../components/DialogBackdrop";
 import { Icon } from "../../components/Icon";
+import { subscribeAgentDataChanged } from "../agent/agentDataChanged";
 import {
   getLocale,
   knowledgeTypeDisplayName,
@@ -696,6 +697,37 @@ export function KnowledgeWorkspace({
       onInitialEntryAppliedRef.current?.();
     })();
   }, [project.id, clearSelection, refreshTypes, refreshTags, refreshEntries]);
+
+  useEffect(() => {
+    return subscribeAgentDataChanged((detail) => {
+      if (
+        detail.projectId != null &&
+        detail.projectId !== "" &&
+        detail.projectId !== project.id
+      ) {
+        return;
+      }
+      void (async () => {
+        await refreshTypes();
+        await refreshTags();
+        await refreshEntries(
+          selectedTypeIdRef.current,
+          selectedTagIdRef.current,
+        );
+        if (selectedEntryIdRef.current) {
+          await refreshEntryTags(selectedEntryIdRef.current);
+          await refreshEntryRelationships(selectedEntryIdRef.current);
+        }
+      })();
+    });
+  }, [
+    project.id,
+    refreshTypes,
+    refreshTags,
+    refreshEntries,
+    refreshEntryTags,
+    refreshEntryRelationships,
+  ]);
 
   useEffect(() => {
     // Deep-link while already in this project workspace.

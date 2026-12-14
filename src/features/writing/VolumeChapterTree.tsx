@@ -26,6 +26,7 @@ import {
   type ChapterFormValues,
 } from "./ChapterFormDialog";
 import { isEditorDirty } from "./editorSession";
+import { ImportTextDialog } from "./ImportTextDialog";
 import {
   VolumeFormDialog,
   type VolumeFormValues,
@@ -97,6 +98,7 @@ export function VolumeChapterTree({
   const [collapsedChapters, setCollapsedChapters] = useState<Record<string, boolean>>({});
   const [volumeDialog, setVolumeDialog] = useState<VolumeDialog>({ kind: "closed" });
   const [chapterDialog, setChapterDialog] = useState<ChapterDialog>({ kind: "closed" });
+  const [importOpen, setImportOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<DeleteConfirm>({
     kind: "closed",
   });
@@ -408,18 +410,28 @@ export function VolumeChapterTree({
       <div className="rail-toolbar">
         <h3 className="rail-title">{translate("writing.tree.title")}</h3>
         {projectWritable ? (
-          <button
-            type="button"
-            className="button--ghost button--sm"
-            disabled={draftBusy}
-            onClick={() => {
-              setDialogError(null);
-              setVolumeDialog({ kind: "create" });
-            }}
-          >
-            <Icon name="plus" size={14} />
-            {translate("writing.tree.newVolume")}
-          </button>
+          <div className="rail-toolbar__actions">
+            <button
+              type="button"
+              className="button--ghost button--sm"
+              disabled={draftBusy || volumes.length === 0}
+              onClick={() => setImportOpen(true)}
+            >
+              {translate("writing.import.action")}
+            </button>
+            <button
+              type="button"
+              className="button--ghost button--sm"
+              disabled={draftBusy}
+              onClick={() => {
+                setDialogError(null);
+                setVolumeDialog({ kind: "create" });
+              }}
+            >
+              <Icon name="plus" size={14} />
+              {translate("writing.tree.newVolume")}
+            </button>
+          </div>
         ) : null}
       </div>
 
@@ -598,6 +610,36 @@ export function VolumeChapterTree({
             }
           }}
           onConfirm={() => void runConfirmedDelete()}
+        />
+      ) : null}
+
+      {importOpen ? (
+        <ImportTextDialog
+          projectId={projectId}
+          volumes={volumes}
+          defaultVolumeId={
+            chapters.find((c) => c.id === selectedChapterId)?.volume_id ??
+            volumes[0]?.id ??
+            null
+          }
+          onClose={() => setImportOpen(false)}
+          onImported={(chapterIds) => {
+            setImportOpen(false);
+            void (async () => {
+              await refresh();
+              const firstId = chapterIds[0];
+              if (!firstId) {
+                return;
+              }
+              const rows = await listChapters(projectId);
+              const created = rows.find((row) => row.id === firstId);
+              if (created) {
+                onSelectChapter(created);
+              }
+            })().catch(() =>
+              setError(t("errors.generic", getLocale())),
+            );
+          }}
         />
       ) : null}
     </aside>

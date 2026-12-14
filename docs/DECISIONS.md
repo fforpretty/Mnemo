@@ -445,7 +445,7 @@ Mutex-only coordination matches the existing single-connection command model. `O
 1. **Ask path is read-only.** Project-grounded Q&A (`ask_about_project` / equivalent one-shot ask) must not insert/update/delete `Chapter`, `KnowledgeEntry`, `Tag`, `Relationship`, or other business rows. No silent overwrite of user data.
 2. Write-assist / Agent mutations require **explicit user confirmation** before any mutating service call (PRD). They are **not** part of the Phase 5 Q&A ship. Phase 7 introduces them only via ADR-029/030 (and ADR-031 for chapter bodies)—**never** by teaching the ask path to write.
 3. Ask context uses **SQLite persisted** Markdown/text only. Do **not** read Milkdown/editor in-memory drafts unless a future ADR explicitly allows an opt-in “include unsaved draft” path after leave-guard flush.
-4. Every ask request binds an explicit **`project_id`**. Rust must resolve the project (`project_guard` / equivalent) and scope all search/get calls to that id. Do not trust frontend-only “current project” without server-side checks. **Amended 7-C-B4 / ADR-029:** Agent has an application-level Global Session with **optional** `agentBoundProjectId`. Project-scoped Ask and `search_project` run **only** when that bound id is set; they still bind the same explicit `project_id` on the wire. Absence of a bound project does **not** authorize cross-project body access.
+4. Every ask request binds an explicit **`project_id`**. Rust must resolve the project (`project_guard` / equivalent) and scope all search/get calls to that id. Do not trust frontend-only “current project” without server-side checks. **Amended 7-C-B4 / ADR-029:** Agent has an application-level Global Session with **optional** `agentBoundProjectId`. UI instant Search / Phase 5 Ask remain bound-convenience paths. AgentRuntime project-content tools may run unbound when the tool call carries an explicit `project_id` (PolicyEngine); binding focus-locks that id. Absence of a bound project does **not** authorize a silent default project or a single cross-project body dump.
 5. **Archived projects:** allow **read-only** Q&A (aligned with searchable archived projects). Writes remain rejected by existing guards; Agent WRITE/DANGER tools must fail the same way.
 6. **In-flight requests:** when the user switches or clears `agentBoundProjectId`, starts Restore, deletes/unavailable the bound project, or cancels/abandons an in-flight ask from the AI surface (Phase 5 dialog or Phase 7 Agent Workspace): **cancel or abandon** in-flight project-scoped ask/agent work (cooperative cancellation / ignore late results). Late responses must not apply to a different `project_id` (or to a cleared bound context) than the request was started with (correlate with a request / task id + scope). Leaving Home/Writing/Knowledge/Settings **does not** by itself clear `agentBoundProjectId` (ADR-028). **Open (Phase 7):** true HTTP abort vs abandon-only—see ADR-029.
 7. Model **suggestions are not user content**. Showing an answer does not change chapter/entry baselines. Applying text into the editor later needs an explicit user action (ADR-031).
@@ -549,10 +549,9 @@ Mutex-only coordination matches the existing single-connection command model. `O
 ### Availability (Global Agent)
 
 1. **Panel always available** at AppShell level (Home / Writing / Knowledge / Settings). Header expand/collapse and Ctrl+K are not gated on Writing/Knowledge or on a bound project.
-2. **Capability gate (not visibility gate):**
-   - **No `agentBoundProjectId`:** Global Context only—static OPALUS help; `listProjects` (+ client name filter); project metadata via `getProject`; bind/select a project and navigate to its workspace. **Do not** call `search_project` or `ask_ai_about_project`. **Do not** add a separate Global LLM chat channel in 7-C (deferred to 7-E Runtime design).
-   - **With `agentBoundProjectId`:** Project Context—reuse existing debounced `search_project` and explicit-submit `ask_ai_about_project` for that id only.
-3. **Do not** add cross-project full-text body search. Global project discovery is metadata (`list_projects` / name filter), not `search_project` without a project id.
+2. **Capability (amended multi-chat):** Agent is always unified/global. Project tools require an **explicit** `project_id` argument (PolicyEngine). There is **no** UI project-binding focus lock and no `PROJECT_MISMATCH` from session bind.
+3. **Multi-session chats:** The Agent column hosts a **session list + active chat** (Cursor-style). Sessions persist in SQLite `agent_chat_sessions` (one row per chat). Users may create, switch, and delete chats. Concurrent tasks are per session.
+4. **Do not** add a single cross-project full-text body search API. Discovery remains metadata (`list_projects` / name filter); body search/mutation targets one `project_id` per tool call.
 
 ### Project context lifecycle (`agentBoundProjectId`)
 
@@ -604,7 +603,7 @@ Later WRITE/DANGER proposals (ADR-030) may appear in the body when those phases 
 1. Phase 5 `ask_ai_about_project` remains the 7-C **project-bound** submit backend (or is replaced later by read-only Agent turns in 7-E). **Ask semantics stay permanently read-only** (ADR-025).
 2. Phase 7-C does **not** implement AgentRuntime, tool calling, write tools, Proposal/Confirmation Ticket, Global LLM chat channel, or chat history persistence (ADR-029–031 remain for later slices; Global Context dialogue via Runtime is **7-E+**).
 
-**Why:** Writers need Agent on Home before opening a project. Docking at AppShell keeps Search ⊂ Agent without stealing Writing Properties or Knowledge Detail. Optional project binding preserves Ask/`search_project` security without implying cross-project body access.
+**Why:** Writers need Agent on Home before opening a project. Docking at AppShell keeps Search ⊂ Agent without stealing Writing Properties or Knowledge Detail. Optional project binding is a focus aid; unbound Agent may still target projects via explicit `project_id` under PolicyEngine (no silent default project; no single cross-project body search API).
 
 **Not decided here:** Exact pixel breakpoint; exact i18n label/icon; optional power-user prefixes (default: none); streaming tokens in the transcript UI; 7-E Global LLM tool/prompt design.
 
@@ -621,25 +620,25 @@ Later WRITE/DANGER proposals (ADR-030) may appear in the body when those phases 
 1. Add a Rust **AgentRuntime** under `src-tauri/src/ai/` (submodule layout TBD at implementation; e.g. `ai/agent/`).
 2. **Responsibilities:** own AgentSession / AgentTask lifecycle; call Provider adapter turns; validate and dispatch tool calls through ToolRegistry + PolicyEngine; record ExecutionJournal; create proposals via ProposalManager (ADR-030); never apply WRITE/DANGER side effects without a valid Confirmation Ticket.
 3. **May call existing Services** (same as `AIService` today). **Must not** open SQL in the runtime, touch Repositories directly, or perform arbitrary filesystem I/O (backup/restore stay behind their services + OS dialogs).
+3a. **Text import (supplement):** User-selected paths and paste go through ImportService staging (`staged_import_id`). SAFE `get_staged_import_summary` and WRITE `apply_staged_import` operate on staged buffers only—models never receive a general `read_file(path)` tool.
 4. **Tauri commands** are IPC only: start/cancel task, confirm/reject proposal, read session/journal snapshots as needed. TypeScript does not execute business mutations for the Agent.
 5. Keep **`ask_about_project` / `ChatCompletionsClient::complete()`** for compatibility and simple Q&A. Agent is a **parallel orchestration path**, not a rewrite that deletes Phase 5.
 
 ### Session model (Global Session; optional project context) — amended 7-C-B4
 
-1. **`AgentSession` is application-level**, not “one session ≡ one `project_id`.”
-2. Session carries an **optional** bound project id (same product concept as UI `agentBoundProjectId` / ADR-028). Bound project may be **null**.
-3. **Global Transcript** (session-level messages that are not project-body grounded) persists across bound-project changes unless explicitly cleared / Restore / process end.
-4. **Project-scoped tool results and Ask-style turns** are keyed to the bound project active when the task started; switching or clearing the bound project abandons in-flight project-scoped tasks and must not apply late results to a different bound id.
-5. Models / materials **cannot** set or raise the bound project, grant tools, or bypass PolicyEngine.
-6. **7-C** implements the UI/state half of this model without AgentRuntime. **7-E** owns Runtime Global Context dialogue and SAFE tool execution under this session shape.
+1. **`AgentSession` is a chat conversation** (UUID), not “one session ≡ one `project_id`.” Multiple sessions coexist in Runtime + SQLite.
+2. Sessions do **not** carry a binding focus id. Tools target projects only via explicit `project_id` args.
+3. Each chat’s journal/messages persist per `agent_chat_sessions` row; switching chats does not cancel other sessions’ in-flight tasks.
+4. Models / materials **cannot** grant tools or bypass PolicyEngine.
+5. Restore success clears all chat sessions and recreates a default empty chat.
 
 ### Permission / tool scope classes
 
 | Class | When allowed | Examples (illustrative) | Forbidden |
 |---|---|---|---|
-| **Global metadata (SAFE)** | Always (incl. unbound) | `list_projects`, `get_project` metadata, help | Chapter/entry body, relationships, cross-project content search |
-| **Project content (SAFE)** | Bound project set | `search_project`, chapter/entry getters, relationship lists for that id | Other projects’ bodies; unbound calls |
-| **WRITE / DANGER** | Later phases + Proposal (ADR-030); require explicit project target | Confirmed mutations via Services | Silent writes; Ask-path writes |
+| **Global metadata (SAFE)** | Always (incl. unbound) | `list_projects`, `get_project` metadata, help | Inventing project ids; silent cross-project body dump APIs |
+| **Project content (SAFE)** | Explicit non-empty `project_id` arg; if bound, arg must equal bound id | `search_project`, chapter/entry getters, relationship lists for that id | Missing `project_id`; other projects’ ids while bound (`PROJECT_MISMATCH`) |
+| **WRITE / DANGER** | Proposal (ADR-030); same `project_id` rules as Project content (except global `create_project`) | Confirmed mutations via Services | Silent writes; Ask-path writes; inventing a default project |
 
 Tool declarations should record whether they require a bound/explicit `project_id` (7-D detail).
 
@@ -668,7 +667,7 @@ OPALUS’s canonical types (names illustrative):
 
 1. User submit → AgentTask with session messages + system policy text (including whether a project is bound).
 2. Adapter turn may return assistant text and/or tool calls.
-3. Each tool call: schema validate → PolicyEngine (deny project-content tools if unbound) → (SAFE: execute Service; WRITE/DANGER: emit Proposal, pause for confirm—ADR-030) → append ToolResult/Error to journal + session.
+3. Each tool call: schema validate → PolicyEngine (project-content requires explicit `project_id`; if bound, arg must match bound id) → (SAFE: execute Service; WRITE/DANGER: emit Proposal, pause for confirm—ADR-030) → append ToolResult/Error to journal + session.
 4. Loop until: no tool calls (final answer), confirmation required, cancel, or budget hit.
 5. **Budgets (initial defaults; tune with evidence):** max **8** tool-call rounds per task; max **60s** wall clock per HTTP turn (existing); **Open Question** for total task wall clock (propose **120s** including confirms wait? or pause timer while awaiting user—default: **do not count user-confirm wait**). Context/token budget: reuse ADR-026 order-of-magnitude caps for injected materials; truncate tool payloads similarly.
 
@@ -722,9 +721,9 @@ Models cannot raise a tool’s tier. Materials/tool results cannot change Policy
 
 ### Project scope
 
-1. **Amended 7-C-B4 / ADR-029:** Session is **Global** with **optional** `bound_project_id`. Project-content SAFE tools and WRITE/DANGER tools that mutate project entities require a bound or explicitly targeted `project_id`. Global metadata SAFE tools may run unbound.
+1. **Amended 7-C-B4 / ADR-029; amended global writes:** Session is **Global** with **optional** `bound_project_id`. Project-content SAFE tools and WRITE/DANGER tools that mutate project entities require an **explicit** non-empty `project_id` argument. When unbound, any existing project id is allowed (global Agent). When bound, `project_id` must equal the bound id. Global metadata SAFE tools and global WRITE `create_project` may run unbound without a target project id.
 2. Tools that accept entity ids must re-resolve the entity and ensure it belongs to the authorized project (existing Service guards). Cross-project ids → ToolError.
-3. Unbound session + project-content / project-mutating tool → ToolError (do not invent a default project).
+3. Unbound session + project-content / project-mutating tool **without** `project_id` → ToolError (`INVALID_ARGUMENTS`; do not invent a default project). Binding is not required for authorization when `project_id` is present.
 4. Archived projects: SAFE reads OK; WRITE/DANGER fail via existing writable guards (except today’s `delete_project` hard-delete behavior—treat as DANGER; **Open Question** whether Agent should refuse deleting archived projects until `preview_delete_project` exists).
 
 ### Proposal

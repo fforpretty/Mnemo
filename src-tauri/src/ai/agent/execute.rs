@@ -10,8 +10,10 @@ use super::budgets::{
 use crate::ai::tool::types::{error_codes, ToolCall, ToolError, ToolResult};
 use crate::ai::tool::ToolDeclaration;
 use crate::error::AppError;
+use crate::models::ImportSplitMode;
 use crate::services::{
-    chapter_service, knowledge_entry_service, project_service, search_service,
+    chapter_service, import_service, import_staging, knowledge_entry_service, project_service,
+    search_service,
 };
 
 /// Execute one authorized SAFE tool. Caller must hold DB only for this call.
@@ -28,6 +30,7 @@ pub fn execute_safe_tool(
         "get_chapter" => exec_get_chapter(connection, call)?,
         "list_knowledge_entries" => exec_list_knowledge_entries(connection, call)?,
         "get_knowledge_entry" => exec_get_knowledge_entry(connection, call)?,
+        "get_staged_import_summary" => exec_get_staged_import_summary(call)?,
         other => {
             return Err(ToolError::new(
                 &call.call_id,
@@ -338,6 +341,21 @@ fn exec_get_knowledge_entry(connection: &Connection, call: &ToolCall) -> Result<
     }
 
     Ok(probe)
+}
+
+fn exec_get_staged_import_summary(call: &ToolCall) -> Result<Value, ToolError> {
+    let staged_import_id = require_string_arg(call, "staged_import_id")?;
+    let mode = match call
+        .arguments
+        .get("mode")
+        .and_then(|v| v.as_str())
+        .unwrap_or("single")
+    {
+        "split_md_headings" => ImportSplitMode::SplitMdHeadings,
+        _ => ImportSplitMode::Single,
+    };
+    import_service::summary_for_agent(import_staging::global().as_ref(), staged_import_id, mode)
+        .map_err(|e| map_app_err(&call.call_id, e))
 }
 
 #[cfg(test)]

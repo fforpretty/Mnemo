@@ -272,7 +272,7 @@ export function SettingsPage({
           </div>
           <div>
             <dt>{t("settings.about.version")}</dt>
-            <dd>0.2.2</dd>
+            <dd>0.2.5</dd>
           </div>
           <div>
             <dt>{t("settings.about.focus")}</dt>

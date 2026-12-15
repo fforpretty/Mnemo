@@ -46,6 +46,8 @@ pub struct AgentRuntimeState {
     pub proposals: Mutex<ProposalManager>,
     /// Paused proposal task per chat session id.
     pub paused: Mutex<HashMap<String, PausedTask>>,
+    /// Sessions where the user approved remaining DANGER ops for the active task.
+    approve_remaining_danger: Mutex<HashSet<String>>,
 }
 
 pub struct ActiveTaskHandle {
@@ -77,11 +79,33 @@ impl Default for AgentRuntimeState {
             active: Mutex::new(HashMap::new()),
             proposals: Mutex::new(ProposalManager::default()),
             paused: Mutex::new(HashMap::new()),
+            approve_remaining_danger: Mutex::new(HashSet::new()),
         }
     }
 }
 
 impl AgentRuntimeState {
+    pub fn set_approve_remaining_danger(&self, session_id: &str, enabled: bool) {
+        if let Ok(mut guard) = self.approve_remaining_danger.lock() {
+            if enabled {
+                guard.insert(session_id.to_string());
+            } else {
+                guard.remove(session_id);
+            }
+        }
+    }
+
+    pub fn has_approve_remaining_danger(&self, session_id: &str) -> bool {
+        self.approve_remaining_danger
+            .lock()
+            .map(|g| g.contains(session_id))
+            .unwrap_or(false)
+    }
+
+    pub fn clear_approve_remaining_danger(&self, session_id: &str) {
+        self.set_approve_remaining_danger(session_id, false);
+    }
+
     pub fn cancel_session(&self, session_id: &str) {
         if let Ok(guard) = self.active.lock() {
             if let Some(handle) = guard.get(session_id) {
@@ -165,6 +189,9 @@ impl AgentRuntimeState {
         if let Ok(mut active) = self.active.lock() {
             active.clear();
         }
+        if let Ok(mut approve) = self.approve_remaining_danger.lock() {
+            approve.clear();
+        }
     }
 
     /// Upsert one session into the in-memory map.
@@ -177,6 +204,7 @@ impl AgentRuntimeState {
     pub fn remove_session_memory(&self, session_id: &str) {
         self.cancel_session(session_id);
         self.clear_pending_session(session_id);
+        self.clear_approve_remaining_danger(session_id);
         if let Ok(mut active) = self.active.lock() {
             active.remove(session_id);
         }
@@ -193,7 +221,7 @@ fn system_policy() -> String {
      You may call project-content tools by passing an explicit project_id from list_projects / get_project / the user. Do not invent ids. You may also use global tools: list_projects, get_project, create_project.\n\
      When the user asks to create a new project (optionally with a first chapter draft), call create_project with a concrete name. If seeding a first chapter, pass chapter_title (and chapter_content when you have body) in the same create_project call — do not pass volume_title alone and then invent a placeholder chapter. For large drafts, create_project then apply_staged_import / create_chapter. Do not ask them to leave the Agent solely to create it.\n\
      Prefer citing concrete chapter/entry ids from tool results.\n\
-     Knowledge type_id values are UUIDs from list_knowledge_types — never invent name slugs like character, person, or location.\n\
+     Knowledge type_id values are UUIDs from list_knowledge_types — never invent name slugs like character, person, or location. Prefer an existing builtin/custom type when it fits; if none fit, call create_knowledge_type first, then create_knowledge_entry with the returned type_id.\n\
      If the user message includes a Focused chapters block, treat those saved excerpts as primary context for this turn. The user may still ask about other chapters or projects via tools.\n\
      \n\
      User-facing reply style (important):\n\
@@ -360,6 +388,7 @@ pub fn run_agent_task(
 
     runtime.cancel_session(&session_id);
     runtime.clear_pending_session(&session_id);
+    runtime.clear_approve_remaining_danger(&session_id);
 
     let task_id = Uuid::new_v4().to_string();
     let cancel = Arc::new(AtomicBool::new(false));
@@ -469,12 +498,15 @@ pub fn run_agent_task(
 }
 
 /// Confirm a pending Proposal: execute the mutation, then resume the loop.
+/// When `approve_remaining` is true (and `strong` for DANGER), later DANGER tools
+/// in this task auto-confirm without further UI pauses.
 pub fn confirm_proposal(
     db: &Db,
     credentials: &impl CredentialPort,
     runtime: &AgentRuntimeState,
     proposal_id: &str,
     strong: bool,
+    approve_remaining: bool,
 ) -> Result<AgentTaskSnapshot, AppError> {
     let paused = {
         let mut guard = runtime
@@ -570,6 +602,10 @@ pub fn confirm_proposal(
         return finalize_snapshot(db, runtime, &paused.snapshot, &paused.task_id, &paused.session_id);
     }
 
+    if approve_remaining && strong && proposal.risk_tier == RiskTier::Danger {
+        runtime.set_approve_remaining_danger(&paused.session_id, true);
+    }
+
     let exec = {
         let guard = crate::commands::db_lock::lock_db(db)?;
         execute_mutating_tool(&*guard, &proposal)
@@ -652,6 +688,7 @@ pub fn reject_proposal(
         }
     }
 
+    runtime.clear_approve_remaining_danger(&paused.session_id);
     journal_proposal_resolved(&paused.snapshot, runtime, proposal_id,
         ProposalStatus::Rejected,
         false,
@@ -693,6 +730,12 @@ fn finalize_snapshot(
         .map(|s| s.clone())
         .map_err(|_| AppError::Internal("agent snapshot lock poisoned".into()))?;
     snap.journal = full_journal;
+    if matches!(
+        snap.status,
+        AgentTaskStatus::Succeeded | AgentTaskStatus::Failed | AgentTaskStatus::Cancelled
+    ) {
+        runtime.clear_approve_remaining_danger(session_id);
+    }
     Ok(snap)
 }
 
@@ -1204,18 +1247,108 @@ fn drive_loop(
                 continue;
             }
 
-            // DANGER: build a Proposal and pause. Does not mutate.
+            // DANGER: auto-exec when user approved remaining ops; else pause.
             let prepared = {
                 let guard = crate::commands::db_lock::lock_db(db)?;
                 prepare_proposal(&*guard, &decl, call, task_id)
             };
-            let proposal = match prepared {
+            let mut proposal = match prepared {
                 Ok(p) => p,
                 Err(err) => {
                     record_tool_error(snapshot, runtime, &err);
                     continue;
                 }
             };
+
+            if runtime.has_approve_remaining_danger(session_id) {
+                proposal.accept(true);
+                if let Err(reason) = proposal.validate_ticket() {
+                    record_tool_error(
+                        snapshot,
+                        runtime,
+                        &ToolError::new(
+                            &call.call_id,
+                            "TICKET_INVALID",
+                            reason.to_string(),
+                        ),
+                    );
+                    continue;
+                }
+                let exec = {
+                    let guard = crate::commands::db_lock::lock_db(db)?;
+                    execute_mutating_tool(&*guard, &proposal)
+                };
+                proposal.mark_used();
+                let ok = exec.status == ProposalStatus::Executed;
+                let mut payload = if ok {
+                    exec.payload.clone()
+                } else {
+                    json!({
+                        "ok": false,
+                        "code": match exec.status {
+                            ProposalStatus::Conflict => "PROPOSAL_CONFLICT",
+                            _ => "MUTATION_FAILED",
+                        },
+                        "message": exec.message,
+                        "detail": exec.payload,
+                    })
+                };
+                let (capped, nbytes) =
+                    enforce_json_byte_cap(payload.clone(), TOOL_RESULT_MAX_BYTES);
+                payload = capped;
+                tool_result_bytes = tool_result_bytes.saturating_add(nbytes);
+                if tool_result_bytes > TASK_TOOL_RESULTS_MAX_BYTES {
+                    fail_task(
+                        snapshot,
+                        runtime,
+                        "AGENT_BUDGET_EXCEEDED",
+                        "task tool result byte budget exceeded",
+                    );
+                    return Err(AppError::AgentBudgetExceeded);
+                }
+                push_journal(
+                    snapshot,
+                    runtime,
+                    JournalEntry::ProposalCreated {
+                        proposal_id: proposal.proposal_id.clone(),
+                        tool_id: call.tool_id.as_str().to_string(),
+                        risk_tier: "danger".into(),
+                        human_summary: proposal.human_summary.clone(),
+                    },
+                );
+                journal_proposal_resolved(
+                    snapshot,
+                    runtime,
+                    &proposal.proposal_id,
+                    exec.status,
+                    ok,
+                    Some(exec.message.clone()),
+                );
+                update_snap(snapshot, |s| {
+                    s.tool_result_bytes = tool_result_bytes;
+                });
+                push_journal(
+                    snapshot,
+                    runtime,
+                    JournalEntry::ToolResult {
+                        call_id: call.call_id.clone(),
+                        tool_id: call.tool_id.as_str().to_string(),
+                        ok,
+                        payload: payload.clone(),
+                    },
+                );
+                let result = ToolResult {
+                    call_id: call.call_id.clone(),
+                    ok,
+                    payload,
+                };
+                push_session_message(
+                    runtime,
+                    session_id,
+                    openai_tool_result_message(&result),
+                )?;
+                continue;
+            }
 
             let proposal_id = proposal.proposal_id.clone();
             let view = proposal.view();
@@ -1479,7 +1612,7 @@ mod tests {
         let db = test_db(conn);
         let creds = MemoryCredentialStore::new();
         let runtime = AgentRuntimeState::default();
-        let err = confirm_proposal(&db, &creds, &runtime, "missing", false).unwrap_err();
+        let err = confirm_proposal(&db, &creds, &runtime, "missing", false, false).unwrap_err();
         assert!(matches!(err, AppError::Validation(_)));
         let err = reject_proposal(&db, &creds, &runtime, "missing").unwrap_err();
         assert!(matches!(err, AppError::Validation(_)));

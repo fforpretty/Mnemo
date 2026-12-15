@@ -9,7 +9,9 @@ use super::write_execute::{execute_mutating_tool, MutationExecution};
 use crate::ai::tool::types::{ToolCall, ToolDeclaration, ToolError};
 use crate::error::AppError;
 use crate::models::{RenameTagInput, SaveChapterContentInput, UpdateKnowledgeEntryInput};
-use crate::services::{chapter_service, knowledge_entry_service, project_service, tag_service};
+use crate::services::{
+    chapter_service, knowledge_entry_service, knowledge_type_service, project_service, tag_service,
+};
 use crate::time_util::utc_now_iso;
 
 pub const UNDO_TTL_DAYS: u64 = 7;
@@ -187,6 +189,13 @@ pub fn build_inverse(proposal: &Proposal, execution: &MutationExecution) -> Opti
             let id = payload.get("entry_id")?.as_str()?.to_string();
             Some(UndoInverse::DeleteCreated {
                 entity_kind: "knowledge_entry".into(),
+                entity_id: id,
+            })
+        }
+        "create_knowledge_type" => {
+            let id = payload.get("type_id")?.as_str()?.to_string();
+            Some(UndoInverse::DeleteCreated {
+                entity_kind: "knowledge_type".into(),
                 entity_id: id,
             })
         }
@@ -540,6 +549,9 @@ fn apply_inverse(connection: &Connection, inverse: &UndoInverse) -> Result<(), A
             entity_id,
         } => match entity_kind.as_str() {
             "knowledge_entry" => knowledge_entry_service::delete_knowledge_entry(connection, entity_id),
+            "knowledge_type" => {
+                knowledge_type_service::delete_custom_knowledge_type(connection, entity_id)
+            }
             "tag" => tag_service::delete_tag(connection, entity_id),
             "chapter" => chapter_service::delete_chapter(connection, entity_id),
             "project" => project_service::delete_project(connection, entity_id),
@@ -825,6 +837,52 @@ mod tests {
         assert!(knowledge_entry_service::get_knowledge_entry(&conn, id1).is_err());
         assert!(knowledge_entry_service::get_knowledge_entry(&conn, id2).is_err());
         assert!(list_applied_for_task(&conn, task_id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn create_knowledge_type_undo_deletes_custom_type() {
+        let conn = open_memory_migrated().unwrap();
+        let project = project_service::create_project(
+            &conn,
+            CreateProjectInput {
+                name: "Types".into(),
+                description: None,
+                status: Some(ProjectStatus::Active),
+            },
+        )
+        .unwrap();
+        let task_id = "task-type";
+        let session_id = "session-type";
+
+        let (_, exec, undo) = auto_apply_write(
+            &conn,
+            &decl("create_knowledge_type"),
+            &call(
+                "create_knowledge_type",
+                json!({
+                    "project_id": project.id,
+                    "name": "Magic System",
+                    "description": "Rules of magic",
+                }),
+            ),
+            task_id,
+            session_id,
+        )
+        .unwrap();
+        assert_eq!(exec.status, ProposalStatus::Executed);
+        let type_id = exec.payload.get("type_id").and_then(|v| v.as_str()).unwrap();
+        let change_id = undo.expect("undo row").id;
+        assert!(knowledge_type_service::list_knowledge_types(&conn, &project.id)
+            .unwrap()
+            .iter()
+            .any(|t| t.id == type_id && !t.is_builtin));
+
+        let view = undo_one(&conn, &change_id).unwrap();
+        assert_eq!(view.status, UndoStatus::Undone);
+        assert!(!knowledge_type_service::list_knowledge_types(&conn, &project.id)
+            .unwrap()
+            .iter()
+            .any(|t| t.id == type_id));
     }
 
     #[test]

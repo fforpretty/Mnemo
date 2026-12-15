@@ -28,7 +28,7 @@ type AgentProposalCardProps = {
   proposal: AgentProposalView;
   busy: boolean;
   error: string | null;
-  onConfirm: (strong: boolean) => void;
+  onConfirm: (strong: boolean, approveRemaining: boolean) => void;
   onReject: () => void;
 };
 
@@ -41,6 +41,7 @@ export function AgentProposalCard({
 }: AgentProposalCardProps) {
   const t = useT();
   const [strongChecked, setStrongChecked] = useState(false);
+  const [approveRemaining, setApproveRemaining] = useState(false);
   const preview = readPreview(proposal.preview);
   const isChapterEdit = proposal.tool_id === "edit_chapter_content";
   const stats = preview.diff?.stats;
@@ -64,7 +65,7 @@ export function AgentProposalCard({
           <button
             type="button"
             className="button--primary"
-            onClick={() => onConfirm(strongChecked)}
+            onClick={() => onConfirm(strongChecked, approveRemaining)}
             disabled={confirmDisabled}
           >
             {busy ? t("agent.proposal.working") : t("agent.proposal.confirm")}
@@ -105,15 +106,26 @@ export function AgentProposalCard({
       ) : null}
 
       {isDanger ? (
-        <label className="agent-proposal__strong">
-          <input
-            type="checkbox"
-            checked={strongChecked}
-            onChange={(event) => setStrongChecked(event.target.checked)}
-            disabled={busy}
-          />
-          {t("agent.proposal.strongConfirm")}
-        </label>
+        <div className="agent-proposal__checks">
+          <label className="agent-proposal__strong">
+            <input
+              type="checkbox"
+              checked={strongChecked}
+              onChange={(event) => setStrongChecked(event.target.checked)}
+              disabled={busy}
+            />
+            {t("agent.proposal.strongConfirm")}
+          </label>
+          <label className="agent-proposal__strong">
+            <input
+              type="checkbox"
+              checked={approveRemaining}
+              onChange={(event) => setApproveRemaining(event.target.checked)}
+              disabled={busy}
+            />
+            {t("agent.proposal.approveRemaining")}
+          </label>
+        </div>
       ) : null}
 
       {error ? <p className="status status--error">{error}</p> : null}

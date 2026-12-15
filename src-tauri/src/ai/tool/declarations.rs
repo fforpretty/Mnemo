@@ -140,7 +140,7 @@ pub fn default_safe_declarations() -> Vec<ToolDeclaration> {
         ToolDeclaration {
             id: ToolId::new("list_knowledge_types"),
             name: "list_knowledge_types".into(),
-            description: "List knowledge types usable in a project (builtin + custom): id UUID, name, description, is_builtin. Call this before create_knowledge_entry or filtering by type_id — type_id must be the returned id, never a name slug like character.".into(),
+            description: "List knowledge types usable in a project (builtin + custom): id UUID, name, description, is_builtin. Call this before create_knowledge_entry or filtering by type_id — type_id must be the returned id, never a name slug like character. If nothing fits, create_knowledge_type then use the new id.".into(),
             parameters: project_id_required_params(),
             risk_tier: RiskTier::Safe,
             scope_class: ScopeClass::ProjectContent,
@@ -405,7 +405,28 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
             scope_class: ScopeClass::ProjectContent,
             requires_project: true,
         },
-        // ——— WRITE: knowledge entry metadata ———
+        // ——— WRITE: knowledge types + entry metadata ———
+        ToolDeclaration {
+            id: ToolId::new("create_knowledge_type"),
+            name: "create_knowledge_type".into(),
+            description: "Create a custom knowledge type in the project when builtins (Character, Location, …) do not fit. Returns the new type UUID for create_knowledge_entry. Prefer an existing type from list_knowledge_types when it fits; do not invent type_id values.".into(),
+            parameters: project_scoped_params(json!({
+                "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "Display name for the custom type (must be unique in the project)."
+                },
+                "description": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "description": "Optional short description of what this type is for."
+                }
+            }), &["name"]),
+            risk_tier: RiskTier::Write,
+            scope_class: ScopeClass::ProjectContent,
+            requires_project: true,
+        },
         ToolDeclaration {
             id: ToolId::new("update_knowledge_entry"),
             name: "update_knowledge_entry".into(),
@@ -424,7 +445,7 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
         ToolDeclaration {
             id: ToolId::new("create_knowledge_entry"),
             name: "create_knowledge_entry".into(),
-            description: "Create a knowledge entry of the given type. type_id must be a UUID from list_knowledge_types (e.g. builtin Character), never a name slug like character or person.".into(),
+            description: "Create a knowledge entry of the given type. type_id must be a UUID from list_knowledge_types or a just-created create_knowledge_type id (e.g. builtin Character), never a name slug like character or person.".into(),
             parameters: project_scoped_params(json!({
                 "type_id": {
                     "type": "string",

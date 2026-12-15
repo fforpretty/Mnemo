@@ -149,9 +149,6 @@ export function AgentGlobalTranscript({
             return (
               <li key={key} className="agent-transcript__item" data-kind="user">
                 <div className="agent-transcript__user-head">
-                  <span className="agent-transcript__role">
-                    {t("agent.transcript.you")}
-                  </span>
                   {showActions ? (
                     <div className="agent-transcript__bubble-actions">
                       {onEditResubmit ? (
@@ -178,6 +175,9 @@ export function AgentGlobalTranscript({
                       ) : null}
                     </div>
                   ) : null}
+                  <span className="agent-transcript__role">
+                    {t("agent.transcript.you")}
+                  </span>
                 </div>
                 <p className="agent-transcript__bubble agent-transcript__bubble--user">
                   {displayUserJournalText(entry.text)}
@@ -237,12 +237,25 @@ export function AgentGlobalTranscript({
             className="agent-transcript__item"
             data-kind="working"
             aria-live="polite"
+            aria-busy="true"
           >
             <span className="agent-transcript__role">
               {t("agent.transcript.assistant")}
             </span>
-            <p className="agent-transcript__bubble agent-transcript__bubble--assistant agent-transcript__bubble--working">
-              {t("agent.workspace.submitting")}
+            <p
+              className="agent-transcript__bubble agent-transcript__bubble--assistant agent-transcript__bubble--working"
+              role="status"
+            >
+              <span className="agent-working">
+                <span className="agent-working__label">
+                  {t("agent.workspace.submitting")}
+                </span>
+                <span className="agent-working__dots" aria-hidden="true">
+                  <span className="agent-working__dot" />
+                  <span className="agent-working__dot" />
+                  <span className="agent-working__dot" />
+                </span>
+              </span>
             </p>
           </li>
         ) : null}

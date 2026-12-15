@@ -125,6 +125,7 @@ pub async fn agent_confirm_proposal(
     app: AppHandle,
     proposal_id: String,
     strong: bool,
+    approve_remaining: Option<bool>,
 ) -> Result<AgentTaskSnapshot, CommandError> {
     let joined = tauri::async_runtime::spawn_blocking(move || {
         let db = app.state::<Db>();
@@ -136,6 +137,7 @@ pub async fn agent_confirm_proposal(
             runtime.inner(),
             &proposal_id,
             strong,
+            approve_remaining.unwrap_or(false),
         )
     })
     .await

@@ -241,7 +241,7 @@ export const enUS = {
     "The current AI service doesn't support tool calling. Turn on tool calling in Settings.",
   "agent.workspace.journalTools": "Tools used: {count}",
   "agent.workspace.submit": "Submit",
-  "agent.workspace.submitting": "Working…",
+  "agent.workspace.submitting": "Working",
   "agent.workspace.cancel": "Stop",
   "agent.workspace.cancelAria": "Stop the current Agent task",
   "agent.import.attachFile": "Attach file",
@@ -306,6 +306,8 @@ export const enUS = {
   "agent.proposal.working": "Applying…",
   "agent.proposal.strongConfirm":
     "I understand this is destructive and cannot be undone.",
+  "agent.proposal.approveRemaining":
+    "Also approve remaining destructive actions in this turn",
   "agent.proposal.diffStats": "{added} line(s) added, {removed} line(s) removed",
   "agent.proposal.before": "Before",
   "agent.proposal.after": "After",

@@ -10,12 +10,13 @@ use serde_json::{json, Value};
 use crate::ai::tool::types::{error_codes, ToolCall, ToolError, ToolDeclaration};
 use crate::error::AppError;
 use crate::models::{
-    Chapter, CreateChapterInput, CreateKnowledgeEntryInput, CreateProjectInput, CreateTagInput,
-    CreateVolumeInput, KnowledgeEntry, ProjectStatus, RenameTagInput, SaveChapterContentInput,
-    UpdateKnowledgeEntryInput,
+    Chapter, CreateChapterInput, CreateCustomKnowledgeTypeInput, CreateKnowledgeEntryInput,
+    CreateProjectInput, CreateTagInput, CreateVolumeInput, KnowledgeEntry, ProjectStatus,
+    RenameTagInput, SaveChapterContentInput, UpdateKnowledgeEntryInput,
 };
 use crate::services::{
-    chapter_service, knowledge_entry_service, project_service, tag_service, volume_service,
+    chapter_service, knowledge_entry_service, knowledge_type_service, project_service, tag_service,
+    volume_service,
 };
 use super::proposal::{args_hash, now_ms, sha256_hex, Preconditions, Proposal, ProposalStatus};
 use super::protected::diff_content;
@@ -218,6 +219,23 @@ pub fn prepare_proposal(
                     project_id: Some(project_id.clone()),
                     expected_updated_at: Some(entry.updated_at.clone()),
                     expected_content_hash: Some(fingerprint),
+                },
+            )
+        }
+        "create_knowledge_type" => {
+            let name = req_str_arg(call, "name")?;
+            let description = opt_str_arg(call, "description").unwrap_or("");
+            (
+                format!("Create knowledge type \"{name}\""),
+                Some(json!({
+                    "action": "create_knowledge_type",
+                    "name": name,
+                    "description": description,
+                })),
+                Preconditions {
+                    entity_kind: Some("knowledge_type".into()),
+                    project_id: Some(project_id.clone()),
+                    ..Default::default()
                 },
             )
         }
@@ -719,6 +737,31 @@ pub fn execute_mutating_tool(connection: &Connection, proposal: &Proposal) -> Mu
                 Ok(entry) => MutationExecution::executed(
                     json!({ "ok": true, "entry_id": entry.id, "name": entry.name, "updated_at": entry.updated_at }),
                     format!("Updated knowledge entry \"{}\"", entry.name),
+                ),
+                Err(err) => failed_from(err),
+            }
+        }
+        "create_knowledge_type" => {
+            let name = str_arg(&proposal.arguments, "name");
+            let description = opt_str(&proposal.arguments, "description");
+            match knowledge_type_service::create_custom_knowledge_type(
+                connection,
+                CreateCustomKnowledgeTypeInput {
+                    project_id,
+                    name,
+                    description,
+                    schema: None,
+                },
+            ) {
+                Ok(knowledge_type) => MutationExecution::executed(
+                    json!({
+                        "ok": true,
+                        "type_id": knowledge_type.id,
+                        "name": knowledge_type.name,
+                        "description": knowledge_type.description,
+                        "is_builtin": knowledge_type.is_builtin,
+                    }),
+                    format!("Created knowledge type \"{}\"", knowledge_type.name),
                 ),
                 Err(err) => failed_from(err),
             }

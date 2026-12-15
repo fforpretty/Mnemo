@@ -50,10 +50,12 @@ export function agentStartTask(input: {
 export function agentConfirmProposal(input: {
   proposalId: string;
   strong: boolean;
+  approveRemaining?: boolean;
 }): Promise<AgentTaskSnapshot> {
   return invokeCommand<AgentTaskSnapshot>("agent_confirm_proposal", {
     proposalId: input.proposalId,
     strong: input.strong,
+    approveRemaining: input.approveRemaining ?? false,
   });
 }
 

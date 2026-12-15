@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-**v0.2.2 Early Access** — a desktop writing and knowledge workspace for novelists and long-form writers.
+**v0.2.5 Early Access** �?a desktop writing and knowledge workspace for novelists and long-form writers.
 
 OPALUS helps you manage projects, chapters, and worldbuilding in one place. When you want help, configure your own OpenAI-compatible model provider and use the always-on **Agent** rail to search, ask, and propose changes that apply only after you confirm.
 
@@ -12,9 +12,9 @@ OPALUS helps you manage projects, chapters, and worldbuilding in one place. When
 
 ## Status (Early Access)
 
-- **OPALUS v0.2.2 Early Access** for **Windows x64**
-- Windows installer: **`OPALUS_0.2.2_x64-setup.exe`** (distributed from this repository’s **GitHub Releases** when the v0.2.2 Release is published)
-- **No code signing** yet — Windows SmartScreen may warn on first run
+- **OPALUS v0.2.5 Early Access** for **Windows x64**
+- Windows installer: **`OPALUS_0.2.5_x64-setup.exe`** (distributed from this repository’s **GitHub Releases** when the v0.2.5 Release is published)
+- **No code signing** yet �?Windows SmartScreen may warn on first run
 - **No** cloud sync, user accounts, or automatic updater
 - Core **Writing** and **Knowledge** work **offline**
 - **Agent** model features need a configured AI provider (and network when that provider is remote)
@@ -27,20 +27,20 @@ Known gaps: [`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md).
 
 - Projects, volumes, and nested chapters with a Markdown editor and autosave
 - Outline rail with drag-and-drop reorder (including moving chapters across volumes)
-- Import drafts from **.txt**, **.md**, **.docx**, **.pdf**, or paste (Word/PDF → plain text)
+- Import drafts from **.txt**, **.md**, **.docx**, **.pdf**, or paste (Word/PDF �?plain text)
 - Export a project or a single chapter to **PDF** (plain-text oriented; system CJK fonts when available)
 
 ### Knowledge
 
 - Built-in and custom knowledge types, entries, tags, and relationships
-- Chapter ↔ knowledge links from the writing workspace
+- Chapter �?knowledge links from the writing workspace
 
 ### Agent (always-on rail)
 
 - Multi-chat sessions stored in local SQLite (create / switch / delete)
 - Ask about any project by name, and search saved chapters and knowledge inside a project
 - Attach a file or paste a long block; Agent can propose imports and other writes
-- Confirmed **WRITE** / **DANGER** proposals only — nothing is applied without your confirmation
+- Confirmed **WRITE** / **DANGER** proposals only �?nothing is applied without your confirmation
 
 ### Data
 
@@ -49,9 +49,9 @@ Known gaps: [`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md).
 
 ## Install (Windows x64)
 
-1. Open this repository’s **GitHub Releases** page and select the **v0.2.2** Release (once published).
-2. Download **`OPALUS_0.2.2_x64-setup.exe`**.
-3. Run the installer. If **SmartScreen** appears (“Windows protected your PC”), choose **More info** → **Run anyway** only if you trust this Release from the official repository.
+1. Open this repository’s **GitHub Releases** page and select the **v0.2.5** Release (once published).
+2. Download **`OPALUS_0.2.5_x64-setup.exe`**.
+3. Run the installer. If **SmartScreen** appears (“Windows protected your PC�?, choose **More info** �?**Run anyway** only if you trust this Release from the official repository.
 4. First launch creates the local database under `%APPDATA%\com.opalus.app\`.
 
 ### System requirements
@@ -63,7 +63,7 @@ Known gaps: [`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md).
 ### Uninstall
 
 - Default uninstall **keeps** application data (including the database).
-- Choosing **delete application data** typically removes Roaming/LocalAppData for `com.opalus.app` (database and usual logs) — treat that as destructive.
+- Choosing **delete application data** typically removes Roaming/LocalAppData for `com.opalus.app` (database and usual logs) �?treat that as destructive.
 - **API keys in Credential Manager are not reliably removed** by uninstall. Clear keys in Settings first when possible.
 
 ## Privacy & security
@@ -115,7 +115,7 @@ npm run tauri build
 Typical artifacts:
 
 - `src-tauri/target/release/opalus.exe`
-- `src-tauri/target/release/bundle/nsis/OPALUS_0.2.2_x64-setup.exe`
+- `src-tauri/target/release/bundle/nsis/OPALUS_0.2.5_x64-setup.exe`
 
 | Command | Purpose |
 |---------|---------|

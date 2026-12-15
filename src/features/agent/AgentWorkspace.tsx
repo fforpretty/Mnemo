@@ -115,6 +115,7 @@ export const AgentWorkspace = forwardRef<
 ) {
   const t = useT();
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const askRequestIdRef = useRef(0);
   const activeSessionIdRef = useRef<string | null>(null);
 
@@ -275,6 +276,14 @@ export const AgentWorkspace = forwardRef<
       unsubText();
     };
   }, [activeSessionId]);
+
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el) {
+      return;
+    }
+    el.scrollTop = el.scrollHeight;
+  }, [transcriptEntries, pendingProposal, askLoading, proposalBusy]);
 
   useEffect(() => {
     void (async () => {
@@ -692,7 +701,10 @@ export const AgentWorkspace = forwardRef<
     submitAgentOrAsk();
   }
 
-  async function handleConfirmProposal(strong: boolean) {
+  async function handleConfirmProposal(
+    strong: boolean,
+    approveRemaining: boolean,
+  ) {
     const proposal = pendingProposal;
     const sessionId = activeSessionIdRef.current;
     if (!proposal) {
@@ -722,6 +734,7 @@ export const AgentWorkspace = forwardRef<
       const snap = await agentConfirmProposal({
         proposalId: proposal.proposal_id,
         strong,
+        approveRemaining,
       });
       applyAgentSnapshot(snap);
       if (proposal.tool_id === "delete_chapter") {
@@ -928,7 +941,11 @@ export const AgentWorkspace = forwardRef<
       />
 
       <div className="agent-workspace__main">
-        <div className="agent-workspace__body" aria-live="polite">
+        <div
+          ref={bodyRef}
+          className="agent-workspace__body"
+          aria-live="polite"
+        >
           <AgentGlobalTranscript
             entries={transcriptEntries}
             working={
@@ -961,27 +978,33 @@ export const AgentWorkspace = forwardRef<
         </div>
 
         {pendingProposal && pendingProposal.requires_strong_confirm ? (
-          <div className="agent-workspace__proposal">
-            <AgentProposalCard
-              proposal={pendingProposal}
-              busy={proposalBusy}
-              error={proposalError}
-              onConfirm={(strong) => void handleConfirmProposal(strong)}
-              onReject={() => void handleRejectProposal()}
-            />
+          <div className="agent-workspace__dock">
+            <div className="agent-workspace__proposal">
+              <AgentProposalCard
+                proposal={pendingProposal}
+                busy={proposalBusy}
+                error={proposalError}
+                onConfirm={(strong, approveRemaining) =>
+                  void handleConfirmProposal(strong, approveRemaining)
+                }
+                onReject={() => void handleRejectProposal()}
+              />
+            </div>
           </div>
         ) : null}
 
         {!pendingProposal && reviewChanges.length > 0 ? (
-          <div className="agent-workspace__proposal">
-            <AgentReviewStrip
-              changes={reviewChanges}
-              busy={reviewBusy}
-              error={reviewError}
-              onUndoAll={() => void handleUndoAllReview()}
-              onUndoOne={(id) => void handleUndoOneReview(id)}
-              onDismiss={() => void handleKeepReview()}
-            />
+          <div className="agent-workspace__dock">
+            <div className="agent-workspace__proposal">
+              <AgentReviewStrip
+                changes={reviewChanges}
+                busy={reviewBusy}
+                error={reviewError}
+                onUndoAll={() => void handleUndoAllReview()}
+                onUndoOne={(id) => void handleUndoOneReview(id)}
+                onDismiss={() => void handleKeepReview()}
+              />
+            </div>
           </div>
         ) : null}
 

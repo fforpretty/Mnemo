@@ -1,4 +1,4 @@
-# OPALUS �?Current Limitations
+# OPALUS —Current Limitations
 
 **Audience:** Early Access users and contributors.
 
@@ -44,7 +44,7 @@ This document lists capabilities that are **out of scope or unfinished today**. 
 ## Text import
 
 - Import targets **writing chapters** only (not knowledge entries).
-- Supported inputs: **.txt**, **.md** / **.markdown**, **.docx**, **.pdf**, and paste. Other formats (epub, rtf, �? are out of scope.
+- Supported inputs: **.txt**, **.md** / **.markdown**, **.docx**, **.pdf**, and paste. Other formats (epub, rtf, — are out of scope.
 - **.docx** / **.pdf** extraction is **lossy**: styles, images, tables, and complex layout are discarded; you get plain paragraph text. Some PDFs (scanned images, uncommon CJK encodings) may yield little or no text.
 - Size caps apply (about **5 MiB** raw / **500k** characters after parse). Oversized files are rejected.
 - Staged imports for Agent live **in memory** (about one hour TTL) and are cleared on app restart.
@@ -71,10 +71,10 @@ This document lists capabilities that are **out of scope or unfinished today**. 
 
 ## Backup, restore, and uninstall
 
-- Backup and restore are **manual** (Settings �?Data). There is no schedule, backup catalog, or cloud backup.
+- Backup and restore are **manual** (Settings →Data). There is no schedule, backup catalog, or cloud backup.
 - Backup will **not overwrite** an existing destination file; choose a new path.
 - Backup publish uses a fail-closed step that may **fail on some volumes** (for example certain FAT/exFAT or network locations that cannot hard-link). Prefer a normal local NTFS folder you control.
-- Uninstall **keeps app data by default**. Choosing “delete application data�?**typically removes** the app’s Roaming and LocalAppData folders for the bundle identifier (including the local database and usual log folders). This is the installer’s expected behavior, not a guarantee re-verified on every machine. **API keys in Windows Credential Manager are not automatically removed** by uninstall.
+- Uninstall **keeps app data by default**. Choosing “delete application data—**typically removes** the app’s Roaming and LocalAppData folders for the bundle identifier (including the local database and usual log folders). This is the installer’s expected behavior, not a guarantee re-verified on every machine. **API keys in Windows Credential Manager are not automatically removed** by uninstall.
 
 ## What this document is not
 

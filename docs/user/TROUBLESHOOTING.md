@@ -1,8 +1,8 @@
-# OPALUS �?Troubleshooting
+# OPALUS —Troubleshooting
 
 **Audience:** Early Access users and contributors.
 
-Prefer fixing issues with backups, logs (after review), and the steps below�?*do not** invent manual SQLite repairs or delete live database files.
+Prefer fixing issues with backups, logs (after review), and the steps below—*do not** invent manual SQLite repairs or delete live database files.
 
 Related reading: [`USER_GUIDE.md`](./USER_GUIDE.md), [`LIMITATIONS.md`](./LIMITATIONS.md), repository `README.md` / `README.zh-CN.md`.
 
@@ -20,11 +20,11 @@ Related reading: [`USER_GUIDE.md`](./USER_GUIDE.md), [`LIMITATIONS.md`](./LIMITA
 
 ### SmartScreen blocks the installer
 
-**Symptom:** “Windows protected your PC�?/ unknown publisher.
+**Symptom:** “Windows protected your PC—/ unknown publisher.
 
 **Cause:** Early Access builds are **not code-signed**.
 
-**What to do:** Confirm the file came from this project’s **official GitHub Release**, then use **More info** �?**Run anyway** only if you trust that source. Do not bypass SmartScreen for files from unknown sites.
+**What to do:** Confirm the file came from this project’s **official GitHub Release**, then use **More info** →**Run anyway** only if you trust that source. Do not bypass SmartScreen for files from unknown sites.
 
 ### Installer fails or app will not start after install
 
@@ -51,11 +51,11 @@ Related reading: [`USER_GUIDE.md`](./USER_GUIDE.md), [`LIMITATIONS.md`](./LIMITA
 
 ### What to check
 
-1. **WebView2 Runtime** �?without it, the UI cannot load.
-2. **App data directory permissions** �?OPALUS opens  
+1. **WebView2 Runtime** —without it, the UI cannot load.
+2. **App data directory permissions** —OPALUS opens  
    `%APPDATA%\com.opalus.app\opalus.sqlite`  
    (identifier `com.opalus.app`). Fix ACL / profile issues; do not delete an unknown database that may contain work.
-3. **Logs** �?typically `%LOCALAPPDATA%\com.opalus.app\logs\` (base name `opalus`). Logger install is soft: if logging cannot start, the app may still attempt to run.
+3. **Logs** —typically `%LOCALAPPDATA%\com.opalus.app\logs\` (base name `opalus`). Logger install is soft: if logging cannot start, the app may still attempt to run.
 4. Prefer redacted log snippets; never send API keys or full manuscript text.
 
 ---
@@ -78,16 +78,16 @@ Possible causes include permission problems, a failed integrity check on open, o
 
 1. **Stop experimenting on the only copy.** Copy the entire `com.opalus.app` Roaming folder (or at least `opalus.sqlite` and any `-wal`/`-shm` beside it) to a safe backup location **before** further attempts.
 2. Prefer restoring from a **Backup you previously created** in Settings (see below), rather than hand-editing SQLite.
-3. **Do not** delete the live database, WAL, or SHM “to see if it helps.�?
+3. **Do not** delete the live database, WAL, or SHM “to see if it helps.—
 4. **Do not** run ad-hoc SQL repair scripts against the live file unless you are doing deliberate forensic work on a **copy**.
 
-Migration and integrity failures are fail-closed by design. A validation error means “refusing to proceed,�?not a license to wipe the file.
+Migration and integrity failures are fail-closed by design. A validation error means “refusing to proceed,—not a license to wipe the file.
 
 ---
 
 ## 4. Backup and Restore
 
-All of these operations live under **Settings �?Data**.
+All of these operations live under **Settings →Data**.
 
 ### Backup: destination already exists
 
@@ -103,13 +103,13 @@ All of these operations live under **Settings �?Data**.
 
 ### Restore: validation failed
 
-Messages along the lines of “not a valid or compatible OPALUS backup�?mean the selected file was rejected **before** replacing the live database. Pick another backup or keep using the current DB.
+Messages along the lines of “not a valid or compatible OPALUS backup—mean the selected file was rejected **before** replacing the live database. Pick another backup or keep using the current DB.
 
 ### Restore outcomes (known codes)
 
 | Situation (UI meaning) | Practical takeaway |
 |------------------------|--------------------|
-| **RESTORE_ABORTED** (or equivalent “did not finish�?original not replaced�? | Live DB should still be the original; safe to continue after reading the message. |
+| **RESTORE_ABORTED** (or equivalent “did not finish—original not replaced— | Live DB should still be the original; safe to continue after reading the message. |
 | **RESTORE_ROLLED_BACK** | Switch may have started, but OPALUS rolled back to the original DB; workspace should be usable again. |
 | **DATABASE_UNAVAILABLE** after restore | Automatic recovery failed. **Do not** close/retry blindly. Keep all backups. Do **not** assume data was restored safely. |
 | Generic **IO** / **DATABASE** during restore | If the app still opens normally, the original may be intact; otherwise keep backups and seek careful recovery help. |
@@ -128,14 +128,14 @@ There is **no** separate Ask AI or Search header dialog. Model Q&A, project sear
 
 ### Provider not enabled / no key
 
-- Settings �?**AI Provider**: create a config, set **base URL** and **model**, **set an API key**, then **enable** the provider.
+- Settings →**AI Provider**: create a config, set **base URL** and **model**, **set an API key**, then **enable** the provider.
 - Agent model features (ask / tool turns) need an enabled provider with a saved key. Failures are fail-closed; secrets are **not** read from SQLite.
 
 ### Windows Credential Manager issues
 
-- **CREDENTIAL_UNAVAILABLE** �?system credential store not usable; check Credential Manager access and retry.
-- **CREDENTIAL_INVALID** �?key rejected (empty, too long, or invalid for the store).
-- **CREDENTIAL_FAILED** �?store operation failed; retry or inspect Credential Manager.
+- **CREDENTIAL_UNAVAILABLE** —system credential store not usable; check Credential Manager access and retry.
+- **CREDENTIAL_INVALID** —key rejected (empty, too long, or invalid for the store).
+- **CREDENTIAL_FAILED** —store operation failed; retry or inspect Credential Manager.
 
 You can **Clear key** from Settings when a key is saved. Uninstall does **not** reliably remove credentials (see §6). Service name used by OPALUS: `com.opalus.app.ai-provider`.
 
@@ -143,20 +143,20 @@ You can **Clear key** from Settings when a key is saved. Uninstall does **not** 
 
 Agent / provider error mapping covers cases such as:
 
-- **AI_TIMEOUT** �?request timed out.
-- **AI_HTTP** �?provider HTTP error.
-- **AI_PROTOCOL** / response shape problems �?incompatible or unexpected provider response.
-- **AI_RESPONSE_TOO_LARGE** �?response exceeded app limits.
+- **AI_TIMEOUT** —request timed out.
+- **AI_HTTP** —provider HTTP error.
+- **AI_PROTOCOL** / response shape problems —incompatible or unexpected provider response.
+- **AI_RESPONSE_TOO_LARGE** —response exceeded app limits.
 
 Also check: wrong base URL, non-HTTPS remote URLs (app rules require HTTPS except allowed loopback HTTP), firewall, or a server that is not OpenAI-compatible enough for the adapter.
 
-### Agent “ignores�?my latest edits
+### Agent “ignores—my latest edits
 
 The Agent only uses **persisted** project content for search/ask grounding. **Unsaved editor drafts are not included.** Save (for example Ctrl+S) before asking.
 
 ### Agent proposals stuck / rejected
 
-- WRITE applies immediately �?use the review strip to undo; DANGER still needs the strong-confirmation checkbox.
+- WRITE applies immediately —use the review strip to undo; DANGER still needs the strong-confirmation checkbox.
 - Chapter edit proposals expire or fail closed if the chapter changed since the proposal was created.
 - Clearing the last Agent chat should leave **one** fresh session (not two). If you see duplicates after an older build, update to v0.2.7+.
 
@@ -177,18 +177,18 @@ When using the GitHub Release NSIS installer (or one you built yourself):
 
 ---
 
-## Quick “do / don’t�?
+## Quick “do / don’t—
 
 **Do**
 
-- Keep Settings �?Data backups in a folder you control (prefer local NTFS).
+- Keep Settings →Data backups in a folder you control (prefer local NTFS).
 - Copy the AppData database folder before risky experiments.
 - Redact logs before sharing.
 - Verify installers come from the official GitHub Release.
 
 **Don’t**
 
-- Delete `opalus.sqlite` / WAL / SHM to “reset�?a problem.
+- Delete `opalus.sqlite` / WAL / SHM to “reset—a problem.
 - Overwrite or discard your only backup.
 - Paste secrets or manuscripts into public bug reports.
 - Assume an unknown error means the database is corrupt—read the message and preserve copies first.

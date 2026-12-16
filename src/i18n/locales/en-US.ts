@@ -145,6 +145,9 @@ export const enUS = {
 
   "settings.ai.sectionTitle": "AI Provider",
   "settings.ai.sectionDescription": "Set up an AI service and access key.",
+  "settings.ai.allowRelationshipWrites": "Allow Agent to create relationships",
+  "settings.ai.allowRelationshipWritesHint":
+    "Off by default. When on, the Agent may propose creating or deleting knowledge/chapter links (still shown in the change list and undoable).",
   "settings.ai.note":
     "Add an AI service for project Q&A. Keys are kept safely in the system credential store — never in your local data or this screen.",
   "settings.ai.addProvider": "Add provider",
@@ -532,11 +535,16 @@ export const enUS = {
   "writing.related.loading": "Loading relationships…",
   "writing.related.empty": "No related knowledge entries.",
   "writing.related.add": "Add related entry…",
-  "writing.related.outgoing": "Outgoing",
-  "writing.related.incoming": "Incoming",
+  "writing.related.outgoing": "Chapter →",
+  "writing.related.incoming": "→ Chapter",
   "writing.related.unknownType": "Unknown type",
+  "writing.related.deleteTitle": "Delete relationship",
   "writing.related.deleteConfirm":
     "Delete {direction} relationship “{type}” with entry “{name}”?",
+  "writing.related.suggestionsTitle": "Possible links",
+  "writing.related.suggestionsAria": "Suggested related knowledge",
+  "writing.related.suggestionsLoading": "Finding related items…",
+  "writing.related.suggestionsEmpty": "No suggestions yet.",
 
   "writing.relationship.createFromChapter": "Add related knowledge",
   "writing.relationship.edit": "Edit relationship",
@@ -581,6 +589,20 @@ export const enUS = {
   "knowledge.workspace.aria.detail": "Entry detail",
   "knowledge.workspace.archivedNotice":
     "This project is archived. Editing is disabled.",
+  "knowledge.graph.open": "Relationship graph",
+  "knowledge.graph.title": "Relationship graph",
+  "knowledge.graph.aria": "Project relationship network",
+  "knowledge.graph.hint":
+    "Circles are knowledge entries; squares are chapters. Click an entry to open it. Dashed edges are pending suggestions when enabled.",
+  "knowledge.graph.loading": "Loading graph…",
+  "knowledge.graph.empty": "No relationships to show yet.",
+  "knowledge.graph.includeSuggestions": "Show suggestions",
+  "knowledge.graph.kind.entry": "Entry",
+  "knowledge.graph.kind.chapter": "Chapter",
+  "knowledge.graph.edge.formal": "Linked",
+  "knowledge.graph.edge.suggested": "Suggested",
+  "knowledge.graph.listTitle": "Connections",
+  "knowledge.graph.listAria": "Relationship adjacency list",
   "knowledge.split.resizeFilters": "Resize filters pane",
   "knowledge.split.resizeDetail": "Resize detail pane",
   "knowledge.split.resizeBodyTags": "Resize body and tags panels",
@@ -722,8 +744,29 @@ export const enUS = {
   "knowledge.relationships.incoming": "Incoming",
   "knowledge.relationships.kind.entry": "Entry",
   "knowledge.relationships.kind.chapter": "Chapter",
+  "knowledge.relationships.deleteTitle": "Delete relationship",
   "knowledge.relationships.deleteConfirm":
     "Delete {direction} relationship “{type}” with {kind} “{name}”?",
+
+  "knowledge.suggestions.title": "Possible links",
+  "knowledge.suggestions.aria": "Suggested relationships",
+  "knowledge.suggestions.loading": "Finding related items…",
+  "knowledge.suggestions.empty": "No suggestions yet.",
+  "knowledge.suggestions.accept": "Link",
+  "knowledge.suggestions.dismiss": "Dismiss",
+  "knowledge.suggestions.kind.entry": "Entry",
+  "knowledge.suggestions.kind.chapter": "Chapter",
+  "knowledge.suggestions.reason.chapterMentionsName":
+    "Chapter “{chapter_title}” mentions “{name}”",
+  "knowledge.suggestions.reason.otherMentionsName":
+    "“{other_name}” mentions “{name}”",
+  "knowledge.suggestions.reason.focusMentionsName":
+    "This entry mentions “{name}”",
+  "knowledge.suggestions.reason.sameType":
+    "Same knowledge type as “{other_name}”",
+  "knowledge.suggestions.reason.sharedTags":
+    "Shares {count} tag(s) with “{other_name}”",
+  "knowledge.suggestions.reason.fallback": "Suggested link ({code})",
 
   "search.title": "Search project",
   "search.keyword": "Keyword",

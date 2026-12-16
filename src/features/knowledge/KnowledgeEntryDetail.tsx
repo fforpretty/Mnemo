@@ -17,6 +17,7 @@ import type {
   EntryRelationshipView,
   RelationshipDirection,
 } from "../../types/relationship";
+import type { RelationshipSuggestionView } from "../../types/relationshipSuggestion";
 import type { Tag } from "../../types/tag";
 import {
   applyCustomFieldDraftValue,
@@ -32,7 +33,7 @@ import type { KnowledgeField } from "./knowledgeSchema";
 const PANE_HEIGHTS_KEY = "opalus.knowledge.entry-pane-heights.v1";
 const DEFAULT_BODY_HEIGHT = 320;
 const DEFAULT_TAGS_HEIGHT = 140;
-const DEFAULT_RELS_HEIGHT = 180;
+const DEFAULT_RELS_HEIGHT = 240;
 const MIN_BODY_HEIGHT = 160;
 const MIN_TAGS_HEIGHT = 96;
 const MIN_RELS_HEIGHT = 96;
@@ -153,6 +154,10 @@ type KnowledgeEntryDetailProps = {
   relationshipsLoading: boolean;
   relationshipsError: string | null;
   relationshipBusy: boolean;
+  suggestions: RelationshipSuggestionView[];
+  suggestionsLoading: boolean;
+  suggestionsError: string | null;
+  suggestionBusy: boolean;
   onChange: (patch: Partial<KnowledgeEntryDraft>) => void;
   onSave: () => void;
   onDelete: () => void;
@@ -162,6 +167,8 @@ type KnowledgeEntryDetailProps = {
   onAddChapterRelationship: () => void;
   onEditRelationship: (row: RelationshipRow) => void;
   onDeleteRelationship: (row: RelationshipRow) => void;
+  onAcceptSuggestion: (id: string) => void;
+  onDismissSuggestion: (id: string) => void;
 };
 
 function directionLabel(
@@ -192,6 +199,64 @@ function counterpartForRow(
   };
 }
 
+function suggestionCounterpartLabel(
+  suggestion: RelationshipSuggestionView,
+  entryLabel: string,
+  chapterLabel: string,
+): { label: string; kindLabel: string } {
+  if (suggestion.counterpart_kind === "chapter" && suggestion.counterpart_chapter) {
+    return {
+      label: suggestion.counterpart_chapter.title,
+      kindLabel: chapterLabel,
+    };
+  }
+  if (suggestion.counterpart_entry) {
+    return {
+      label: suggestion.counterpart_entry.name,
+      kindLabel: entryLabel,
+    };
+  }
+  return { label: "—", kindLabel: entryLabel };
+}
+
+function formatSuggestionReason(
+  suggestion: RelationshipSuggestionView,
+  translate: ReturnType<typeof useT>,
+): string {
+  const params = suggestion.reason_params ?? {};
+  const asStr = (key: string) =>
+    params[key] == null ? "" : String(params[key]);
+  switch (suggestion.reason_code) {
+    case "chapter_mentions_name":
+      return translate("knowledge.suggestions.reason.chapterMentionsName", {
+        name: asStr("name"),
+        chapter_title: asStr("chapter_title"),
+      });
+    case "other_mentions_name":
+      return translate("knowledge.suggestions.reason.otherMentionsName", {
+        name: asStr("name"),
+        other_name: asStr("other_name"),
+      });
+    case "focus_mentions_name":
+      return translate("knowledge.suggestions.reason.focusMentionsName", {
+        name: asStr("name"),
+      });
+    case "same_type":
+      return translate("knowledge.suggestions.reason.sameType", {
+        other_name: asStr("other_name"),
+      });
+    case "shared_tags":
+      return translate("knowledge.suggestions.reason.sharedTags", {
+        other_name: asStr("other_name"),
+        count: asStr("count"),
+      });
+    default:
+      return translate("knowledge.suggestions.reason.fallback", {
+        code: suggestion.reason_code,
+      });
+  }
+}
+
 export function KnowledgeEntryDetail({
   hasSelection,
   draft,
@@ -213,6 +278,10 @@ export function KnowledgeEntryDetail({
   relationshipsLoading,
   relationshipsError,
   relationshipBusy,
+  suggestions,
+  suggestionsLoading,
+  suggestionsError,
+  suggestionBusy,
   onChange,
   onSave,
   onDelete,
@@ -222,6 +291,8 @@ export function KnowledgeEntryDetail({
   onAddChapterRelationship,
   onEditRelationship,
   onDeleteRelationship,
+  onAcceptSuggestion,
+  onDismissSuggestion,
 }: KnowledgeEntryDetailProps) {
   const t = useT();
   const customFieldsBlocked = customFieldsBlockedReason !== null;
@@ -300,18 +371,12 @@ export function KnowledgeEntryDetail({
       );
       return;
     }
-    const pair = redistributePair(
-      drag.startTags,
-      drag.startRels,
-      delta,
-      MIN_TAGS_HEIGHT,
-      MIN_RELS_HEIGHT,
-    );
+    // Relationships fills leftover space; this handle only resizes tags.
     commitPaneHeights(
       {
         body: drag.startBody,
-        tags: pair.first,
-        relationships: pair.second,
+        tags: clampPaneHeight(drag.startTags + delta, MIN_TAGS_HEIGHT),
+        relationships: drag.startRels,
       },
       false,
     );
@@ -356,18 +421,11 @@ export function KnowledgeEntryDetail({
       );
       return;
     }
-    const pair = redistributePair(
-      paneHeights.tags,
-      paneHeights.relationships,
-      delta,
-      MIN_TAGS_HEIGHT,
-      MIN_RELS_HEIGHT,
-    );
     commitPaneHeights(
       {
         body: paneHeights.body,
-        tags: pair.first,
-        relationships: pair.second,
+        tags: clampPaneHeight(paneHeights.tags + delta, MIN_TAGS_HEIGHT),
+        relationships: paneHeights.relationships,
       },
       true,
     );
@@ -711,11 +769,6 @@ export function KnowledgeEntryDetail({
           <div
             className="knowledge-entry-relationships"
             aria-label={t("knowledge.relationships.aria")}
-            style={
-              {
-                "--knowledge-pane-height": `${paneHeights.relationships}px`,
-              } as CSSProperties
-            }
           >
             <div className="knowledge-entry-relationships__header">
               <span className="field__label">
@@ -814,6 +867,83 @@ export function KnowledgeEntryDetail({
                 </button>
               </div>
             ) : null}
+
+            <div
+              className="knowledge-entry-suggestions"
+              aria-label={t("knowledge.suggestions.aria")}
+            >
+              <div className="knowledge-entry-relationships__header">
+                <span className="field__label">
+                  {t("knowledge.suggestions.title")}
+                </span>
+              </div>
+              {suggestionsLoading ? (
+                <p className="status">{t("knowledge.suggestions.loading")}</p>
+              ) : null}
+              {suggestionsError ? (
+                <p className="status status--error">{suggestionsError}</p>
+              ) : null}
+              {!suggestionsLoading && suggestions.length === 0 ? (
+                <p className="tree-empty">{t("knowledge.suggestions.empty")}</p>
+              ) : null}
+              {!suggestionsLoading && suggestions.length > 0 ? (
+                <ul className="knowledge-entry-suggestions__list">
+                  {suggestions.map((suggestion) => {
+                    const counterpart = suggestionCounterpartLabel(
+                      suggestion,
+                      t("knowledge.suggestions.kind.entry"),
+                      t("knowledge.suggestions.kind.chapter"),
+                    );
+                    return (
+                      <li
+                        key={suggestion.id}
+                        className="knowledge-entry-suggestions__row"
+                      >
+                        <div className="knowledge-entry-suggestions__main">
+                          <p className="knowledge-entry-suggestions__title">
+                            <span className="knowledge-entry-suggestions__kind">
+                              {counterpart.kindLabel}
+                            </span>
+                            {counterpart.label}
+                          </p>
+                          <p className="knowledge-entry-suggestions__reason">
+                            {formatSuggestionReason(suggestion, t)}
+                          </p>
+                          <p className="knowledge-entry-suggestions__type">
+                            {suggestion.suggested_type}
+                          </p>
+                        </div>
+                        {projectWritable ? (
+                          <div className="knowledge-entry-suggestions__actions">
+                            <button
+                              type="button"
+                              className="button--secondary"
+                              disabled={
+                                relationshipsLocked || suggestionBusy
+                              }
+                              onClick={() => onAcceptSuggestion(suggestion.id)}
+                            >
+                              {t("knowledge.suggestions.accept")}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={
+                                relationshipsLocked || suggestionBusy
+                              }
+                              onClick={() =>
+                                onDismissSuggestion(suggestion.id)
+                              }
+                            >
+                              {t("knowledge.suggestions.dismiss")}
+                            </button>
+                          </div>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+            </div>
           </div>
         </div>
       ) : null}

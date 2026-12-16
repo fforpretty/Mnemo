@@ -120,6 +120,9 @@ export const zhHans: Record<MessageKey, string> = {
 
   "settings.ai.sectionTitle": "AI 服务商",
   "settings.ai.sectionDescription": "配置 AI 服务与访问密钥。",
+  "settings.ai.allowRelationshipWrites": "允许 Agent 创建关联",
+  "settings.ai.allowRelationshipWritesHint":
+    "默认关闭。开启后，Agent 可提议创建或删除知识/章节关联（仍会出现在变更列表中，且可撤销）。",
   "settings.ai.note":
     "添加一个 AI 服务，用于项目问答。密钥会安全地保存在系统凭据中，不会写进本地数据或界面。",
   "settings.ai.addProvider": "添加服务商",
@@ -489,11 +492,16 @@ export const zhHans: Record<MessageKey, string> = {
   "writing.related.loading": "正在加载关系…",
   "writing.related.empty": "暂无相关知识条目。",
   "writing.related.add": "添加相关条目…",
-  "writing.related.outgoing": "出边",
-  "writing.related.incoming": "入边",
+  "writing.related.outgoing": "本章 →",
+  "writing.related.incoming": "→ 本章",
   "writing.related.unknownType": "未知类型",
+  "writing.related.deleteTitle": "删除关系",
   "writing.related.deleteConfirm":
     "删除与条目「{name}」的{direction}关系「{type}」？",
+  "writing.related.suggestionsTitle": "可能相关",
+  "writing.related.suggestionsAria": "推荐的相关知识",
+  "writing.related.suggestionsLoading": "正在寻找相关内容…",
+  "writing.related.suggestionsEmpty": "暂无推荐。",
 
   "writing.relationship.createFromChapter": "添加相关知识",
   "writing.relationship.edit": "编辑关系",
@@ -536,6 +544,20 @@ export const zhHans: Record<MessageKey, string> = {
   "knowledge.workspace.aria.entries": "知识条目",
   "knowledge.workspace.aria.detail": "条目详情",
   "knowledge.workspace.archivedNotice": "此项目已归档。编辑已禁用。",
+  "knowledge.graph.open": "关系图",
+  "knowledge.graph.title": "关系图",
+  "knowledge.graph.aria": "项目关系网络",
+  "knowledge.graph.hint":
+    "圆点是知识条目，方块是章节。点击条目可打开。开启后，虚线表示待确认的推荐关联。",
+  "knowledge.graph.loading": "正在加载关系图…",
+  "knowledge.graph.empty": "暂无关系可显示。",
+  "knowledge.graph.includeSuggestions": "显示推荐",
+  "knowledge.graph.kind.entry": "条目",
+  "knowledge.graph.kind.chapter": "章节",
+  "knowledge.graph.edge.formal": "已关联",
+  "knowledge.graph.edge.suggested": "推荐",
+  "knowledge.graph.listTitle": "连接列表",
+  "knowledge.graph.listAria": "关系邻接列表",
   "knowledge.split.resizeFilters": "调整筛选栏宽度",
   "knowledge.split.resizeDetail": "调整详情栏宽度",
   "knowledge.split.resizeBodyTags": "调整正文与标签区域高度",
@@ -666,8 +688,29 @@ export const zhHans: Record<MessageKey, string> = {
   "knowledge.relationships.incoming": "入边",
   "knowledge.relationships.kind.entry": "条目",
   "knowledge.relationships.kind.chapter": "章节",
+  "knowledge.relationships.deleteTitle": "删除关系",
   "knowledge.relationships.deleteConfirm":
     "删除与{kind}「{name}」的{direction}关系「{type}」？",
+
+  "knowledge.suggestions.title": "可能相关",
+  "knowledge.suggestions.aria": "推荐的关联",
+  "knowledge.suggestions.loading": "正在寻找相关内容…",
+  "knowledge.suggestions.empty": "暂无推荐。",
+  "knowledge.suggestions.accept": "关联",
+  "knowledge.suggestions.dismiss": "忽略",
+  "knowledge.suggestions.kind.entry": "条目",
+  "knowledge.suggestions.kind.chapter": "章节",
+  "knowledge.suggestions.reason.chapterMentionsName":
+    "章节「{chapter_title}」提到了「{name}」",
+  "knowledge.suggestions.reason.otherMentionsName":
+    "「{other_name}」提到了「{name}」",
+  "knowledge.suggestions.reason.focusMentionsName":
+    "本条目提到了「{name}」",
+  "knowledge.suggestions.reason.sameType":
+    "与「{other_name}」同属一类知识",
+  "knowledge.suggestions.reason.sharedTags":
+    "与「{other_name}」共享 {count} 个标签",
+  "knowledge.suggestions.reason.fallback": "推荐关联（{code}）",
 
   "search.title": "搜索项目",
   "search.keyword": "关键词",

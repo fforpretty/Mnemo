@@ -13,7 +13,7 @@ use crate::error::AppError;
 use crate::models::ImportSplitMode;
 use crate::services::{
     chapter_service, import_service, import_staging, knowledge_entry_service,
-    knowledge_type_service, project_service, search_service,
+    knowledge_type_service, project_service, relationship_service, search_service,
 };
 
 /// Execute one authorized SAFE tool. Caller must hold DB only for this call.
@@ -31,6 +31,7 @@ pub fn execute_safe_tool(
         "list_knowledge_types" => exec_list_knowledge_types(connection, call)?,
         "list_knowledge_entries" => exec_list_knowledge_entries(connection, call)?,
         "get_knowledge_entry" => exec_get_knowledge_entry(connection, call)?,
+        "list_relationships" => exec_list_relationships(connection, call)?,
         "get_staged_import_summary" => exec_get_staged_import_summary(call)?,
         other => {
             return Err(ToolError::new(
@@ -363,6 +364,112 @@ fn exec_get_knowledge_entry(connection: &Connection, call: &ToolCall) -> Result<
     }
 
     Ok(probe)
+}
+
+fn exec_list_relationships(connection: &Connection, call: &ToolCall) -> Result<Value, ToolError> {
+    let project_id = require_string_arg(call, "project_id")?;
+    let focus_kind = require_string_arg(call, "focus_kind")?;
+    let focus_id = require_string_arg(call, "focus_id")?;
+
+    match focus_kind {
+        "chapter" => {
+            let chapter = chapter_service::get_chapter(connection, focus_id)
+                .map_err(|e| map_app_err(&call.call_id, e))?;
+            if chapter.project_id != project_id {
+                return Err(ToolError::new(
+                    &call.call_id,
+                    "PROJECT_ENTITY_MISMATCH",
+                    "chapter does not belong to the requested project",
+                ));
+            }
+            let rows = relationship_service::list_chapter_relationships(connection, focus_id)
+                .map_err(|e| map_app_err(&call.call_id, e))?;
+            let items: Vec<Value> = rows
+                .into_iter()
+                .map(|r| {
+                    json!({
+                        "id": r.id,
+                        "source_type": r.source_type,
+                        "source_id": r.source_id,
+                        "target_type": r.target_type,
+                        "target_id": r.target_id,
+                        "relationship_type": r.relationship_type,
+                        "description": r.description,
+                        "direction": r.direction,
+                        "counterpart_kind": "knowledge_entry",
+                        "counterpart_id": r.entry.id,
+                        "counterpart_name": r.entry.name,
+                    })
+                })
+                .collect();
+            Ok(json!({ "focus_kind": "chapter", "focus_id": focus_id, "relationships": items }))
+        }
+        "knowledge_entry" => {
+            let entry = knowledge_entry_service::get_knowledge_entry(connection, focus_id)
+                .map_err(|e| map_app_err(&call.call_id, e))?;
+            if entry.project_id != project_id {
+                return Err(ToolError::new(
+                    &call.call_id,
+                    "PROJECT_ENTITY_MISMATCH",
+                    "knowledge entry does not belong to the requested project",
+                ));
+            }
+            let entry_rels =
+                relationship_service::list_entry_relationships(connection, focus_id)
+                    .map_err(|e| map_app_err(&call.call_id, e))?;
+            let chapter_rels =
+                relationship_service::list_entry_chapter_relationships(connection, focus_id)
+                    .map_err(|e| map_app_err(&call.call_id, e))?;
+            let mut items: Vec<Value> = entry_rels
+                .into_iter()
+                .map(|r| {
+                    let (counterpart_id, counterpart_name) = if r.direction == "outgoing" {
+                        (r.target_entry.id, r.target_entry.name)
+                    } else {
+                        (r.source_entry.id, r.source_entry.name)
+                    };
+                    json!({
+                        "id": r.id,
+                        "source_type": r.source_type,
+                        "source_id": r.source_id,
+                        "target_type": r.target_type,
+                        "target_id": r.target_id,
+                        "relationship_type": r.relationship_type,
+                        "description": r.description,
+                        "direction": r.direction,
+                        "counterpart_kind": "knowledge_entry",
+                        "counterpart_id": counterpart_id,
+                        "counterpart_name": counterpart_name,
+                    })
+                })
+                .collect();
+            for r in chapter_rels {
+                items.push(json!({
+                    "id": r.id,
+                    "source_type": r.source_type,
+                    "source_id": r.source_id,
+                    "target_type": r.target_type,
+                    "target_id": r.target_id,
+                    "relationship_type": r.relationship_type,
+                    "description": r.description,
+                    "direction": r.direction,
+                    "counterpart_kind": "chapter",
+                    "counterpart_id": r.chapter.id,
+                    "counterpart_name": r.chapter.title,
+                }));
+            }
+            Ok(json!({
+                "focus_kind": "knowledge_entry",
+                "focus_id": focus_id,
+                "relationships": items
+            }))
+        }
+        other => Err(ToolError::new(
+            &call.call_id,
+            error_codes::INVALID_ARGUMENTS,
+            format!("focus_kind must be chapter or knowledge_entry, got '{other}'"),
+        )),
+    }
 }
 
 fn exec_get_staged_import_summary(call: &ToolCall) -> Result<Value, ToolError> {

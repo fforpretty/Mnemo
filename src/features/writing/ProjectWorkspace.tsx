@@ -389,7 +389,7 @@ export function ProjectWorkspace({
         }
         right={
           <aside
-            className="panel panel--detail"
+            className="panel panel--detail writing-properties-rail"
             aria-label={translate("writing.workspace.aria.properties")}
           >
             <div className="rail-toolbar">

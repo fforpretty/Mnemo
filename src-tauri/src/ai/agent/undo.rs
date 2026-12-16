@@ -8,9 +8,14 @@ use super::proposal::{sha256_hex, Proposal};
 use super::write_execute::{execute_mutating_tool, MutationExecution};
 use crate::ai::tool::types::{ToolCall, ToolDeclaration, ToolError};
 use crate::error::AppError;
-use crate::models::{RenameTagInput, SaveChapterContentInput, UpdateKnowledgeEntryInput};
+use crate::models::{
+    CreateChapterEntryRelationshipInput, CreateEntryRelationshipInput, RenameTagInput,
+    SaveChapterContentInput, UpdateKnowledgeEntryInput, ENTITY_TYPE_CHAPTER,
+    ENTITY_TYPE_KNOWLEDGE_ENTRY,
+};
 use crate::services::{
-    chapter_service, knowledge_entry_service, knowledge_type_service, project_service, tag_service,
+    chapter_service, knowledge_entry_service, knowledge_type_service, project_service,
+    relationship_service, tag_service,
 };
 use crate::time_util::utc_now_iso;
 
@@ -87,6 +92,14 @@ pub enum UndoInverse {
     AttachTag {
         entry_id: String,
         tag_id: String,
+    },
+    RestoreRelationship {
+        source_type: String,
+        source_id: String,
+        target_type: String,
+        target_id: String,
+        relationship_type: String,
+        description: String,
     },
 }
 
@@ -322,6 +335,28 @@ pub fn build_inverse(proposal: &Proposal, execution: &MutationExecution) -> Opti
             entry_id: proposal.arguments.get("entry_id")?.as_str()?.into(),
             tag_id: proposal.arguments.get("tag_id")?.as_str()?.into(),
         }),
+        "create_relationship" => {
+            let id = payload.get("relationship_id")?.as_str()?.to_string();
+            Some(UndoInverse::DeleteCreated {
+                entity_kind: "relationship".into(),
+                entity_id: id,
+            })
+        }
+        "delete_relationship" => {
+            let preview = proposal.preview.as_ref()?;
+            Some(UndoInverse::RestoreRelationship {
+                source_type: preview.get("source_type")?.as_str()?.into(),
+                source_id: preview.get("source_id")?.as_str()?.into(),
+                target_type: preview.get("target_type")?.as_str()?.into(),
+                target_id: preview.get("target_id")?.as_str()?.into(),
+                relationship_type: preview.get("relationship_type")?.as_str()?.into(),
+                description: preview
+                    .get("description")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .into(),
+            })
+        }
         _ => None,
     }
 }
@@ -555,6 +590,7 @@ fn apply_inverse(connection: &Connection, inverse: &UndoInverse) -> Result<(), A
             "tag" => tag_service::delete_tag(connection, entity_id),
             "chapter" => chapter_service::delete_chapter(connection, entity_id),
             "project" => project_service::delete_project(connection, entity_id),
+            "relationship" => relationship_service::delete_relationship(connection, entity_id),
             other => Err(AppError::Validation(format!(
                 "unsupported undo entity_kind: {other}"
             ))),
@@ -646,6 +682,60 @@ fn apply_inverse(connection: &Connection, inverse: &UndoInverse) -> Result<(), A
         }
         UndoInverse::AttachTag { entry_id, tag_id } => {
             tag_service::attach_tag_to_entry(connection, entry_id, tag_id)
+        }
+        UndoInverse::RestoreRelationship {
+            source_type,
+            source_id,
+            target_type,
+            target_id,
+            relationship_type,
+            description,
+        } => {
+            let desc = if description.is_empty() {
+                None
+            } else {
+                Some(description.clone())
+            };
+            if source_type == ENTITY_TYPE_KNOWLEDGE_ENTRY
+                && target_type == ENTITY_TYPE_KNOWLEDGE_ENTRY
+            {
+                relationship_service::create_entry_relationship(
+                    connection,
+                    CreateEntryRelationshipInput {
+                        source_entry_id: source_id.clone(),
+                        target_entry_id: target_id.clone(),
+                        relationship_type: relationship_type.clone(),
+                        description: desc,
+                    },
+                )
+                .map(|_| ())
+            } else if (source_type == ENTITY_TYPE_CHAPTER
+                && target_type == ENTITY_TYPE_KNOWLEDGE_ENTRY)
+                || (source_type == ENTITY_TYPE_KNOWLEDGE_ENTRY
+                    && target_type == ENTITY_TYPE_CHAPTER)
+            {
+                let (chapter_id, entry_id, chapter_is_source) =
+                    if source_type == ENTITY_TYPE_CHAPTER {
+                        (source_id.clone(), target_id.clone(), true)
+                    } else {
+                        (target_id.clone(), source_id.clone(), false)
+                    };
+                relationship_service::create_chapter_entry_relationship(
+                    connection,
+                    CreateChapterEntryRelationshipInput {
+                        chapter_id,
+                        entry_id,
+                        chapter_is_source,
+                        relationship_type: relationship_type.clone(),
+                        description: desc,
+                    },
+                )
+                .map(|_| ())
+            } else {
+                Err(AppError::Validation(
+                    "unsupported relationship endpoints for undo restore".into(),
+                ))
+            }
         }
     }
 }

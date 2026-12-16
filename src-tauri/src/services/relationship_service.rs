@@ -2,16 +2,201 @@ use rusqlite::Connection;
 use uuid::Uuid;
 
 use crate::error::AppError;
+use std::collections::{HashMap, HashSet};
+
 use crate::models::{
     Chapter, ChapterEntryRelationshipView, ChapterSummary, CreateChapterEntryRelationshipInput,
     CreateEntryRelationshipInput, EntryRelationshipView, KnowledgeEntry, Relationship,
-    UpdateRelationshipInput, ENTITY_TYPE_CHAPTER, ENTITY_TYPE_KNOWLEDGE_ENTRY,
+    RelationshipGraphEdge, RelationshipGraphNode, RelationshipGraphView, UpdateRelationshipInput,
+    ENTITY_TYPE_CHAPTER, ENTITY_TYPE_KNOWLEDGE_ENTRY,
 };
 use crate::repositories::{
     chapter_repository, knowledge_entry_repository, relationship_repository,
+    relationship_suggestion_repository,
 };
 use crate::services::project_guard;
 use crate::time_util::utc_now_iso;
+
+/// Soft cap so the SVG graph stays interactive without clustering.
+const GRAPH_MAX_EDGES: usize = 200;
+
+/// Build a project relationship graph (formal edges + optional pending suggestions).
+pub fn get_project_relationship_graph(
+    connection: &Connection,
+    project_id: &str,
+    include_suggestions: bool,
+) -> Result<RelationshipGraphView, AppError> {
+    project_guard::require_existing_project(connection, project_id)?;
+
+    let formal = relationship_repository::list_for_project(connection, project_id)?;
+    let suggested = if include_suggestions {
+        relationship_suggestion_repository::list_pending_for_project(connection, project_id)?
+    } else {
+        Vec::new()
+    };
+
+    let mut needed_entries: HashSet<String> = HashSet::new();
+    let mut needed_chapters: HashSet<String> = HashSet::new();
+    for rel in &formal {
+        collect_endpoint(&mut needed_entries, &mut needed_chapters, &rel.source_type, &rel.source_id);
+        collect_endpoint(&mut needed_entries, &mut needed_chapters, &rel.target_type, &rel.target_id);
+    }
+    for sug in &suggested {
+        collect_endpoint(
+            &mut needed_entries,
+            &mut needed_chapters,
+            &sug.source_type,
+            &sug.source_id,
+        );
+        collect_endpoint(
+            &mut needed_entries,
+            &mut needed_chapters,
+            &sug.target_type,
+            &sug.target_id,
+        );
+    }
+
+    let mut entry_labels: HashMap<String, (String, String)> = HashMap::new();
+    for entry_id in &needed_entries {
+        if let Some(entry) = knowledge_entry_repository::get_by_id(connection, entry_id)? {
+            if entry.project_id == project_id {
+                entry_labels.insert(entry.id.clone(), (entry.name, entry.type_id));
+            }
+        }
+    }
+    let mut chapter_labels: HashMap<String, String> = HashMap::new();
+    for chapter_id in &needed_chapters {
+        if let Some(chapter) = chapter_repository::get_by_id(connection, chapter_id)? {
+            if chapter.project_id == project_id {
+                chapter_labels.insert(chapter.id.clone(), chapter.title);
+            }
+        }
+    }
+
+    let mut edges: Vec<RelationshipGraphEdge> = Vec::new();
+    for rel in formal {
+        if !endpoint_resolvable(
+            &rel.source_type,
+            &rel.source_id,
+            &entry_labels,
+            &chapter_labels,
+        ) || !endpoint_resolvable(
+            &rel.target_type,
+            &rel.target_id,
+            &entry_labels,
+            &chapter_labels,
+        ) {
+            continue;
+        }
+        edges.push(RelationshipGraphEdge {
+            id: rel.id,
+            source_id: node_key(&rel.source_type, &rel.source_id),
+            target_id: node_key(&rel.target_type, &rel.target_id),
+            relationship_type: rel.relationship_type,
+            status: "formal".into(),
+        });
+        if edges.len() >= GRAPH_MAX_EDGES {
+            break;
+        }
+    }
+
+    if include_suggestions && edges.len() < GRAPH_MAX_EDGES {
+        for sug in suggested {
+            if !endpoint_resolvable(
+                &sug.source_type,
+                &sug.source_id,
+                &entry_labels,
+                &chapter_labels,
+            ) || !endpoint_resolvable(
+                &sug.target_type,
+                &sug.target_id,
+                &entry_labels,
+                &chapter_labels,
+            ) {
+                continue;
+            }
+            edges.push(RelationshipGraphEdge {
+                id: sug.id,
+                source_id: node_key(&sug.source_type, &sug.source_id),
+                target_id: node_key(&sug.target_type, &sug.target_id),
+                relationship_type: sug.suggested_type,
+                status: "suggested".into(),
+            });
+            if edges.len() >= GRAPH_MAX_EDGES {
+                break;
+            }
+        }
+    }
+
+    let mut node_ids: HashSet<String> = HashSet::new();
+    for edge in &edges {
+        node_ids.insert(edge.source_id.clone());
+        node_ids.insert(edge.target_id.clone());
+    }
+
+    let mut nodes: Vec<RelationshipGraphNode> = Vec::new();
+    for (id, (name, type_id)) in &entry_labels {
+        let key = node_key(ENTITY_TYPE_KNOWLEDGE_ENTRY, id);
+        if node_ids.contains(&key) {
+            nodes.push(RelationshipGraphNode {
+                id: key,
+                kind: ENTITY_TYPE_KNOWLEDGE_ENTRY.into(),
+                label: name.clone(),
+                type_id: Some(type_id.clone()),
+            });
+        }
+    }
+    for (id, title) in &chapter_labels {
+        let key = node_key(ENTITY_TYPE_CHAPTER, id);
+        if node_ids.contains(&key) {
+            nodes.push(RelationshipGraphNode {
+                id: key,
+                kind: ENTITY_TYPE_CHAPTER.into(),
+                label: title.clone(),
+                type_id: None,
+            });
+        }
+    }
+    nodes.sort_by(|a, b| a.kind.cmp(&b.kind).then_with(|| a.label.cmp(&b.label)));
+
+    Ok(RelationshipGraphView {
+        project_id: project_id.to_string(),
+        nodes,
+        edges,
+    })
+}
+
+fn collect_endpoint(
+    entries: &mut HashSet<String>,
+    chapters: &mut HashSet<String>,
+    entity_type: &str,
+    entity_id: &str,
+) {
+    if entity_type == ENTITY_TYPE_KNOWLEDGE_ENTRY {
+        entries.insert(entity_id.to_string());
+    } else if entity_type == ENTITY_TYPE_CHAPTER {
+        chapters.insert(entity_id.to_string());
+    }
+}
+
+fn node_key(entity_type: &str, entity_id: &str) -> String {
+    format!("{entity_type}:{entity_id}")
+}
+
+fn endpoint_resolvable(
+    entity_type: &str,
+    entity_id: &str,
+    entries: &HashMap<String, (String, String)>,
+    chapters: &HashMap<String, String>,
+) -> bool {
+    if entity_type == ENTITY_TYPE_KNOWLEDGE_ENTRY {
+        entries.contains_key(entity_id)
+    } else if entity_type == ENTITY_TYPE_CHAPTER {
+        chapters.contains_key(entity_id)
+    } else {
+        false
+    }
+}
 
 pub fn list_entry_relationships(
     connection: &Connection,
@@ -240,6 +425,13 @@ pub fn update_chapter_entry_relationship(
         &entry,
         chapter_is_source,
     ))
+}
+
+pub fn get_relationship(connection: &Connection, id: &str) -> Result<Relationship, AppError> {
+    let existing = relationship_repository::get_by_id(connection, id)?
+        .ok_or_else(|| AppError::NotFound(format!("relationship not found: {id}")))?;
+    project_guard::require_existing_project(connection, &existing.project_id)?;
+    Ok(existing)
 }
 
 pub fn delete_relationship(connection: &Connection, id: &str) -> Result<(), AppError> {

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { Icon } from "../../components/Icon";
 import {
   shouldReloadOpenProjectSurface,
   subscribeAgentDataChanged,
@@ -6,6 +8,11 @@ import {
 import { getLocale, t, useT } from "../../i18n";
 import { listKnowledgeEntries } from "../../services/knowledgeEntries";
 import { listKnowledgeTypes } from "../../services/knowledgeTypes";
+import {
+  acceptRelationshipSuggestion,
+  dismissRelationshipSuggestion,
+  recomputeChapterRelationshipSuggestions,
+} from "../../services/relationshipSuggestions";
 import {
   createChapterEntryRelationship,
   deleteRelationship,
@@ -18,6 +25,7 @@ import type {
   ChapterEntryRelationshipView,
   RelationshipDirection,
 } from "../../types/relationship";
+import type { RelationshipSuggestionView } from "../../types/relationshipSuggestion";
 import {
   KnowledgeRelationshipFormDialog,
   type CreateFromChapterRelationshipFormValues,
@@ -38,6 +46,10 @@ type RelDialogState =
   | { kind: "create" }
   | { kind: "edit"; relationship: ChapterEntryRelationshipView };
 
+type DeleteConfirmState =
+  | { kind: "closed" }
+  | { kind: "open"; relationship: ChapterEntryRelationshipView; message: string };
+
 function directionLabel(direction: RelationshipDirection): string {
   const locale = getLocale();
   return direction === "outgoing"
@@ -47,6 +59,35 @@ function directionLabel(direction: RelationshipDirection): string {
 
 function formatPanelError(): string {
   return t("errors.generic", getLocale());
+}
+
+function formatSuggestionReason(
+  suggestion: RelationshipSuggestionView,
+  translate: ReturnType<typeof useT>,
+): string {
+  const params = suggestion.reason_params ?? {};
+  const asStr = (key: string) =>
+    params[key] == null ? "" : String(params[key]);
+  switch (suggestion.reason_code) {
+    case "chapter_mentions_name":
+      return translate("knowledge.suggestions.reason.chapterMentionsName", {
+        name: asStr("name"),
+        chapter_title: asStr("chapter_title"),
+      });
+    case "other_mentions_name":
+      return translate("knowledge.suggestions.reason.otherMentionsName", {
+        name: asStr("name"),
+        other_name: asStr("other_name"),
+      });
+    case "focus_mentions_name":
+      return translate("knowledge.suggestions.reason.focusMentionsName", {
+        name: asStr("name"),
+      });
+    default:
+      return translate("knowledge.suggestions.reason.fallback", {
+        code: suggestion.reason_code,
+      });
+  }
 }
 
 function clearDialogTempState(setters: {
@@ -82,12 +123,23 @@ export function ChapterRelatedKnowledgePanel({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const [suggestions, setSuggestions] = useState<RelationshipSuggestionView[]>(
+    [],
+  );
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+  const [suggestionsError, setSuggestionsError] = useState<string | null>(null);
+  const [suggestionBusy, setSuggestionBusy] = useState(false);
+
   const [types, setTypes] = useState<KnowledgeType[]>([]);
   const [typesError, setTypesError] = useState<string | null>(null);
 
   const [relDialog, setRelDialog] = useState<RelDialogState>({ kind: "closed" });
   const [relDialogBusy, setRelDialogBusy] = useState(false);
   const [relDialogError, setRelDialogError] = useState<string | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<DeleteConfirmState>({
+    kind: "closed",
+  });
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   const [dialogEntries, setDialogEntries] = useState<KnowledgeEntrySummary[]>(
     [],
@@ -98,6 +150,7 @@ export function ChapterRelatedKnowledgePanel({
   );
 
   const typesTokenRef = useRef(0);
+  const suggestionsTokenRef = useRef(0);
   const gateRef = useRef(createChapterRelatedKnowledgeGate(chapterId));
 
   const readOnly = !projectWritable || editorFrozen;
@@ -142,6 +195,30 @@ export function ChapterRelatedKnowledgePanel({
     }
   }, []);
 
+  const refreshSuggestions = useCallback(async (id: string) => {
+    const gate = gateRef.current;
+    const token = ++suggestionsTokenRef.current;
+    setSuggestionsLoading(true);
+    setSuggestionsError(null);
+    try {
+      const rows = await recomputeChapterRelationshipSuggestions(id);
+      if (token !== suggestionsTokenRef.current || !gate.matchesChapter(id)) {
+        return;
+      }
+      setSuggestions(rows);
+    } catch {
+      if (token !== suggestionsTokenRef.current || !gate.matchesChapter(id)) {
+        return;
+      }
+      setSuggestionsError(formatPanelError());
+      setSuggestions([]);
+    } finally {
+      if (token === suggestionsTokenRef.current && gate.matchesChapter(id)) {
+        setSuggestionsLoading(false);
+      }
+    }
+  }, []);
+
   useEffect(() => {
     const token = ++typesTokenRef.current;
     setTypesError(null);
@@ -177,21 +254,28 @@ export function ChapterRelatedKnowledgePanel({
         });
       }
       setError(null);
+      setSuggestionsError(null);
+      setSuggestionBusy(false);
       if (!change.shouldLoadRelationships) {
         setRelationships([]);
+        setSuggestions([]);
         setLoading(false);
+        setSuggestionsLoading(false);
         return;
       }
     } else if (!chapterId) {
       setRelationships([]);
+      setSuggestions([]);
       setLoading(false);
+      setSuggestionsLoading(false);
       return;
     }
 
     if (chapterId) {
       void refreshRelationships(chapterId);
+      void refreshSuggestions(chapterId);
     }
-  }, [chapterId, projectId, refreshRelationships]);
+  }, [chapterId, projectId, refreshRelationships, refreshSuggestions]);
 
   useEffect(() => {
     return subscribeAgentDataChanged((detail) => {
@@ -202,6 +286,7 @@ export function ChapterRelatedKnowledgePanel({
         return;
       }
       void refreshRelationships(chapterId);
+      void refreshSuggestions(chapterId);
       const token = ++typesTokenRef.current;
       void listKnowledgeTypes(projectId)
         .then((rows) => {
@@ -215,7 +300,7 @@ export function ChapterRelatedKnowledgePanel({
           }
         });
     });
-  }, [chapterId, projectId, refreshRelationships]);
+  }, [chapterId, projectId, refreshRelationships, refreshSuggestions]);
 
   function openCreate() {
     setRelDialogError(null);
@@ -285,6 +370,7 @@ export function ChapterRelatedKnowledgePanel({
       }
       setRelDialog({ kind: "closed" });
       await refreshRelationships(id);
+      await refreshSuggestions(id);
     } catch (err) {
       if (!gate.matchesChapter(id)) {
         return;
@@ -329,22 +415,33 @@ export function ChapterRelatedKnowledgePanel({
     }
   }
 
-  async function handleDelete(relationship: ChapterEntryRelationshipView) {
-    const gate = gateRef.current;
-    const id = gate.currentChapterId();
-    if (readOnly || !id) {
+  function requestDelete(relationship: ChapterEntryRelationshipView) {
+    if (readOnly || busy || deleteBusy) {
       return;
     }
-    const confirmed = window.confirm(
-      t("writing.related.deleteConfirm", getLocale(), {
+    setDeleteConfirm({
+      kind: "open",
+      relationship,
+      message: t("writing.related.deleteConfirm", getLocale(), {
         direction: directionLabel(relationship.direction),
         type: relationship.relationship_type,
         name: relationship.entry.name,
       }),
-    );
-    if (!confirmed) {
+    });
+  }
+
+  async function confirmDelete() {
+    if (deleteConfirm.kind !== "open") {
       return;
     }
+    const relationship = deleteConfirm.relationship;
+    const gate = gateRef.current;
+    const id = gate.currentChapterId();
+    if (readOnly || !id) {
+      setDeleteConfirm({ kind: "closed" });
+      return;
+    }
+    setDeleteBusy(true);
     setBusy(true);
     setError(null);
     try {
@@ -352,15 +449,72 @@ export function ChapterRelatedKnowledgePanel({
       if (!gate.matchesChapter(id)) {
         return;
       }
+      setDeleteConfirm({ kind: "closed" });
       await refreshRelationships(id);
+      await refreshSuggestions(id);
     } catch {
       if (!gate.matchesChapter(id)) {
         return;
       }
       setError(formatPanelError());
+      setDeleteConfirm({ kind: "closed" });
     } finally {
+      setDeleteBusy(false);
       if (gate.matchesChapter(id)) {
         setBusy(false);
+      }
+    }
+  }
+
+  async function handleAcceptSuggestion(suggestionId: string) {
+    const gate = gateRef.current;
+    const id = gate.currentChapterId();
+    if (readOnly || !id || suggestionBusy) {
+      return;
+    }
+    setSuggestionBusy(true);
+    setSuggestionsError(null);
+    try {
+      await acceptRelationshipSuggestion(suggestionId);
+      if (!gate.matchesChapter(id)) {
+        return;
+      }
+      await refreshRelationships(id);
+      await refreshSuggestions(id);
+    } catch {
+      if (!gate.matchesChapter(id)) {
+        return;
+      }
+      setSuggestionsError(formatPanelError());
+    } finally {
+      if (gate.matchesChapter(id)) {
+        setSuggestionBusy(false);
+      }
+    }
+  }
+
+  async function handleDismissSuggestion(suggestionId: string) {
+    const gate = gateRef.current;
+    const id = gate.currentChapterId();
+    if (readOnly || !id || suggestionBusy) {
+      return;
+    }
+    setSuggestionBusy(true);
+    setSuggestionsError(null);
+    try {
+      await dismissRelationshipSuggestion(suggestionId);
+      if (!gate.matchesChapter(id)) {
+        return;
+      }
+      await refreshSuggestions(id);
+    } catch {
+      if (!gate.matchesChapter(id)) {
+        return;
+      }
+      setSuggestionsError(formatPanelError());
+    } finally {
+      if (gate.matchesChapter(id)) {
+        setSuggestionBusy(false);
       }
     }
   }
@@ -368,7 +522,7 @@ export function ChapterRelatedKnowledgePanel({
   if (!chapterId) {
     return (
       <div className="chapter-related-knowledge">
-        <p className="tree-empty">
+        <p className="chapter-related-knowledge__empty">
           {translate("writing.related.selectChapter")}
         </p>
       </div>
@@ -376,65 +530,71 @@ export function ChapterRelatedKnowledgePanel({
   }
 
   return (
-    <div className="chapter-related-knowledge">
-      <div
-        className="knowledge-entry-relationships"
-        aria-label={translate("writing.related.aria")}
-      >
-        {typesError ? (
-          <p className="status status--error">{typesError}</p>
-        ) : null}
-        {loading ? (
-          <p className="status">{translate("writing.related.loading")}</p>
-        ) : null}
-        {error ? <p className="status status--error">{error}</p> : null}
+    <div
+      className="chapter-related-knowledge"
+      aria-label={translate("writing.related.aria")}
+    >
+      {typesError ? (
+        <p className="status status--error">{typesError}</p>
+      ) : null}
+      {loading ? (
+        <p className="status">{translate("writing.related.loading")}</p>
+      ) : null}
+      {error ? <p className="status status--error">{error}</p> : null}
 
+      <div className="chapter-related-knowledge__body">
         {!loading && relationships.length === 0 ? (
-          <p className="tree-empty">{translate("writing.related.empty")}</p>
+          <p className="chapter-related-knowledge__empty">
+            {translate("writing.related.empty")}
+          </p>
         ) : null}
 
         {!loading && relationships.length > 0 ? (
-          <ul className="knowledge-entry-relationships__list">
+          <ul className="chapter-related-knowledge__list">
             {relationships.map((rel) => (
-              <li
-                key={rel.id}
-                className="knowledge-entry-relationships__row"
-              >
-                <div className="knowledge-entry-relationships__meta">
-                  <span className="knowledge-entry-relationships__direction">
-                    {directionLabel(rel.direction)}
-                  </span>
+              <li key={rel.id} className="chapter-related-knowledge__item">
+                <div className="chapter-related-knowledge__main">
                   <button
                     type="button"
-                    className="linkish knowledge-entry-relationships__counterpart"
+                    className="chapter-related-knowledge__name"
                     onClick={() => onOpenEntry(rel.entry.id)}
                   >
-                    {typeNameById(rel.entry.type_id)}: {rel.entry.name}
+                    {rel.entry.name}
                   </button>
-                  <span className="knowledge-entry-relationships__type">
-                    {rel.relationship_type}
-                  </span>
+                  <p className="chapter-related-knowledge__meta">
+                    <span>{typeNameById(rel.entry.type_id)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{rel.relationship_type}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{directionLabel(rel.direction)}</span>
+                  </p>
                   {rel.description ? (
-                    <span className="knowledge-entry-relationships__description">
+                    <p className="chapter-related-knowledge__note">
                       {rel.description}
-                    </span>
+                    </p>
                   ) : null}
                 </div>
                 {!readOnly ? (
-                  <div className="knowledge-entry-relationships__actions">
+                  <div className="chapter-related-knowledge__actions">
                     <button
                       type="button"
+                      className="chapter-related-knowledge__icon-btn"
                       disabled={busy}
+                      title={translate("common.edit")}
+                      aria-label={translate("common.edit")}
                       onClick={() => openEdit(rel)}
                     >
-                      {translate("common.edit")}
+                      <Icon name="pencil" size={14} />
                     </button>
                     <button
                       type="button"
+                      className="chapter-related-knowledge__icon-btn"
                       disabled={busy}
-                      onClick={() => void handleDelete(rel)}
+                      title={translate("common.delete")}
+                      aria-label={translate("common.delete")}
+                      onClick={() => requestDelete(rel)}
                     >
-                      {translate("common.delete")}
+                      <Icon name="trash" size={14} />
                     </button>
                   </div>
                 ) : null}
@@ -443,14 +603,98 @@ export function ChapterRelatedKnowledgePanel({
           </ul>
         ) : null}
 
-        {!readOnly ? (
-          <div className="knowledge-entry-relationships__add">
-            <button type="button" disabled={busy} onClick={openCreate}>
-              {translate("writing.related.add")}
-            </button>
-          </div>
-        ) : null}
+        <div
+          className="chapter-related-knowledge__suggestions"
+          aria-label={translate("writing.related.suggestionsAria")}
+        >
+          <p className="chapter-related-knowledge__suggestions-title">
+            {translate("writing.related.suggestionsTitle")}
+          </p>
+          {suggestionsLoading ? (
+            <p className="status">
+              {translate("writing.related.suggestionsLoading")}
+            </p>
+          ) : null}
+          {suggestionsError ? (
+            <p className="status status--error">{suggestionsError}</p>
+          ) : null}
+          {!suggestionsLoading && suggestions.length === 0 ? (
+            <p className="chapter-related-knowledge__empty">
+              {translate("writing.related.suggestionsEmpty")}
+            </p>
+          ) : null}
+          {!suggestionsLoading && suggestions.length > 0 ? (
+            <ul className="chapter-related-knowledge__suggestions-list">
+              {suggestions.map((suggestion) => {
+                const entry = suggestion.counterpart_entry;
+                const label = entry?.name ?? "—";
+                return (
+                  <li
+                    key={suggestion.id}
+                    className="chapter-related-knowledge__suggestions-item"
+                  >
+                    <div className="chapter-related-knowledge__main">
+                      {entry ? (
+                        <button
+                          type="button"
+                          className="chapter-related-knowledge__name"
+                          onClick={() => onOpenEntry(entry.id)}
+                        >
+                          {label}
+                        </button>
+                      ) : (
+                        <p className="chapter-related-knowledge__name">
+                          {label}
+                        </p>
+                      )}
+                      <p className="chapter-related-knowledge__meta">
+                        {formatSuggestionReason(suggestion, translate)}
+                      </p>
+                      <p className="chapter-related-knowledge__note">
+                        {suggestion.suggested_type}
+                      </p>
+                    </div>
+                    {!readOnly ? (
+                      <div className="chapter-related-knowledge__suggestion-actions">
+                        <button
+                          type="button"
+                          className="button--secondary"
+                          disabled={busy || suggestionBusy}
+                          onClick={() =>
+                            void handleAcceptSuggestion(suggestion.id)
+                          }
+                        >
+                          {translate("knowledge.suggestions.accept")}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy || suggestionBusy}
+                          onClick={() =>
+                            void handleDismissSuggestion(suggestion.id)
+                          }
+                        >
+                          {translate("knowledge.suggestions.dismiss")}
+                        </button>
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+        </div>
       </div>
+
+      {!readOnly ? (
+        <button
+          type="button"
+          className="chapter-related-knowledge__add"
+          disabled={busy}
+          onClick={openCreate}
+        >
+          {translate("writing.related.add")}
+        </button>
+      ) : null}
 
       {relDialog.kind === "create" ? (
         <KnowledgeRelationshipFormDialog
@@ -482,6 +726,22 @@ export function ChapterRelatedKnowledgePanel({
             }
           }}
           onSubmit={handleEdit}
+        />
+      ) : null}
+
+      {deleteConfirm.kind === "open" ? (
+        <ConfirmDialog
+          title={translate("writing.related.deleteTitle")}
+          message={deleteConfirm.message}
+          confirmLabel={translate("common.delete")}
+          busy={deleteBusy}
+          danger
+          onCancel={() => {
+            if (!deleteBusy) {
+              setDeleteConfirm({ kind: "closed" });
+            }
+          }}
+          onConfirm={() => void confirmDelete()}
         />
       ) : null}
     </div>

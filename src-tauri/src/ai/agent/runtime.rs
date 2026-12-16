@@ -68,6 +68,7 @@ pub struct PausedTask {
     pub model_rounds: u32,
     pub tool_result_bytes: usize,
     pub sources: Vec<AgentSourceRef>,
+    pub allow_relationship_writes: bool,
     pub cancel: Arc<AtomicBool>,
     pub snapshot: Arc<Mutex<AgentTaskSnapshot>>,
 }
@@ -312,6 +313,7 @@ struct LoopSeed {
     model_rounds: u32,
     tool_result_bytes: usize,
     sources: Vec<AgentSourceRef>,
+    allow_relationship_writes: bool,
 }
 
 struct PausedInfo {
@@ -459,6 +461,7 @@ pub fn run_agent_task(
         model_rounds: 0,
         tool_result_bytes: 0,
         sources: Vec::new(),
+        allow_relationship_writes: input.allow_relationship_writes,
     };
     let outcome = drive_loop(
         db,
@@ -485,6 +488,7 @@ pub fn run_agent_task(
                     model_rounds: info.model_rounds,
                     tool_result_bytes: info.tool_result_bytes,
                     sources: info.sources.clone(),
+                    allow_relationship_writes: input.allow_relationship_writes,
                     cancel: Arc::clone(&cancel),
                     snapshot: Arc::clone(&snapshot),
                 },
@@ -818,6 +822,7 @@ fn drive_and_maybe_pause(
         model_rounds: paused.model_rounds,
         tool_result_bytes: paused.tool_result_bytes,
         sources: paused.sources.clone(),
+        allow_relationship_writes: paused.allow_relationship_writes,
     };
     let outcome = drive_loop(
         db,
@@ -843,6 +848,7 @@ fn drive_and_maybe_pause(
                     model_rounds: info.model_rounds,
                     tool_result_bytes: info.tool_result_bytes,
                     sources: info.sources,
+                    allow_relationship_writes: paused.allow_relationship_writes,
                     cancel: Arc::clone(&paused.cancel),
                     snapshot: Arc::clone(&paused.snapshot),
                 },
@@ -981,7 +987,17 @@ fn drive_loop(
         ProviderToolCapability::from_trusted_explicit(provider.supports_tools),
     );
 
-    let callable = registry.agent_callable_declarations();
+    let callable: Vec<_> = registry
+        .agent_callable_declarations()
+        .into_iter()
+        .filter(|d| {
+            seed.allow_relationship_writes
+                || !matches!(
+                    d.id.as_str(),
+                    "create_relationship" | "delete_relationship"
+                )
+        })
+        .collect();
     let tools_value = declarations_to_openai_tools(&callable);
     let offered: HashSet<String> = callable
         .iter()
@@ -1555,6 +1571,7 @@ mod tests {
                 session_id: session.id,
                 user_message: "hello".into(),
                 focused_chapter_ids: Vec::new(),
+                allow_relationship_writes: false,
             },
         )
         .unwrap();
@@ -1568,6 +1585,9 @@ mod tests {
         for id in [
             "create_project",
             "create_tag",
+            "create_relationship",
+            "delete_relationship",
+            "list_relationships",
             "edit_chapter_content",
             "delete_chapter",
             "delete_project",

@@ -68,6 +68,25 @@ pub fn delete(connection: &Connection, id: &str) -> Result<(), AppError> {
     Ok(())
 }
 
+pub fn list_for_project(
+    connection: &Connection,
+    project_id: &str,
+) -> Result<Vec<Relationship>, AppError> {
+    let mut statement = connection.prepare(
+        "SELECT id, project_id, source_type, source_id, target_type, target_id,
+                relationship_type, description, created_at
+         FROM relationships
+         WHERE project_id = ?1
+         ORDER BY created_at ASC, id ASC",
+    )?;
+    let rows = statement.query_map([project_id], map_relationship)?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row?);
+    }
+    Ok(out)
+}
+
 pub fn list_for_knowledge_entry(
     connection: &Connection,
     project_id: &str,

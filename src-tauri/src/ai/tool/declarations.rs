@@ -186,6 +186,28 @@ pub fn default_safe_declarations() -> Vec<ToolDeclaration> {
             requires_project: true,
         },
         ToolDeclaration {
+            id: ToolId::new("list_relationships"),
+            name: "list_relationships".into(),
+            description: "List formal relationships for a chapter or knowledge entry (type, direction, counterpart ids/names). Does not include pending suggestions.".into(),
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "project_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                    "focus_kind": {
+                        "type": "string",
+                        "enum": ["chapter", "knowledge_entry"],
+                        "description": "Whether focus_id is a chapter or knowledge entry."
+                    },
+                    "focus_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+                },
+                "required": ["project_id", "focus_kind", "focus_id"],
+                "additionalProperties": false
+            }),
+            risk_tier: RiskTier::Safe,
+            scope_class: ScopeClass::ProjectContent,
+            requires_project: true,
+        },
+        ToolDeclaration {
             id: ToolId::new("get_staged_import_summary"),
             name: "get_staged_import_summary".into(),
             description: "Summarize a user-staged text import (from the Import UI or Agent attach). Returns label, char count, and chapter preview titles — not the full body. Use before apply_staged_import.".into(),
@@ -461,6 +483,45 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
             scope_class: ScopeClass::ProjectContent,
             requires_project: true,
         },
+        // ——— WRITE: relationships (gated by Settings; default off) ———
+        ToolDeclaration {
+            id: ToolId::new("create_relationship"),
+            name: "create_relationship".into(),
+            description: "Create a formal relationship between two entities in a project. Allowed pairs: knowledge_entry↔knowledge_entry, or chapter↔knowledge_entry. Prefer list_relationships first to avoid duplicates.".into(),
+            parameters: project_scoped_params(json!({
+                "source_type": {
+                    "type": "string",
+                    "enum": ["chapter", "knowledge_entry"]
+                },
+                "source_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                "target_type": {
+                    "type": "string",
+                    "enum": ["chapter", "knowledge_entry"]
+                },
+                "target_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                "relationship_type": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "Short type label, e.g. mentions, related_to."
+                },
+                "description": { "type": "string", "maxLength": 2000 }
+            }), &["source_type", "source_id", "target_type", "target_id", "relationship_type"]),
+            risk_tier: RiskTier::Write,
+            scope_class: ScopeClass::ProjectContent,
+            requires_project: true,
+        },
+        ToolDeclaration {
+            id: ToolId::new("delete_relationship"),
+            name: "delete_relationship".into(),
+            description: "Delete one formal relationship by id (undoable WRITE). Use list_relationships to obtain the id.".into(),
+            parameters: project_scoped_params(json!({
+                "relationship_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+            }), &["relationship_id"]),
+            risk_tier: RiskTier::Write,
+            scope_class: ScopeClass::ProjectContent,
+            requires_project: true,
+        },
         // ——— WRITE: protected chapter body (7-G; diff + hash precondition) ———
         ToolDeclaration {
             id: ToolId::new("edit_chapter_content"),
@@ -529,7 +590,7 @@ mod tests {
     #[test]
     fn default_registry_is_all_safe_and_unique() {
         let reg = build_default_safe_registry();
-        assert_eq!(reg.len(), 9);
+        assert_eq!(reg.len(), 10);
         for d in reg.iter() {
             assert_eq!(d.risk_tier, RiskTier::Safe);
         }
@@ -540,6 +601,7 @@ mod tests {
             "list_knowledge_types",
             "list_knowledge_entries",
             "get_knowledge_entry",
+            "list_relationships",
         ];
         for id in project_tools {
             let d = reg.get_str(id).unwrap();
@@ -560,6 +622,6 @@ mod tests {
     #[test]
     fn provider_callable_matches_all_default_safe() {
         let reg = build_default_safe_registry();
-        assert_eq!(reg.provider_callable_declarations().len(), 9);
+        assert_eq!(reg.provider_callable_declarations().len(), 10);
     }
 }

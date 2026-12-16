@@ -12,6 +12,7 @@ pub mod knowledge_types;
 pub mod projects;
 pub mod recent_edits;
 pub mod relationships;
+pub mod relationship_suggestions;
 pub mod restore;
 pub mod search;
 pub mod tags;

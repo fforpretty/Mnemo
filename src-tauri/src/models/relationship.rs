@@ -8,6 +8,37 @@ pub const ENTITY_TYPE_KNOWLEDGE_ENTRY: &str = "knowledge_entry";
 pub const RELATIONSHIP_DIRECTION_OUTGOING: &str = "outgoing";
 pub const RELATIONSHIP_DIRECTION_INCOMING: &str = "incoming";
 
+/// Node in a project relationship graph (P2).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RelationshipGraphNode {
+    pub id: String,
+    /// `knowledge_entry` or `chapter`.
+    pub kind: String,
+    pub label: String,
+    /// Present for knowledge entries.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub type_id: Option<String>,
+}
+
+/// Edge in a project relationship graph (P2).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RelationshipGraphEdge {
+    pub id: String,
+    pub source_id: String,
+    pub target_id: String,
+    pub relationship_type: String,
+    /// `formal` (relationships table) or `suggested` (pending suggestions).
+    pub status: String,
+}
+
+/// Project-scoped graph payload for visualization (P2).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RelationshipGraphView {
+    pub project_id: String,
+    pub nodes: Vec<RelationshipGraphNode>,
+    pub edges: Vec<RelationshipGraphEdge>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Relationship {
     pub id: String,

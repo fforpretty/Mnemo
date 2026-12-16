@@ -14,6 +14,7 @@ pub mod project_guard;
 pub mod project_service;
 pub mod recent_edit_service;
 pub mod relationship_service;
+pub mod relationship_suggest_service;
 pub mod restore_candidate_service;
 pub mod restore_service;
 pub mod search_service;

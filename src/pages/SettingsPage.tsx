@@ -4,6 +4,11 @@ import { Icon, type IconName } from "../components/Icon";
 import { Switch } from "../components/Switch";
 import { getLocale, useLocale, useT } from "../i18n";
 import {
+  getAgentAllowRelationshipWrites,
+  setAndPersistAgentAllowRelationshipWrites,
+  subscribeAgentAllowRelationshipWrites,
+} from "../preferences/agentRelationshipsStore";
+import {
   getAutosaveEnabled,
   setAndPersistAutosaveEnabled,
   subscribeAutosaveEnabled,
@@ -52,10 +57,15 @@ export function SettingsPage({
   const [autosaveEnabled, setAutosaveEnabled] = useState(() =>
     getAutosaveEnabled(),
   );
+  const [allowRelationshipWrites, setAllowRelationshipWrites] = useState(() =>
+    getAgentAllowRelationshipWrites(),
+  );
   const [dataOp, setDataOp] = useState<DataOpStatus>({ kind: "idle" });
   const dataBusyRef = useRef(false);
   const autosaveSwitchId = useId();
   const autosaveHintId = useId();
+  const relWritesSwitchId = useId();
+  const relWritesHintId = useId();
 
   useEffect(() => {
     return subscribeThemePreference(setTheme);
@@ -63,6 +73,10 @@ export function SettingsPage({
 
   useEffect(() => {
     return subscribeAutosaveEnabled(setAutosaveEnabled);
+  }, []);
+
+  useEffect(() => {
+    return subscribeAgentAllowRelationshipWrites(setAllowRelationshipWrites);
   }, []);
 
   function sqliteFilter() {
@@ -232,6 +246,25 @@ export function SettingsPage({
         title={t("settings.ai.sectionTitle")}
         description={t("settings.ai.sectionDescription")}
       >
+        <div className="settings-pref-row">
+          <div className="settings-pref-row__copy">
+            <label
+              className="settings-pref-row__label"
+              htmlFor={relWritesSwitchId}
+            >
+              {t("settings.ai.allowRelationshipWrites")}
+            </label>
+            <p className="settings-pref-row__hint" id={relWritesHintId}>
+              {t("settings.ai.allowRelationshipWritesHint")}
+            </p>
+          </div>
+          <Switch
+            id={relWritesSwitchId}
+            checked={allowRelationshipWrites}
+            aria-describedby={relWritesHintId}
+            onCheckedChange={setAndPersistAgentAllowRelationshipWrites}
+          />
+        </div>
         <AiProviderSettingsSection />
       </SettingsGroup>
 

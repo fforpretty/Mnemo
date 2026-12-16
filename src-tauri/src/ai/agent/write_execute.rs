@@ -10,13 +10,15 @@ use serde_json::{json, Value};
 use crate::ai::tool::types::{error_codes, ToolCall, ToolError, ToolDeclaration};
 use crate::error::AppError;
 use crate::models::{
-    Chapter, CreateChapterInput, CreateCustomKnowledgeTypeInput, CreateKnowledgeEntryInput,
+    Chapter, CreateChapterEntryRelationshipInput, CreateChapterInput,
+    CreateCustomKnowledgeTypeInput, CreateEntryRelationshipInput, CreateKnowledgeEntryInput,
     CreateProjectInput, CreateTagInput, CreateVolumeInput, KnowledgeEntry, ProjectStatus,
-    RenameTagInput, SaveChapterContentInput, UpdateKnowledgeEntryInput,
+    RenameTagInput, SaveChapterContentInput, UpdateKnowledgeEntryInput, ENTITY_TYPE_CHAPTER,
+    ENTITY_TYPE_KNOWLEDGE_ENTRY,
 };
 use crate::services::{
-    chapter_service, knowledge_entry_service, knowledge_type_service, project_service, tag_service,
-    volume_service,
+    chapter_service, knowledge_entry_service, knowledge_type_service, project_service,
+    relationship_service, tag_service, volume_service,
 };
 use super::proposal::{args_hash, now_ms, sha256_hex, Preconditions, Proposal, ProposalStatus};
 use super::protected::diff_content;
@@ -512,6 +514,71 @@ pub fn prepare_proposal(
                 },
             )
         }
+        "create_relationship" => {
+            let source_type = req_str_arg(call, "source_type")?;
+            let source_id = req_str_arg(call, "source_id")?;
+            let target_type = req_str_arg(call, "target_type")?;
+            let target_id = req_str_arg(call, "target_id")?;
+            let relationship_type = req_str_arg(call, "relationship_type")?;
+            let description = opt_str_arg(call, "description").unwrap_or("");
+            validate_relationship_pair(source_type, target_type).map_err(|msg| {
+                ToolError::new(&call.call_id, error_codes::INVALID_ARGUMENTS, msg)
+            })?;
+            ensure_endpoint_in_project(connection, &project_id, source_type, source_id, &call.call_id)?;
+            ensure_endpoint_in_project(connection, &project_id, target_type, target_id, &call.call_id)?;
+            (
+                format!(
+                    "Create relationship {source_type}:{source_id} —{relationship_type}→ {target_type}:{target_id}"
+                ),
+                Some(json!({
+                    "action": "create_relationship",
+                    "source_type": source_type,
+                    "source_id": source_id,
+                    "target_type": target_type,
+                    "target_id": target_id,
+                    "relationship_type": relationship_type,
+                    "description": description,
+                })),
+                Preconditions {
+                    entity_kind: Some("relationship".into()),
+                    project_id: Some(project_id.clone()),
+                    ..Default::default()
+                },
+            )
+        }
+        "delete_relationship" => {
+            let relationship_id = req_str_arg(call, "relationship_id")?;
+            let existing = relationship_service::get_relationship(connection, relationship_id)
+                .map_err(|e| map_prepare_err(&call.call_id, e))?;
+            if existing.project_id != project_id {
+                return Err(entity_mismatch(&call.call_id, "relationship"));
+            }
+            (
+                format!(
+                    "Delete relationship {} ({} —{}→ {})",
+                    existing.id,
+                    existing.source_type,
+                    existing.relationship_type,
+                    existing.target_type
+                ),
+                Some(json!({
+                    "action": "delete_relationship",
+                    "relationship_id": relationship_id,
+                    "source_type": existing.source_type,
+                    "source_id": existing.source_id,
+                    "target_type": existing.target_type,
+                    "target_id": existing.target_id,
+                    "relationship_type": existing.relationship_type,
+                    "description": existing.description,
+                })),
+                Preconditions {
+                    entity_kind: Some("relationship".into()),
+                    entity_id: Some(relationship_id.to_string()),
+                    project_id: Some(project_id.clone()),
+                    ..Default::default()
+                },
+            )
+        }
         other => {
             return Err(ToolError::new(
                 &call.call_id,
@@ -789,6 +856,27 @@ pub fn execute_mutating_tool(connection: &Connection, proposal: &Proposal) -> Mu
                 Err(err) => failed_from(err),
             }
         }
+        "create_relationship" => execute_create_relationship(connection, proposal, &project_id),
+        "delete_relationship" => {
+            let relationship_id = str_arg(&proposal.arguments, "relationship_id");
+            match relationship_service::get_relationship(connection, &relationship_id) {
+                Ok(existing) if existing.project_id != project_id => {
+                    return MutationExecution::failed(
+                        "PROJECT_ENTITY_MISMATCH",
+                        "relationship not in project",
+                    );
+                }
+                Ok(_) => {}
+                Err(err) => return failed_from(err),
+            }
+            match relationship_service::delete_relationship(connection, &relationship_id) {
+                Ok(()) => MutationExecution::executed(
+                    json!({ "ok": true, "relationship_id": relationship_id }),
+                    "Relationship deleted",
+                ),
+                Err(err) => failed_from(err),
+            }
+        }
         "edit_chapter_content" => {
             let chapter_id = str_arg(&proposal.arguments, "chapter_id");
             let after = proposal
@@ -1037,6 +1125,134 @@ fn execute_apply_staged_import(
                 "titles": result.titles,
             }),
             format!("Imported {} chapter(s)", result.chapter_ids.len()),
+        ),
+        Err(err) => failed_from(err),
+    }
+}
+
+fn validate_relationship_pair(source_type: &str, target_type: &str) -> Result<(), String> {
+    let ok = matches!(
+        (source_type, target_type),
+        (ENTITY_TYPE_KNOWLEDGE_ENTRY, ENTITY_TYPE_KNOWLEDGE_ENTRY)
+            | (ENTITY_TYPE_CHAPTER, ENTITY_TYPE_KNOWLEDGE_ENTRY)
+            | (ENTITY_TYPE_KNOWLEDGE_ENTRY, ENTITY_TYPE_CHAPTER)
+    );
+    if ok {
+        Ok(())
+    } else {
+        Err(
+            "relationship endpoints must be knowledge_entry↔knowledge_entry or chapter↔knowledge_entry"
+                .into(),
+        )
+    }
+}
+
+fn ensure_endpoint_in_project(
+    connection: &Connection,
+    project_id: &str,
+    entity_type: &str,
+    entity_id: &str,
+    call_id: &str,
+) -> Result<(), ToolError> {
+    match entity_type {
+        ENTITY_TYPE_CHAPTER => {
+            let chapter = chapter_service::get_chapter(connection, entity_id)
+                .map_err(|e| map_prepare_err(call_id, e))?;
+            if chapter.project_id != project_id {
+                return Err(entity_mismatch(call_id, "chapter"));
+            }
+        }
+        ENTITY_TYPE_KNOWLEDGE_ENTRY => {
+            let entry = knowledge_entry_service::get_knowledge_entry(connection, entity_id)
+                .map_err(|e| map_prepare_err(call_id, e))?;
+            if entry.project_id != project_id {
+                return Err(entity_mismatch(call_id, "knowledge entry"));
+            }
+        }
+        other => {
+            return Err(ToolError::new(
+                call_id,
+                error_codes::INVALID_ARGUMENTS,
+                format!("unsupported relationship endpoint type: {other}"),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn execute_create_relationship(
+    connection: &Connection,
+    proposal: &Proposal,
+    project_id: &str,
+) -> MutationExecution {
+    let source_type = str_arg(&proposal.arguments, "source_type");
+    let source_id = str_arg(&proposal.arguments, "source_id");
+    let target_type = str_arg(&proposal.arguments, "target_type");
+    let target_id = str_arg(&proposal.arguments, "target_id");
+    let relationship_type = str_arg(&proposal.arguments, "relationship_type");
+    let description = opt_str(&proposal.arguments, "description");
+
+    if let Err(msg) = validate_relationship_pair(&source_type, &target_type) {
+        return MutationExecution::failed(error_codes::INVALID_ARGUMENTS, msg);
+    }
+
+    let result = if source_type == ENTITY_TYPE_KNOWLEDGE_ENTRY
+        && target_type == ENTITY_TYPE_KNOWLEDGE_ENTRY
+    {
+        relationship_service::create_entry_relationship(
+            connection,
+            CreateEntryRelationshipInput {
+                source_entry_id: source_id,
+                target_entry_id: target_id,
+                relationship_type: relationship_type.clone(),
+                description,
+            },
+        )
+        .map(|view| {
+            (
+                view.id,
+                format!(
+                    "Created relationship \"{}\" between knowledge entries",
+                    view.relationship_type
+                ),
+            )
+        })
+    } else {
+        let (chapter_id, entry_id, chapter_is_source) = if source_type == ENTITY_TYPE_CHAPTER {
+            (source_id, target_id, true)
+        } else {
+            (target_id, source_id, false)
+        };
+        relationship_service::create_chapter_entry_relationship(
+            connection,
+            CreateChapterEntryRelationshipInput {
+                chapter_id,
+                entry_id,
+                chapter_is_source,
+                relationship_type: relationship_type.clone(),
+                description,
+            },
+        )
+        .map(|view| {
+            (
+                view.id,
+                format!(
+                    "Created relationship \"{}\" between chapter and knowledge entry",
+                    view.relationship_type
+                ),
+            )
+        })
+    };
+
+    match result {
+        Ok((id, message)) => MutationExecution::executed(
+            json!({
+                "ok": true,
+                "relationship_id": id,
+                "project_id": project_id,
+                "relationship_type": relationship_type,
+            }),
+            message,
         ),
         Err(err) => failed_from(err),
     }

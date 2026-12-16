@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { App } from "./App";
 import { LocaleProvider } from "./i18n";
+import { bootstrapAgentRelationshipsPreference } from "./preferences/agentRelationshipsStore";
 import { bootstrapAutosavePreference } from "./preferences/autosaveStore";
 import {
   applyResolvedTheme,
@@ -23,6 +24,7 @@ if (!root) {
 
 bootstrapTheme();
 bootstrapAutosavePreference();
+bootstrapAgentRelationshipsPreference();
 
 const media =
   typeof window !== "undefined"

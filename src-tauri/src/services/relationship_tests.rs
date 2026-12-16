@@ -1518,3 +1518,46 @@ fn relationship_list_apis_never_mix_relationships_across_projects() {
             .expect("mismatched entry chapters");
     assert!(mismatched_entry_chapters.is_empty());
 }
+
+#[test]
+fn project_relationship_graph_includes_formal_edges() {
+    let connection = setup();
+    let project_id = seed_project(&connection, "Graph");
+    let alice = seed_entry(&connection, &project_id, "Alice");
+    let bob = seed_entry(&connection, &project_id, "Bob");
+    let chapter = seed_volume_and_chapter(&connection, &project_id, "Ch1");
+    relationship_service::create_entry_relationship(
+        &connection,
+        CreateEntryRelationshipInput {
+            source_entry_id: alice.clone(),
+            target_entry_id: bob.clone(),
+            relationship_type: "related_to".into(),
+            description: None,
+        },
+    )
+    .expect("entry edge");
+    relationship_service::create_chapter_entry_relationship(
+        &connection,
+        CreateChapterEntryRelationshipInput {
+            chapter_id: chapter.clone(),
+            entry_id: alice.clone(),
+            chapter_is_source: true,
+            relationship_type: "mentions".into(),
+            description: None,
+        },
+    )
+    .expect("chapter edge");
+
+    let graph = relationship_service::get_project_relationship_graph(
+        &connection,
+        &project_id,
+        false,
+    )
+    .expect("graph");
+    assert_eq!(graph.project_id, project_id);
+    assert_eq!(graph.edges.len(), 2);
+    assert_eq!(graph.nodes.len(), 3);
+    assert!(graph.nodes.iter().any(|n| n.label == "Alice"));
+    assert!(graph.nodes.iter().any(|n| n.kind == "chapter"));
+    assert!(graph.edges.iter().all(|e| e.status == "formal"));
+}

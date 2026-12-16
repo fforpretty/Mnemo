@@ -12,6 +12,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
 import { useT } from "../../i18n";
+import { getAgentAllowRelationshipWrites } from "../../preferences/agentRelationshipsStore";
 import { listAiProviderConfigs } from "../../services/aiProviders";
 import { AppError } from "../../services/errors";
 import {
@@ -655,6 +656,7 @@ export const AgentWorkspace = forwardRef<
           sessionId,
           userMessage,
           focusedChapterIds: focused.map((item) => item.chapterId),
+          allowRelationshipWrites: getAgentAllowRelationshipWrites(),
         });
         polling = false;
         window.clearInterval(pollId);

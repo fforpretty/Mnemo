@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DialogBackdrop } from "../../components/DialogBackdrop";
 import { Icon } from "../../components/Icon";
 import { subscribeAgentDataChanged } from "../agent/agentDataChanged";
@@ -35,6 +36,12 @@ import {
   updateRelationship,
 } from "../../services/relationships";
 import {
+  acceptRelationshipSuggestion,
+  dismissRelationshipSuggestion,
+  recomputeEntryRelationshipSuggestions,
+} from "../../services/relationshipSuggestions";
+import type { RelationshipSuggestionView } from "../../types/relationshipSuggestion";
+import {
   attachTagToEntry,
   createTag,
   deleteTag,
@@ -69,6 +76,7 @@ import {
   type KnowledgeEntryDraft,
   type RelationshipRow,
 } from "./KnowledgeEntryDetail";
+import { RelationshipGraphDialog } from "./RelationshipGraphDialog";
 import {
   KnowledgeEntryFormDialog,
   type KnowledgeEntryFormValues,
@@ -137,6 +145,10 @@ type RelationshipDialogState =
   | { kind: "edit-entry"; relationship: EntryRelationshipView }
   | { kind: "edit-chapter"; relationship: ChapterEntryRelationshipView };
 
+type RelationshipDeleteConfirmState =
+  | { kind: "closed" }
+  | { kind: "open"; row: RelationshipRow; message: string };
+
 type EntryUiError =
   | null
   | { kind: "invoke"; error: unknown }
@@ -196,6 +208,15 @@ export function KnowledgeWorkspace({
     null,
   );
   const [relationshipBusy, setRelationshipBusy] = useState(false);
+  const [suggestions, setSuggestions] = useState<RelationshipSuggestionView[]>(
+    [],
+  );
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+  const [suggestionsError, setSuggestionsError] = useState<unknown | null>(
+    null,
+  );
+  const [suggestionBusy, setSuggestionBusy] = useState(false);
+  const [graphOpen, setGraphOpen] = useState(false);
 
   const [typeDialog, setTypeDialog] = useState<TypeDialogState>({ kind: "closed" });
   const [typeDialogBusy, setTypeDialogBusy] = useState(false);
@@ -217,6 +238,9 @@ export function KnowledgeWorkspace({
   });
   const [relDialogBusy, setRelDialogBusy] = useState(false);
   const [relDialogError, setRelDialogError] = useState<unknown | null>(null);
+  const [relDeleteConfirm, setRelDeleteConfirm] =
+    useState<RelationshipDeleteConfirmState>({ kind: "closed" });
+  const [relDeleteBusy, setRelDeleteBusy] = useState(false);
   const [dialogChapters, setDialogChapters] = useState<ChapterSummary[]>([]);
   const [dialogChaptersLoading, setDialogChaptersLoading] = useState(false);
   const [dialogChaptersError, setDialogChaptersError] = useState<unknown | null>(
@@ -248,6 +272,7 @@ export function KnowledgeWorkspace({
   const entryTokenRef = useRef(0);
   const entryTagsTokenRef = useRef(0);
   const entryRelsTokenRef = useRef(0);
+  const entrySuggestionsTokenRef = useRef(0);
   const dialogChaptersTokenRef = useRef(0);
   const dialogEntriesTokenRef = useRef(0);
 
@@ -298,6 +323,7 @@ export function KnowledgeWorkspace({
     entryTokenRef.current += 1;
     entryTagsTokenRef.current += 1;
     entryRelsTokenRef.current += 1;
+    entrySuggestionsTokenRef.current += 1;
     setSelectedEntryId(null);
     setLoadedEntry(null);
     setDraft(null);
@@ -312,6 +338,10 @@ export function KnowledgeWorkspace({
     setEntryTagBusy(false);
     setEntryRelationships([]);
     setEntryChapterRelationships([]);
+    setSuggestions([]);
+    setSuggestionsError(null);
+    setSuggestionsLoading(false);
+    setSuggestionBusy(false);
     setRelationshipsError(null);
     setRelationshipsLoading(false);
     setRelationshipBusy(false);
@@ -413,6 +443,20 @@ export function KnowledgeWorkspace({
             : row,
         ),
       );
+      void recomputeEntryRelationshipSuggestions(updated.id)
+        .then((rows) => {
+          if (selectedEntryIdRef.current !== updated.id) {
+            return;
+          }
+          setSuggestions(rows);
+          setSuggestionsError(null);
+        })
+        .catch((error) => {
+          if (selectedEntryIdRef.current !== updated.id) {
+            return;
+          }
+          setSuggestionsError(error);
+        });
       return true;
     } catch (error) {
       setEntryError({ kind: "invoke", error });
@@ -613,6 +657,35 @@ export function KnowledgeWorkspace({
     } finally {
       if (token === entryRelsTokenRef.current) {
         setRelationshipsLoading(false);
+      }
+    }
+  }, []);
+
+  const refreshEntrySuggestions = useCallback(async (entryId: string) => {
+    const token = ++entrySuggestionsTokenRef.current;
+    setSuggestionsLoading(true);
+    setSuggestionsError(null);
+    try {
+      const rows = await recomputeEntryRelationshipSuggestions(entryId);
+      if (token !== entrySuggestionsTokenRef.current) {
+        return;
+      }
+      if (selectedEntryIdRef.current !== entryId) {
+        return;
+      }
+      setSuggestions(rows);
+    } catch (error) {
+      if (token !== entrySuggestionsTokenRef.current) {
+        return;
+      }
+      if (selectedEntryIdRef.current !== entryId) {
+        return;
+      }
+      setSuggestionsError(error);
+      setSuggestions([]);
+    } finally {
+      if (token === entrySuggestionsTokenRef.current) {
+        setSuggestionsLoading(false);
       }
     }
   }, []);
@@ -855,6 +928,17 @@ export function KnowledgeWorkspace({
     }
     void refreshEntryRelationships(selectedEntryId);
   }, [selectedEntryId, project.id, refreshEntryRelationships]);
+
+  useEffect(() => {
+    if (!selectedEntryId) {
+      entrySuggestionsTokenRef.current += 1;
+      setSuggestions([]);
+      setSuggestionsError(null);
+      setSuggestionsLoading(false);
+      return;
+    }
+    void refreshEntrySuggestions(selectedEntryId);
+  }, [selectedEntryId, project.id, refreshEntrySuggestions]);
 
   async function guardEntryLeave(): Promise<boolean> {
     if (isEditorFrozen()) {
@@ -1340,9 +1424,8 @@ export function KnowledgeWorkspace({
     }
   }
 
-  async function handleDeleteRelationship(row: RelationshipRow) {
-    const entryId = selectedEntryIdRef.current;
-    if (!projectWritable || !entryId) {
+  function requestDeleteRelationship(row: RelationshipRow) {
+    if (!projectWritable || relationshipBusy || relDeleteBusy) {
       return;
     }
     const counterpart =
@@ -1360,17 +1443,29 @@ export function KnowledgeWorkspace({
       row.kind === "entry"
         ? t("knowledge.relationships.kind.entry", locale)
         : t("knowledge.relationships.kind.chapter", locale);
-    const confirmed = window.confirm(
-      t("knowledge.relationships.deleteConfirm", locale, {
+    setRelDeleteConfirm({
+      kind: "open",
+      row,
+      message: t("knowledge.relationships.deleteConfirm", locale, {
         direction: directionLabel,
         type: row.relationship.relationship_type,
         kind: kindLabel,
         name: counterpart,
       }),
-    );
-    if (!confirmed) {
+    });
+  }
+
+  async function confirmDeleteRelationship() {
+    if (relDeleteConfirm.kind !== "open") {
       return;
     }
+    const entryId = selectedEntryIdRef.current;
+    const row = relDeleteConfirm.row;
+    if (!projectWritable || !entryId) {
+      setRelDeleteConfirm({ kind: "closed" });
+      return;
+    }
+    setRelDeleteBusy(true);
     setRelationshipBusy(true);
     setRelationshipsError(null);
     try {
@@ -1378,15 +1473,72 @@ export function KnowledgeWorkspace({
       if (selectedEntryIdRef.current !== entryId) {
         return;
       }
+      setRelDeleteConfirm({ kind: "closed" });
       await refreshEntryRelationships(entryId);
+      await refreshEntrySuggestions(entryId);
     } catch (error) {
       if (selectedEntryIdRef.current !== entryId) {
         return;
       }
       setRelationshipsError(error);
+      setRelDeleteConfirm({ kind: "closed" });
     } finally {
+      setRelDeleteBusy(false);
       if (selectedEntryIdRef.current === entryId) {
         setRelationshipBusy(false);
+      }
+    }
+  }
+
+  async function handleAcceptSuggestion(suggestionId: string) {
+    const entryId = selectedEntryIdRef.current;
+    if (!entryId || isEditorFrozen() || !projectWritable) {
+      return;
+    }
+    setSuggestionBusy(true);
+    setSuggestionsError(null);
+    try {
+      await acceptRelationshipSuggestion(suggestionId);
+      if (selectedEntryIdRef.current !== entryId) {
+        return;
+      }
+      await Promise.all([
+        refreshEntryRelationships(entryId),
+        refreshEntrySuggestions(entryId),
+      ]);
+    } catch (error) {
+      if (selectedEntryIdRef.current !== entryId) {
+        return;
+      }
+      setSuggestionsError(error);
+    } finally {
+      if (selectedEntryIdRef.current === entryId) {
+        setSuggestionBusy(false);
+      }
+    }
+  }
+
+  async function handleDismissSuggestion(suggestionId: string) {
+    const entryId = selectedEntryIdRef.current;
+    if (!entryId || isEditorFrozen() || !projectWritable) {
+      return;
+    }
+    setSuggestionBusy(true);
+    setSuggestionsError(null);
+    try {
+      await dismissRelationshipSuggestion(suggestionId);
+      if (selectedEntryIdRef.current !== entryId) {
+        return;
+      }
+      setSuggestions((prev) => prev.filter((row) => row.id !== suggestionId));
+    } catch (error) {
+      if (selectedEntryIdRef.current !== entryId) {
+        return;
+      }
+      setSuggestionsError(error);
+    } finally {
+      if (selectedEntryIdRef.current === entryId) {
+        setSuggestionBusy(false);
       }
     }
   }
@@ -1472,6 +1624,15 @@ export function KnowledgeWorkspace({
               {project.description}
             </span>
           ) : null}
+        </div>
+        <div className="knowledge-workspace__toolbar-end">
+          <button
+            type="button"
+            className="button--secondary button--sm"
+            onClick={() => setGraphOpen(true)}
+          >
+            {translate("knowledge.graph.open")}
+          </button>
         </div>
       </header>
 
@@ -1568,6 +1729,12 @@ export function KnowledgeWorkspace({
               relationshipsError != null ? translate("errors.generic") : null
             }
             relationshipBusy={relationshipBusy}
+            suggestions={suggestions}
+            suggestionsLoading={suggestionsLoading}
+            suggestionsError={
+              suggestionsError != null ? translate("errors.generic") : null
+            }
+            suggestionBusy={suggestionBusy}
             onChange={handleDraftChange}
             onSave={() => void flushSave()}
             onDelete={() => void handleDeleteEntry()}
@@ -1576,7 +1743,9 @@ export function KnowledgeWorkspace({
             onAddEntryRelationship={openCreateEntryRelationship}
             onAddChapterRelationship={openCreateChapterRelationship}
             onEditRelationship={openEditRelationship}
-            onDeleteRelationship={(row) => void handleDeleteRelationship(row)}
+            onDeleteRelationship={(row) => requestDeleteRelationship(row)}
+            onAcceptSuggestion={(id) => void handleAcceptSuggestion(id)}
+            onDismissSuggestion={(id) => void handleDismissSuggestion(id)}
           />
         }
       />
@@ -1667,6 +1836,22 @@ export function KnowledgeWorkspace({
         </DialogBackdrop>
       ) : null}
 
+      {relDeleteConfirm.kind === "open" ? (
+        <ConfirmDialog
+          title={translate("knowledge.relationships.deleteTitle")}
+          message={relDeleteConfirm.message}
+          confirmLabel={translate("common.delete")}
+          busy={relDeleteBusy}
+          danger
+          onCancel={() => {
+            if (!relDeleteBusy) {
+              setRelDeleteConfirm({ kind: "closed" });
+            }
+          }}
+          onConfirm={() => void confirmDeleteRelationship()}
+        />
+      ) : null}
+
       {relDialog.kind === "create-entry" ? (
         <KnowledgeRelationshipFormDialog
           mode="create-entry"
@@ -1714,6 +1899,18 @@ export function KnowledgeWorkspace({
             }
           }}
           onSubmit={handleEditRelationship}
+        />
+      ) : null}
+
+      {graphOpen ? (
+        <RelationshipGraphDialog
+          projectId={project.id}
+          focusEntryId={selectedEntryId}
+          onClose={() => setGraphOpen(false)}
+          onOpenEntry={(entryId) => {
+            setGraphOpen(false);
+            void handleSelectEntry(entryId);
+          }}
         />
       ) : null}
     </div>

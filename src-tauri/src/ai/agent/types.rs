@@ -119,4 +119,8 @@ pub struct StartAgentTaskInput {
     /// Optional chapter ids to inject as focused saved materials (max 3).
     #[serde(default)]
     pub focused_chapter_ids: Vec<String>,
+    /// When false (default), WRITE tools create_relationship / delete_relationship
+    /// are not offered to the model. SAFE list_relationships remains available.
+    #[serde(default)]
+    pub allow_relationship_writes: bool,
 }

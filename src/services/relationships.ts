@@ -2,7 +2,21 @@ import type {
   ChapterEntryRelationshipView,
   EntryRelationshipView,
 } from "../types/relationship";
+import type { RelationshipGraphView } from "../types/relationshipGraph";
 import { invokeCommand } from "./tauri";
+
+export function listProjectRelationshipGraph(
+  projectId: string,
+  includeSuggestions = false,
+): Promise<RelationshipGraphView> {
+  return invokeCommand<RelationshipGraphView>(
+    "list_project_relationship_graph",
+    {
+      projectId,
+      includeSuggestions,
+    },
+  );
+}
 
 export function listEntryRelationships(
   entryId: string,

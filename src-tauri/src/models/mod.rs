@@ -6,6 +6,7 @@ pub mod knowledge_type;
 pub mod project;
 pub mod recent_edit;
 pub mod relationship;
+pub mod relationship_suggestion;
 pub mod search;
 pub mod tag;
 pub mod volume;
@@ -36,9 +37,13 @@ pub use project::{CreateProjectInput, Project, ProjectStatus, UpdateProjectInput
 pub use recent_edit::RecentlyEditedItem;
 pub use relationship::{
     ChapterEntryRelationshipView, CreateChapterEntryRelationshipInput,
-    CreateEntryRelationshipInput, EntryRelationshipView, Relationship, UpdateRelationshipInput,
-    ENTITY_TYPE_CHAPTER, ENTITY_TYPE_KNOWLEDGE_ENTRY, RELATIONSHIP_DIRECTION_INCOMING,
-    RELATIONSHIP_DIRECTION_OUTGOING,
+    CreateEntryRelationshipInput, EntryRelationshipView, Relationship, RelationshipGraphEdge,
+    RelationshipGraphNode, RelationshipGraphView, UpdateRelationshipInput, ENTITY_TYPE_CHAPTER,
+    ENTITY_TYPE_KNOWLEDGE_ENTRY, RELATIONSHIP_DIRECTION_INCOMING, RELATIONSHIP_DIRECTION_OUTGOING,
+};
+pub use relationship_suggestion::{
+    RelationshipSuggestion, RelationshipSuggestionView, SUGGESTION_ORIGIN_LOCAL,
+    SUGGESTION_STATUS_ACCEPTED, SUGGESTION_STATUS_DISMISSED, SUGGESTION_STATUS_PENDING,
 };
 pub use search::{escape_like_pattern, SearchHit, SearchProjectInput};
 pub use tag::{CreateTagInput, RenameTagInput, Tag, TagDeletePreview};

@@ -5,9 +5,24 @@ use crate::db::Db;
 use crate::error::CommandError;
 use crate::models::{
     ChapterEntryRelationshipView, CreateChapterEntryRelationshipInput,
-    CreateEntryRelationshipInput, EntryRelationshipView, UpdateRelationshipInput,
+    CreateEntryRelationshipInput, EntryRelationshipView, RelationshipGraphView,
+    UpdateRelationshipInput,
 };
 use crate::services::relationship_service;
+
+#[tauri::command]
+pub fn list_project_relationship_graph(
+    db: State<'_, Db>,
+    project_id: String,
+    include_suggestions: Option<bool>,
+) -> Result<RelationshipGraphView, CommandError> {
+    let connection = lock_db(&db)?;
+    Ok(relationship_service::get_project_relationship_graph(
+        &connection,
+        &project_id,
+        include_suggestions.unwrap_or(false),
+    )?)
+}
 
 #[tauri::command]
 pub fn list_entry_relationships(

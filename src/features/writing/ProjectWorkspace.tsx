@@ -19,6 +19,10 @@ import {
   subscribeEditorFrozen,
 } from "./editorSession";
 import { VolumeChapterTree } from "./VolumeChapterTree";
+import {
+  ShellAgentToggle,
+  ShellNavToggle,
+} from "../../layouts/ShellPanelToggles";
 import { WritingSplitLayout } from "./WritingSplitLayout";
 import { chapterStatusLabel } from "./writingLabels";
 
@@ -298,7 +302,12 @@ export function ProjectWorkspace({
             {formatProjectStatus(project.status)}
           </span>
         </div>
-        <div className="project-workspace__toolbar-end">
+        <div
+          className="project-workspace__toolbar-end"
+          role="group"
+          aria-label={translate("shell.panels.aria")}
+        >
+          <ShellNavToggle />
           <button
             type="button"
             className={
@@ -343,6 +352,7 @@ export function ProjectWorkspace({
           >
             <Icon name="panel" size={16} />
           </button>
+          <ShellAgentToggle />
         </div>
       </header>
 

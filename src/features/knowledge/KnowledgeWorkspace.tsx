@@ -9,6 +9,10 @@ import {
   t,
   useT,
 } from "../../i18n";
+import {
+  ShellAgentToggle,
+  ShellNavToggle,
+} from "../../layouts/ShellPanelToggles";
 import { WritingSplitLayout } from "../writing/WritingSplitLayout";
 import {
   createKnowledgeEntry,
@@ -1625,7 +1629,12 @@ export function KnowledgeWorkspace({
             </span>
           ) : null}
         </div>
-        <div className="knowledge-workspace__toolbar-end">
+        <div
+          className="knowledge-workspace__toolbar-end"
+          role="group"
+          aria-label={translate("shell.panels.aria")}
+        >
+          <ShellNavToggle />
           <button
             type="button"
             className="button--secondary button--sm"
@@ -1633,6 +1642,7 @@ export function KnowledgeWorkspace({
           >
             {translate("knowledge.graph.open")}
           </button>
+          <ShellAgentToggle />
         </div>
       </header>
 

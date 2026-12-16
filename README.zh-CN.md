@@ -2,136 +2,136 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-**v0.2.5 Early Access** �?面向小说与长文作者的桌面写作与知识工作台�?
+**v0.2.7 Early Access** �?面向小说与长文作者的桌面写作与知识工作台�?
 
-OPALUS 帮你在同一处管理项目、章节与世界观设定。需要时，可在设置中接入你自己的 OpenAI 兼容模型服务，用常驻 **Agent** 侧栏协助检索、提问与确认后的写入�?
+OPALUS 帮你在同一处管理项目、章节与世界观设定。需要时，可在设置中接入你自己的 OpenAI 兼容模型服务，用可收起的 **Agent** 侧栏协助检索、提问与确认后的写入�?
 
 <p align="center">
   <img src="assets/brand/opalus-mark.png" alt="OPALUS 标志" width="128" />
 </p>
 
-## 状态（Early Access�?
+## 状态（Early Access�?
 
-- **OPALUS v0.2.5 Early Access**，面�?**Windows x64**
-- Windows 安装包：`OPALUS_0.2.5_x64-setup.exe`（在本仓库发�?**v0.2.5** GitHub Release 后可�?Releases 下载�?
-- **尚无代码签名** �?首次运行可能触发 Windows SmartScreen 警告
+- **OPALUS v0.2.7 Early Access**，面�?**Windows x64**
+- Windows 安装包：`OPALUS_0.2.7_x64-setup.exe`（在本仓库发�?**v0.2.7** GitHub Release 后可�?Releases 下载�?
+- **尚无代码签名** �?首次运行可能触发 Windows SmartScreen 警告
 - **暂无**云同步、用户账户与自动更新
-- 核心 **写作** �?**知识�?* �?**离线** 使用
-- **Agent** 需配置模型服务（远程服务还需网络�?
+- 核心 **写作** �?**知识�?* �?**离线** 使用
+- **Agent** 需配置模型服务（远程服务还需网络�?
 
-已知限制�?[`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md)�?
+已知限制�?[`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md)�?
 
 ## 功能
 
-### 写作（Writing�?
+### 写作（Writing�?
 
 - 项目、卷与嵌套章节；Markdown 编辑器与自动保存
 - 目录栏支持拖拽排序（含章节跨卷移动）
-- �?**.txt**�?*.md**�?*.docx**�?*.pdf** 或粘贴导入（Word/PDF 转为纯文本）
-- 导出整本项目或单章为 **PDF**（偏纯文本；在可用时使用系统 CJK 字体�?
+- �?**.txt**�?*.md**�?*.docx**�?*.pdf** 或粘贴导入（Word/PDF 转为纯文本）
+- 导出整本项目或单章为 **PDF**（偏纯文本；在可用时使用系统 CJK 字体�?
 
-### 知识库（Knowledge�?
+### 知识库（Knowledge�?
 
 - 内置与自定义知识类型、条目、标签与关系
-- 写作工作区中可建立章�?�?知识关联
+- 写作工作区中可建立章�?�?知识关联
 
-### Agent（常驻侧栏）
+### Agent（侧栏）
 
-- 多会话聊天保存在本地 SQLite（新�?/ 切换 / 删除�?
+- 多会话聊天保存在本地 SQLite（新�?/ 切换 / 删除�?
 - 按项目名称提问与检索已保存内容（无需单独“绑定”步骤）
 - 可附加文件或粘贴长文本；Agent 可提出导入与其它写入建议
-- 仅在你确认后执行 **WRITE** / **DANGER** 提案 �?未经确认不会改写数据
+- 仅在你确认后执行 **WRITE** / **DANGER** 提案 �?未经确认不会改写数据
 
 ### 数据
 
-- 设置页提供手�?**备份 / 恢复** 本地数据�?
-- API Key 存放�?**Windows 凭据管理�?*（不会以明文写入 SQLite�?
+- 设置页提供手�?**备份 / 恢复** 本地数据�?
+- API Key 存放�?**Windows 凭据管理�?*（不会以明文写入 SQLite�?
 
-## 安装（Windows x64�?
+## 安装（Windows x64�?
 
-1. 打开本仓库的 **GitHub Releases**，选择已发布的 **v0.2.5** Release�?
-2. 下载 **`OPALUS_0.2.5_x64-setup.exe`**�?
-3. 运行安装程序。若出现 **SmartScreen**（“Windows 已保护你的电脑”），仅在确认来自本仓库官方 Release 时，选择 **更多信息** �?**仍要运行**�?
-4. 首次启动会在 `%APPDATA%\com.opalus.app\` 下创建本地数据库�?
+1. 打开本仓库的 **GitHub Releases**，选择已发布的 **v0.2.7** Release�?
+2. 下载 **`OPALUS_0.2.7_x64-setup.exe`**�?
+3. 运行安装程序。若出现 **SmartScreen**（“Windows 已保护你的电脑”），仅在确认来自本仓库官方 Release 时，选择 **更多信息** �?**仍要运行**�?
+4. 首次启动会在 `%APPDATA%\com.opalus.app\` 下创建本地数据库�?
 
 ### 系统要求
 
 - Windows **x64**
-- **WebView2** 运行时。安装包使用 Tauri �?**download bootstrapper**：若本机没有 WebView2，首次安装可能需�?**联网** 下载�?
+- **WebView2** 运行时。安装包使用 Tauri �?**download bootstrapper**：若本机没有 WebView2，首次安装可能需�?**联网** 下载�?
 - 可选：访问远程 AI 服务时的网络
 
 ### 卸载
 
-- 默认卸载�?**保留** 应用数据（含数据库）�?
-- 若选择 **删除应用数据**，通常会清�?`com.opalus.app` �?Roaming / LocalAppData（数据库与常见日志）�?请视为破坏性操作�?
-- **凭据管理器中�?API Key 不一定随卸载删除**。卸载前尽量在设置中清除密钥�?
+- 默认卸载�?**保留** 应用数据（含数据库）�?
+- 若选择 **删除应用数据**，通常会清�?`com.opalus.app` �?Roaming / LocalAppData（数据库与常见日志）�?请视为破坏性操作�?
+- **凭据管理器中�?API Key 不一定随卸载删除**。卸载前尽量在设置中清除密钥�?
 
-## 隐私与安�?
+## 隐私与安�?
 
 - **数据库：** `%APPDATA%\com.opalus.app\opalus.sqlite`
-- **日志（常见位置）�?* `%LOCALAPPDATA%\com.opalus.app\logs\`
+- **日志（常见位置）�?* `%LOCALAPPDATA%\com.opalus.app\logs\`
 - 写作与知识内容保存在本地 SQLite
 - **Agent** 只会把进入提示词的材料（已保存的项目内容、你附加的暂存导入）发送到 **你配置的服务地址**
 - 未保存的编辑器草稿默认不会进入模型上下文
-- **API Key** 存放�?**Windows 凭据管理�?*（服务名 `com.opalus.app.ai-provider`�?
+- **API Key** 存放�?**Windows 凭据管理�?*（服务名 `com.opalus.app.ai-provider`�?
 
-请勿在公开 Issue 中粘�?API Key、完整书稿或在线数据库文件�?
+请勿在公开 Issue 中粘�?API Key、完整书稿或在线数据库文件�?
 
 ## 已知限制（摘要）
 
-- 安装包未签名；SmartScreen 警告属预期现�?
-- 本发行版不提�?macOS / Linux 安装�?
+- 安装包未签名；SmartScreen 警告属预期现�?
+- 本发行版不提�?macOS / Linux 安装�?
 - 无云同步、账户、协作或自动更新
-- Agent 检索为关键词匹配，非语义检�?
-- PDF 导入导出偏有�?/ 纯文�?
+- Agent 检索为关键词匹配，非语义检�?
+- PDF 导入导出偏有�?/ 纯文�?
 - Agent 的写入与危险操作必须经你确认
 
-完整列表：[`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md)�?
+完整列表：[`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md)�?
 
 ## 用户文档
 
-| 文档 | 用�?|
+| 文档 | 用�?|
 |------|------|
-| [`docs/user/USER_GUIDE.md`](docs/user/USER_GUIDE.md) | 安装、写作、知识库、Agent、备�?恢复 |
-| [`docs/user/TROUBLESHOOTING.md`](docs/user/TROUBLESHOOTING.md) | 安装、WebView2、SmartScreen、数据库、AI、备�?恢复 |
-| [`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md) | 明确的非目标与未完成�?|
+| [`docs/user/USER_GUIDE.md`](docs/user/USER_GUIDE.md) | 安装、写作、知识库、Agent、备�?恢复 |
+| [`docs/user/TROUBLESHOOTING.md`](docs/user/TROUBLESHOOTING.md) | 安装、WebView2、SmartScreen、数据库、AI、备�?恢复 |
+| [`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md) | 明确的非目标与未完成�?|
 
 ## 从源码构建（开发者）
 
-**技术栈�?* React + TypeScript（Vite）�?Tauri 2 + Rust + SQLite�?
+**技术栈�?* React + TypeScript（Vite）�?Tauri 2 + Rust + SQLite�?
 
 ```bash
 npm install
 npm run tauri dev
 ```
 
-发行 / NSIS 构建�?
+发行 / NSIS 构建�?
 
 ```bash
 npm install
 npm run tauri build
 ```
 
-常见产物�?
+常见产物�?
 
 - `src-tauri/target/release/opalus.exe`
-- `src-tauri/target/release/bundle/nsis/OPALUS_0.2.5_x64-setup.exe`
+- `src-tauri/target/release/bundle/nsis/OPALUS_0.2.7_x64-setup.exe`
 
-| 命令 | 用�?|
+| 命令 | 用�?|
 |------|------|
-| `npm run tauri dev` | 开发运�?|
-| `npm run typecheck` | TypeScript 检�?|
+| `npm run tauri dev` | 开发运�?|
+| `npm run typecheck` | TypeScript 检�?|
 | `npm run test` | 前端 Vitest |
-| `npm run tauri build` | 生产二进�?/ NSIS |
+| `npm run tauri build` | 生产二进�?/ NSIS |
 
-Rust 测试：在 `src-tauri/` 下执�?`cargo test --lib`�?
+Rust 测试：在 `src-tauri/` 下执�?`cargo test --lib`�?
 
-## 缺陷反馈与贡�?
+## 缺陷反馈与贡�?
 
-- **缺陷 / 反馈�?* 在本仓库提交 GitHub Issue。请写明 OPALUS 版本、Windows 版本与可复现步骤（脱敏）�?*不要**附带 API Key 或私密书稿�?
-- **安全相关�?* 如有私密渠道请优先使用；切勿公开真实凭据�?
-- **贡献�?* 欢迎尊重用户数据安全�?[`LIMITATIONS.md`](docs/user/LIMITATIONS.md) �?PR。产品行为以用户文档为准；改动系统时参�?`docs/` 下的 ADR / 路线图�?
+- **缺陷 / 反馈�?* 在本仓库提交 GitHub Issue。请写明 OPALUS 版本、Windows 版本与可复现步骤（脱敏）�?*不要**附带 API Key 或私密书稿�?
+- **安全相关�?* 如有私密渠道请优先使用；切勿公开真实凭据�?
+- **贡献�?* 欢迎尊重用户数据安全�?[`LIMITATIONS.md`](docs/user/LIMITATIONS.md) �?PR。产品行为以用户文档为准；改动系统时参�?`docs/` 下的 ADR / 路线图�?
 
-## 许可�?
+## 许可�?
 
 [MIT](LICENSE)

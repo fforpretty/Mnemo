@@ -27,6 +27,7 @@ export type IconName =
   | "language"
   | "info"
   | "panel"
+  | "sidebar"
   | "grip"
   | "paperclip"
   | "download"
@@ -155,6 +156,12 @@ const PATHS: Record<IconName, ReactElement> = {
     <>
       <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
       <path d="M14.5 4.5v15" />
+    </>
+  ),
+  sidebar: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+      <path d="M9.5 4.5v15" />
     </>
   ),
   grip: (

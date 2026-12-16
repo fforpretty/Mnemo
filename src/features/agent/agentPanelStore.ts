@@ -8,6 +8,32 @@ export const AGENT_PANEL_STORAGE_KEY = "opalus.agent.panelExpanded";
 /** Fixed width when the panel is expanded (px). */
 export const AGENT_PANEL_WIDTH_PX = 300;
 
+let agentPanelExpanded = true;
+const listeners = new Set<(expanded: boolean) => void>();
+
+export function getAgentPanelExpanded(): boolean {
+  return agentPanelExpanded;
+}
+
+export function setAgentPanelExpandedState(expanded: boolean): void {
+  if (agentPanelExpanded === expanded) {
+    return;
+  }
+  agentPanelExpanded = expanded;
+  for (const listener of listeners) {
+    listener(expanded);
+  }
+}
+
+export function subscribeAgentPanelExpanded(
+  listener: (expanded: boolean) => void,
+): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
 /**
  * Minimum viewport width at which the Agent panel defaults to expanded
  * when the user has no stored preference.
@@ -81,4 +107,15 @@ export function resolveInitialAgentPanelExpanded(
 
 export function setAndPersistAgentPanelExpanded(expanded: boolean): void {
   writeStoredAgentPanelExpanded(expanded);
+  setAgentPanelExpandedState(expanded);
+}
+
+export function bootstrapAgentPanelPreference(
+  viewportWidth: number = typeof window !== "undefined"
+    ? window.innerWidth
+    : 960,
+): boolean {
+  const expanded = resolveInitialAgentPanelExpanded(undefined, viewportWidth);
+  setAgentPanelExpandedState(expanded);
+  return expanded;
 }

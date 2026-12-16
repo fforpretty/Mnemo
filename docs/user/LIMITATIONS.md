@@ -1,8 +1,8 @@
-# OPALUS �?Current Limitations
+# OPALUS �?Current Limitations
 
 **Audience:** Early Access users and contributors.
 
-OPALUS **v0.2.5 Early Access** is a **desktop writing and project knowledge application** for Windows. A Windows x64 installer (`OPALUS_0.2.5_x64-setup.exe`) is intended for distribution via this repository’s **GitHub Releases** once that Release is published. This is **not** a finished commercial product: there is **no code signing**, **no automatic updater**, and **no promise of production-grade support**.
+OPALUS **v0.2.7 Early Access** is a **desktop writing and project knowledge application** for Windows. A Windows x64 installer (`OPALUS_0.2.7_x64-setup.exe`) is intended for distribution via this repository’s **GitHub Releases** once that Release is published. This is **not** a finished commercial product: there is **no code signing**, **no automatic updater**, and **no promise of production-grade support**.
 
 This document lists capabilities that are **out of scope or unfinished today**. Do not treat roadmap ideas elsewhere in the repository as shipped features.
 
@@ -44,7 +44,7 @@ This document lists capabilities that are **out of scope or unfinished today**. 
 ## Text import
 
 - Import targets **writing chapters** only (not knowledge entries).
-- Supported inputs: **.txt**, **.md** / **.markdown**, **.docx**, **.pdf**, and paste. Other formats (epub, rtf, �? are out of scope.
+- Supported inputs: **.txt**, **.md** / **.markdown**, **.docx**, **.pdf**, and paste. Other formats (epub, rtf, �? are out of scope.
 - **.docx** / **.pdf** extraction is **lossy**: styles, images, tables, and complex layout are discarded; you get plain paragraph text. Some PDFs (scanned images, uncommon CJK encodings) may yield little or no text.
 - Size caps apply (about **5 MiB** raw / **500k** characters after parse). Oversized files are rejected.
 - Staged imports for Agent live **in memory** (about one hour TTL) and are cleared on app restart.
@@ -55,7 +55,7 @@ This document lists capabilities that are **out of scope or unfinished today**. 
 - Export is **plain-text oriented**: Markdown is lightly stripped; there is no full typesetting, images, or custom print CSS.
 - Glyphs depend on a Windows system font when one can be loaded; otherwise Latin builtin Helvetica is used and some CJK characters may be missing.
 
-## Agent (always-on multi-chat rail)
+## Agent (docked multi-chat rail)
 
 - There is **no** separate Ask AI header dialog. Read-only Q&A and search both go through the **Agent**.
 - Chapter context chips (up to three) attach **saved** chapter bodies only; they are **not** persisted across app restart and do **not** include unsaved drafts. There is no `@` mention grammar yet.
@@ -71,10 +71,10 @@ This document lists capabilities that are **out of scope or unfinished today**. 
 
 ## Backup, restore, and uninstall
 
-- Backup and restore are **manual** (Settings �?Data). There is no schedule, backup catalog, or cloud backup.
+- Backup and restore are **manual** (Settings �?Data). There is no schedule, backup catalog, or cloud backup.
 - Backup will **not overwrite** an existing destination file; choose a new path.
 - Backup publish uses a fail-closed step that may **fail on some volumes** (for example certain FAT/exFAT or network locations that cannot hard-link). Prefer a normal local NTFS folder you control.
-- Uninstall **keeps app data by default**. Choosing “delete application data�?**typically removes** the app’s Roaming and LocalAppData folders for the bundle identifier (including the local database and usual log folders). This is the installer’s expected behavior, not a guarantee re-verified on every machine. **API keys in Windows Credential Manager are not automatically removed** by uninstall.
+- Uninstall **keeps app data by default**. Choosing “delete application data�?**typically removes** the app’s Roaming and LocalAppData folders for the bundle identifier (including the local database and usual log folders). This is the installer’s expected behavior, not a guarantee re-verified on every machine. **API keys in Windows Credential Manager are not automatically removed** by uninstall.
 
 ## What this document is not
 

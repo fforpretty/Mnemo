@@ -1,10 +1,10 @@
-# OPALUS ‚Ä?User Guide
+# OPALUS ÔøΩ?User Guide
 
 **Audience:** Early Access users installing from GitHub Releases, and developers who build from source.
 
-OPALUS is a **desktop writing and project knowledge application**. You organize novels (or other long-form work) with volumes and chapters, keep worldbuilding in a project knowledge base, and optionally use the always-on **Agent** rail with materials grounded in **saved** project content.
+OPALUS is a **desktop writing and project knowledge application**. You organize novels (or other long-form work) with volumes and chapters, keep worldbuilding in a project knowledge base, and optionally use the docked **Agent** rail with materials grounded in **saved** project content.
 
-This guide describes **behavior that exists in OPALUS v0.2.5 Early Access**. See [`LIMITATIONS.md`](./LIMITATIONS.md) for what is out of scope.
+This guide describes **behavior that exists in OPALUS v0.2.7 Early Access**. See [`LIMITATIONS.md`](./LIMITATIONS.md) for what is out of scope.
 
 ---
 
@@ -14,7 +14,8 @@ OPALUS helps you:
 
 - Manage **projects**, **volumes**, and hierarchical **chapters** with a Markdown editor.
 - Maintain **knowledge entries** (characters, places, and more), **tags**, and **relationships**, including links between chapters and knowledge.
-- Use the always-on **Agent** rail to search saved content, ask questions, and (with confirmation) propose writes.
+- Use the docked **Agent** rail to search saved content, ask questions, and (with confirmation) propose writes.
+- Toggle the **navigation** and **Agent** rails from the page header or Writing/Knowledge toolbars (same icon-button pattern as outline/properties).
 - **Back up and restore** your local database from Settings.
 
 Your writing and knowledge live in a **local SQLite database** on your machine. There is no OPALUS cloud account and no built-in sync.
@@ -27,13 +28,13 @@ OPALUS is **not** an AI novel generator and **not** a cloud collaboration produc
 
 ### Install from GitHub Releases (recommended for most users)
 
-When a **v0.2.5** GitHub Release is published for this repository:
+When a **v0.2.7** GitHub Release is published for this repository:
 
 1. Open the repository‚Äôs **Releases** page on GitHub.
-2. Download **`OPALUS_0.2.5_x64-setup.exe`** (Windows x64).
+2. Download **`OPALUS_0.2.7_x64-setup.exe`** (Windows x64).
 3. Run the installer.
 
-**SmartScreen (unsigned installer):** OPALUS Early Access builds are **not code-signed**. Windows may show **‚ÄúWindows protected your PC‚Ä?*. If you downloaded the file from this project‚Äôs official GitHub Release, you can choose **More info** ‚Ü?**Run anyway**. Do not run installers from unknown mirrors.
+**SmartScreen (unsigned installer):** OPALUS Early Access builds are **not code-signed**. Windows may show **‚ÄúWindows protected your PCÔøΩ?*. If you downloaded the file from this project‚Äôs official GitHub Release, you can choose **More info** ÔøΩ?**Run anyway**. Do not run installers from unknown mirrors.
 
 **WebView2:** The desktop UI needs the **WebView2** runtime. The NSIS installer uses Tauri‚Äôs **download bootstrapper**. If WebView2 is missing, the first install may need **network access** to download it. Offline machines without WebView2 already installed may fail until WebView2 is installed manually.
 
@@ -58,7 +59,7 @@ Logs (when file logging starts) usually go under:
 
 1. Create a project from the Writing or Knowledge project flows.
 2. Open **Writing** for volumes and chapters, or **Knowledge** for entries and structure.
-3. Select a project when you want Writing / Knowledge editors scoped to that work. The **Agent** can also address projects by name without a separate ‚Äúbind‚Ä?step.
+3. Select a project when you want Writing / Knowledge editors scoped to that work. The **Agent** can also address projects by name without a separate ‚ÄúbindÔøΩ?step.
 
 ---
 
@@ -153,8 +154,9 @@ Matching is **keyword / substring** based, not semantic search.
 
 ### Opening the Agent for search or ask
 
+- Use the **Agent** toolbar / header icon (pressed = open) to show or hide the Agent rail; the companion **navigation** icon works the same way for the left sidebar.
 - **Ctrl+K** focuses the Agent input (when no other modal dialog layer is open). See [Keyboard Shortcuts](#8-keyboard-shortcuts).
-- With a project in focus, the Agent placeholder invites you to search or ask about that project; unbound (‚ÄúGlobal‚Ä? mode lets you ask about projects by name.
+- With a project in focus, the Agent placeholder invites you to search or ask about that project; unbound (‚ÄúGlobal‚Äù) mode lets you ask about projects by name.
 
 ---
 
@@ -162,7 +164,7 @@ Matching is **keyword / substring** based, not semantic search.
 
 ### Configure a provider (required for model features)
 
-1. Open **Settings ‚Ü?AI Provider**.
+1. Open **Settings ÔøΩ?AI Provider**.
 2. Create or edit an OpenAI-compatible provider (display name, base URL, model).
 3. Set an API key. The key is stored in the **Windows Credential Manager** (service name: `com.opalus.app.ai-provider`). The app shows whether a key is saved; it does **not** show the secret again.
 4. Enable the provider you want to use (at most one enabled provider in the current design).
@@ -194,7 +196,7 @@ Attached chapters appear as chips above the input. Click a chip title to open it
 
 ## 7. Backup and Restore
 
-Open **Settings ‚Ü?Data**.
+Open **Settings ÔøΩ?Data**.
 
 ### Backup
 
@@ -229,7 +231,7 @@ These shortcuts are **in-app** behaviors while OPALUS is focused. They are not g
 
 | Shortcut | Behavior | When it applies |
 |----------|----------|-----------------|
-| **Ctrl+S** / **Meta+S** | Requests save on the active Writing or Knowledge save handler | Workspace save source is registered; ignored during IME composition; if a modal dialog layer is open, the browser ‚ÄúSave Page‚Ä?action is blocked but content save is not run |
+| **Ctrl+S** / **Meta+S** | Requests save on the active Writing or Knowledge save handler | Workspace save source is registered; ignored during IME composition; if a modal dialog layer is open, the browser ‚ÄúSave PageÔøΩ?action is blocked but content save is not run |
 | **Ctrl+K** | Focuses the Agent input | **Ctrl only** (Meta+K is not treated as this shortcut); ignored while a modal dialog layer is open |
 | **Escape** | Dismisses the topmost app dialog (forms, confirmations, etc.) | Only the top dialog layer; busy dialogs may swallow Escape without closing |
 
@@ -237,6 +239,6 @@ These shortcuts are **in-app** behaviors while OPALUS is focused. They are not g
 
 ## Related documents
 
-- [`LIMITATIONS.md`](./LIMITATIONS.md) ‚Ä?what is not supported yet
-- [`TROUBLESHOOTING.md`](./TROUBLESHOOTING.md) ‚Ä?common failures
-- Repository `README.md` / `README.zh-CN.md` ‚Ä?overview and install summary
+- [`LIMITATIONS.md`](./LIMITATIONS.md) ÔøΩ?what is not supported yet
+- [`TROUBLESHOOTING.md`](./TROUBLESHOOTING.md) ÔøΩ?common failures
+- Repository `README.md` / `README.zh-CN.md` ÔøΩ?overview and install summary

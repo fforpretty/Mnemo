@@ -9,18 +9,31 @@ const GLOBAL_AGENT_PAGES: ReadonlySet<AppPage> = new Set([
 
 /**
  * Global Agent mounts for every main App page.
- * The column is always visible (no collapse control).
  */
 export function isGlobalAgentPage(page: AppPage): boolean {
   return GLOBAL_AGENT_PAGES.has(page);
 }
 
-/** Shell always includes the Agent third column. */
-export function appShellRootClass(): string {
-  return "app-shell app-shell--agent-expanded";
+/** Shell grid classes from sidebar + Agent expand state. */
+export function appShellRootClass(options: {
+  agentExpanded: boolean;
+  sidebarExpanded: boolean;
+}): string {
+  const classes = ["app-shell"];
+  if (options.agentExpanded) {
+    classes.push("app-shell--agent-expanded");
+  } else {
+    classes.push("app-shell--agent-collapsed");
+  }
+  if (!options.sidebarExpanded) {
+    classes.push("app-shell--sidebar-collapsed");
+  }
+  return classes.join(" ");
 }
 
-/** Agent column is always shown. */
-export function agentColumnClassName(): string {
-  return "app-shell__agent";
+/** Agent column classes; collapsed keeps the node mounted for state. */
+export function agentColumnClassName(agentExpanded: boolean): string {
+  return agentExpanded
+    ? "app-shell__agent"
+    : "app-shell__agent app-shell__agent--collapsed";
 }

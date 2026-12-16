@@ -2,8 +2,10 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { App } from "./App";
 import { LocaleProvider } from "./i18n";
+import { bootstrapAgentPanelPreference } from "./features/agent/agentPanelStore";
 import { bootstrapAgentRelationshipsPreference } from "./preferences/agentRelationshipsStore";
 import { bootstrapAutosavePreference } from "./preferences/autosaveStore";
+import { bootstrapSidebarExpandedPreference } from "./preferences/sidebarExpandedStore";
 import {
   applyResolvedTheme,
   bootstrapTheme,
@@ -25,6 +27,8 @@ if (!root) {
 bootstrapTheme();
 bootstrapAutosavePreference();
 bootstrapAgentRelationshipsPreference();
+bootstrapSidebarExpandedPreference();
+bootstrapAgentPanelPreference();
 
 const media =
   typeof window !== "undefined"

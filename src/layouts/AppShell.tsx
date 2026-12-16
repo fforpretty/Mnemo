@@ -5,14 +5,23 @@ import {
   useState,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
+  type ReactElement,
   type ReactNode,
 } from "react";
 import { Header } from "../components/header/Header";
 import { Sidebar } from "../components/sidebar/Sidebar";
 import { WindowBar } from "../components/window/WindowBar";
+import {
+  getAgentPanelExpanded,
+  subscribeAgentPanelExpanded,
+} from "../features/agent/agentPanelStore";
 import { useLocale } from "../i18n";
 import { getNavItem } from "../navigation/navItems";
 import type { AppPage } from "../navigation/types";
+import {
+  getSidebarExpanded,
+  subscribeSidebarExpanded,
+} from "../preferences/sidebarExpandedStore";
 import { agentColumnClassName, appShellRootClass } from "./appShellAgent";
 
 const AGENT_WIDTH_STORAGE_KEY = "opalus.agent.width.v1";
@@ -51,7 +60,7 @@ type AppShellProps = {
   onNavigate: (page: AppPage) => void;
   navigationLocked?: boolean;
   /** Always-mounted Global Agent panel. */
-  agentPanel: ReactNode;
+  agentPanel: ReactElement;
   children: ReactNode;
 };
 
@@ -65,6 +74,12 @@ export function AppShell({
   const { locale, t } = useLocale();
   const item = getNavItem(activePage, locale);
   const rootRef = useRef<HTMLDivElement>(null);
+  const [agentExpanded, setAgentExpanded] = useState(() =>
+    getAgentPanelExpanded(),
+  );
+  const [sidebarExpanded, setSidebarExpanded] = useState(() =>
+    getSidebarExpanded(),
+  );
   const [agentWidth, setAgentWidth] = useState<number>(() =>
     readStoredWidth(
       AGENT_WIDTH_STORAGE_KEY,
@@ -87,6 +102,9 @@ export function AppShell({
   const sidebarDragRef = useRef<{ startX: number; startWidth: number } | null>(
     null,
   );
+
+  useEffect(() => subscribeAgentPanelExpanded(setAgentExpanded), []);
+  useEffect(() => subscribeSidebarExpanded(setSidebarExpanded), []);
 
   const persistAgent = useCallback((next: number) => {
     try {
@@ -158,7 +176,7 @@ export function AppShell({
   }, [clampAgentWidth, clampSidebarWidth]);
 
   function onAgentResizePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if (event.button !== 0) {
+    if (event.button !== 0 || !agentExpanded) {
       return;
     }
     event.preventDefault();
@@ -172,7 +190,6 @@ export function AppShell({
     if (!drag) {
       return;
     }
-    // Dragging the left edge leftwards widens the agent column.
     applyAgentWidth(drag.startWidth - (event.clientX - drag.startX), false);
   }
 
@@ -194,8 +211,10 @@ export function AppShell({
     });
   }
 
-  function onSidebarResizePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if (event.button !== 0) {
+  function onSidebarResizePointerDown(
+    event: ReactPointerEvent<HTMLDivElement>,
+  ) {
+    if (event.button !== 0 || !sidebarExpanded) {
       return;
     }
     event.preventDefault();
@@ -238,7 +257,7 @@ export function AppShell({
       <WindowBar />
       <div
         ref={rootRef}
-        className={appShellRootClass()}
+        className={appShellRootClass({ agentExpanded, sidebarExpanded })}
         style={
           {
             "--agent-panel-width": `${agentWidth}px`,
@@ -246,59 +265,75 @@ export function AppShell({
           } as CSSProperties
         }
       >
-        <div className="app-shell__nav">
-          <Sidebar
-            activePage={activePage}
-            onNavigate={onNavigate}
-            navigationLocked={navigationLocked}
-          />
-          <div
-            className="sidebar-resizer"
-            role="separator"
-            aria-orientation="vertical"
-            aria-label={t("nav.resize")}
-            tabIndex={0}
-            onPointerDown={onSidebarResizePointerDown}
-            onPointerMove={onSidebarResizePointerMove}
-            onPointerUp={onSidebarResizePointerUp}
-            onPointerCancel={onSidebarResizePointerUp}
-            onKeyDown={(event) => {
-              if (event.key === "ArrowLeft") {
-                event.preventDefault();
-                applySidebarWidth(sidebarWidth - 16, true);
-              } else if (event.key === "ArrowRight") {
-                event.preventDefault();
-                applySidebarWidth(sidebarWidth + 16, true);
-              }
-            }}
-          />
+        <div
+          className={
+            sidebarExpanded
+              ? "app-shell__nav"
+              : "app-shell__nav app-shell__nav--collapsed"
+          }
+        >
+          {sidebarExpanded ? (
+            <>
+              <Sidebar
+                activePage={activePage}
+                onNavigate={onNavigate}
+                navigationLocked={navigationLocked}
+              />
+              <div
+                className="sidebar-resizer"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label={t("nav.resize")}
+                tabIndex={0}
+                onPointerDown={onSidebarResizePointerDown}
+                onPointerMove={onSidebarResizePointerMove}
+                onPointerUp={onSidebarResizePointerUp}
+                onPointerCancel={onSidebarResizePointerUp}
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowLeft") {
+                    event.preventDefault();
+                    applySidebarWidth(sidebarWidth - 16, true);
+                  } else if (event.key === "ArrowRight") {
+                    event.preventDefault();
+                    applySidebarWidth(sidebarWidth + 16, true);
+                  }
+                }}
+              />
+            </>
+          ) : null}
         </div>
         <div className="app-shell__main">
           <Header item={item} />
           <main className="app-shell__content">{children}</main>
         </div>
-        <div className={agentColumnClassName()}>
-          <div
-            className="agent-resizer"
-            role="separator"
-            aria-orientation="vertical"
-            aria-label={t("agent.workspace.resize")}
-            tabIndex={0}
-            onPointerDown={onAgentResizePointerDown}
-            onPointerMove={onAgentResizePointerMove}
-            onPointerUp={onAgentResizePointerUp}
-            onPointerCancel={onAgentResizePointerUp}
-            onKeyDown={(event) => {
-              if (event.key === "ArrowLeft") {
-                event.preventDefault();
-                applyAgentWidth(agentWidth + 24, true);
-              } else if (event.key === "ArrowRight") {
-                event.preventDefault();
-                applyAgentWidth(agentWidth - 24, true);
-              }
-            }}
-          />
-          {agentPanel}
+        <div className={agentColumnClassName(agentExpanded)}>
+          {agentExpanded ? (
+            <>
+              <div
+                className="agent-resizer"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label={t("agent.workspace.resize")}
+                tabIndex={0}
+                onPointerDown={onAgentResizePointerDown}
+                onPointerMove={onAgentResizePointerMove}
+                onPointerUp={onAgentResizePointerUp}
+                onPointerCancel={onAgentResizePointerUp}
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowLeft") {
+                    event.preventDefault();
+                    applyAgentWidth(agentWidth + 24, true);
+                  } else if (event.key === "ArrowRight") {
+                    event.preventDefault();
+                    applyAgentWidth(agentWidth - 24, true);
+                  }
+                }}
+              />
+              {agentPanel}
+            </>
+          ) : (
+            agentPanel
+          )}
         </div>
       </div>
     </div>

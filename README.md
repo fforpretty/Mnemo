@@ -103,7 +103,6 @@ Editor context menus, find/replace, undo/redo, in-app delete/restore confirms, g
 | [`docs/user/USER_GUIDE.md`](docs/user/USER_GUIDE.md) | Install, Writing, Knowledge, Agent, Backup/Restore |
 | [`docs/user/TROUBLESHOOTING.md`](docs/user/TROUBLESHOOTING.md) | Install, WebView2, SmartScreen, database, AI, backup/restore |
 | [`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md) | Explicit non-goals and unfinished areas |
-| [`docs/user/screenshots/`](docs/user/screenshots/) | UI screenshots for this Early Access build |
 
 ## Build from source (developers)
 

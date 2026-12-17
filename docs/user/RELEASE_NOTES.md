@@ -14,7 +14,6 @@
 - **Relationship graph** — neighbor dimming only while you interact with the graph column; leaving the column restores full node visibility (selection ring can remain).
 - **Agent navigation tools** — when the Agent opens a project, chapter, or knowledge entry, the UI navigates to that place.
 - **Home** — recently edited list capped at **5** items.
-- **Docs** — user screenshots under [`screenshots/`](./screenshots/).
 
 ### Install
 
@@ -43,7 +42,6 @@
 - **关系图** — 仅在关系图栏目交互时虚化非邻接节点；离开该栏目后恢复全部节点正常显示（选中描边可保留）。
 - **Agent 打开定位** — Agent 打开项目 / 章节 / 知识条目时，界面会跳转到对应位置。
 - **首页** —「最近编辑」最多显示 **5** 条。
-- **文档** — 用户界面截图见 [`screenshots/`](./screenshots/)。
 
 ### 安装
 

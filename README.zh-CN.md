@@ -103,7 +103,6 @@ OPALUS 帮你在同一处管理项目、章节与世界观设定。需要时，�
 | [`docs/user/USER_GUIDE.md`](docs/user/USER_GUIDE.md) | 安装、写作、知识库、Agent、备份/恢复 |
 | [`docs/user/TROUBLESHOOTING.md`](docs/user/TROUBLESHOOTING.md) | 安装、WebView2、SmartScreen、数据库、AI、备份/恢复 |
 | [`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md) | 明确的非目标与未完成项 |
-| [`docs/user/screenshots/`](docs/user/screenshots/) | 本 Early Access 界面截图 |
 
 ## 从源码构建（开发者）
 

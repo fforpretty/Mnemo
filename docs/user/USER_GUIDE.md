@@ -22,7 +22,7 @@ Your writing and knowledge live in a **local SQLite database** on your machine. 
 
 OPALUS is **not** an AI novel generator and **not** a cloud collaboration product. There is **no** separate Ask AI header dialog; Q&A and search live in the **Agent** panel.
 
-Screenshots for this Early Access build: [`screenshots/`](./screenshots/). Release notes: [`RELEASE_NOTES.md`](./RELEASE_NOTES.md).
+Release notes: [`RELEASE_NOTES.md`](./RELEASE_NOTES.md).
 
 ---
 
@@ -268,5 +268,4 @@ These shortcuts are **in-app** behaviors while OPALUS is focused. They are not g
 - [`RELEASE_NOTES.md`](./RELEASE_NOTES.md) — what changed in each Early Access release
 - [`LIMITATIONS.md`](./LIMITATIONS.md) — what is not supported yet
 - [`TROUBLESHOOTING.md`](./TROUBLESHOOTING.md) — common failures
-- [`screenshots/`](./screenshots/) — UI screenshots for this build
 - Repository `README.md` / `README.zh-CN.md` — overview and install summary

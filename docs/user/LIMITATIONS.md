@@ -81,4 +81,4 @@ This document lists capabilities that are **out of scope or unfinished today**. 
 - It is **not** a commitment that any listed gap will ship next.
 - It is **not** a substitute for reading `USER_GUIDE.md` for how shipped features actually behave.
 
-For how to use what *does* work today, see [`USER_GUIDE.md`](./USER_GUIDE.md).
+For how to use what *does* work today, see [`USER_GUIDE.md`](./USER_GUIDE.md). For what changed in this Early Access build, see [`RELEASE_NOTES.md`](./RELEASE_NOTES.md).

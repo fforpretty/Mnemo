@@ -26,6 +26,7 @@ Known gaps: [`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md).
 ### Writing
 
 - Projects, volumes, and nested chapters with a Markdown editor and autosave
+- Find & replace (**Ctrl+F** / **Ctrl+H**), undo/redo, and in-app context menus (cut/copy/paste, add selection to Agent, open matching knowledge entries)
 - Outline rail with drag-and-drop reorder (including moving chapters across volumes)
 - Import drafts from **.txt**, **.md**, **.docx**, **.pdf**, or paste (Word/PDF → plain text)
 - Export a project or a single chapter to **PDF** (plain-text oriented; system CJK fonts when available)
@@ -33,18 +34,20 @@ Known gaps: [`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md).
 ### Knowledge
 
 - Built-in and custom knowledge types, entries, tags, and relationships
-- Chapter ↔ knowledge links from the writing workspace
+- Project **relationship graph** column; chapter ↔ knowledge links from the writing workspace
+- Destructive deletes confirm in the app UI before running
 
 ### Agent (docked rail)
 
 - Multi-chat sessions stored in local SQLite (create / switch / delete)
 - Ask about any project by name, and search saved chapters and knowledge inside a project
+- Can **open** a project, chapter, or knowledge entry in the matching workspace view
 - Attach a file or paste a long block; Agent can propose imports and other writes
-- Confirmed **WRITE** / **DANGER** proposals only — nothing is applied without your confirmation
+- **WRITE** applies with an undo review strip; **DANGER** still requires strong confirmation
 
 ### Data
 
-- Manual **backup / restore** of the local database from Settings
+- Manual **backup / restore** of the local database from Settings (restore confirms in-app)
 - API keys in **Windows Credential Manager** (not plaintext in SQLite)
 
 ## Install (Windows x64)
@@ -88,13 +91,19 @@ Do not paste API keys, full manuscripts, or live databases into public issues.
 
 Full list: [`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md).
 
+## What’s new in v0.3.5
+
+Editor context menus, find/replace, undo/redo, in-app delete/restore confirms, graph focus dimming fix, Agent UI open/navigation tools, and Home recent list capped at 5. Full notes: [`docs/user/RELEASE_NOTES.md`](docs/user/RELEASE_NOTES.md).
+
 ## User docs
 
 | Doc | Purpose |
 |-----|---------|
+| [`docs/user/RELEASE_NOTES.md`](docs/user/RELEASE_NOTES.md) | Release highlights (EN + 中文) for GitHub Releases |
 | [`docs/user/USER_GUIDE.md`](docs/user/USER_GUIDE.md) | Install, Writing, Knowledge, Agent, Backup/Restore |
 | [`docs/user/TROUBLESHOOTING.md`](docs/user/TROUBLESHOOTING.md) | Install, WebView2, SmartScreen, database, AI, backup/restore |
 | [`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md) | Explicit non-goals and unfinished areas |
+| [`docs/user/screenshots/`](docs/user/screenshots/) | UI screenshots for this Early Access build |
 
 ## Build from source (developers)
 

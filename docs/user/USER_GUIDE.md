@@ -12,15 +12,17 @@ This guide describes **behavior that exists in OPALUS v0.3.5 Early Access**. See
 
 OPALUS helps you:
 
-- Manage **projects**, **volumes**, and hierarchical **chapters** with a Markdown editor.
-- Maintain **knowledge entries** (characters, places, and more), **tags**, and **relationships**, including links between chapters and knowledge.
-- Use the docked **Agent** rail to search saved content, ask questions, and (with confirmation) propose writes.
+- Manage **projects**, **volumes**, and hierarchical **chapters** with a Markdown editor (find/replace, undo/redo, and in-app context menus).
+- Maintain **knowledge entries** (characters, places, and more), **tags**, **relationships**, and a project **relationship graph** column.
+- Use the docked **Agent** rail to search saved content, ask questions, open locations in the UI, and (with confirmation) propose writes.
 - Toggle the **navigation** and **Agent** rails from the page header or Writing/Knowledge toolbars (same icon-button pattern as outline/properties).
-- **Back up and restore** your local database from Settings.
+- **Back up and restore** your local database from Settings (restore asks for confirmation in the app UI).
 
 Your writing and knowledge live in a **local SQLite database** on your machine. There is no OPALUS cloud account and no built-in sync.
 
 OPALUS is **not** an AI novel generator and **not** a cloud collaboration product. There is **no** separate Ask AI header dialog; Q&A and search live in the **Agent** panel.
+
+Screenshots for this Early Access build: [`screenshots/`](./screenshots/). Release notes: [`RELEASE_NOTES.md`](./RELEASE_NOTES.md).
 
 ---
 
@@ -77,10 +79,22 @@ Logs (when file logging starts) usually go under:
 - Edit chapter text in the built-in Markdown editor.
 - While you type, OPALUS **autosaves after a short idle delay** when autosave is enabled in Settings. It also saves when you switch chapters or leave the writing workspace through the normal leave flow (including prompts when there are unsaved changes).
 - **Ctrl+S** (or **Meta+S**) triggers the same save path when a workspace save handler is active.
+- **Undo / redo** are available for chapter edits (editor history).
+- Right-click the editor for an **in-app context menu** (cut / copy / paste / select all, find, replace, add selection to Agent chat). If the selection matches a knowledge entry name in the project, **Open in Knowledge** appears.
 
 Autosave lowers the chance of losing work; it is **not** a guarantee against crash or forced quit before the last save finishes. For important edits, use **Ctrl+S** and wait for a successful save.
 
 Theme (light / dark / system) and UI language (zh-Hans / en-US) are configurable in Settings and persist locally. Autosave on/off also persists locally.
+
+### Find and replace
+
+In an open chapter editor:
+
+1. Press **Ctrl+F** (find) or **Ctrl+H** (replace), or use the context menu.
+2. Enter the query (optional: match case). Use previous / next to move between matches.
+3. In replace mode, set the replacement text, then **Replace** or **Replace all**.
+
+Find/replace operates on the chapter body in the editor. Save as usual after edits.
 
 ### Importing text into chapters
 
@@ -130,9 +144,18 @@ There is no separate Chinese label layer for these names in the UI today.
 ### Custom types, entries, tags, and relationships
 
 - **Custom knowledge types** are per project. You can define schema fields of type `text`, `textarea`, `number`, or `boolean`, then edit those values on entries of that type.
-- **Entries** belong to one project and one type (built-in or custom).
+- **Entries** belong to one project and one type (built-in or custom). Draft edits support **undo / redo** in the Knowledge workspace when available.
 - **Tags** are per project and can be attached to knowledge entries.
 - **Relationships** can connect knowledge entries to each other and connect **chapters** with **knowledge entries**, within the same project.
+- **Destructive deletes** (types, tags, entries, relationships) open an **in-app confirmation** dialog; the delete runs only after you confirm.
+
+### Relationship graph
+
+Knowledge workspaces can show a **relationship graph** column (project nodes and edges, optional suggested links).
+
+- Click a node to select it; empty canvas click clears the local selection.
+- Hover or focus within the graph column to emphasize neighbors (dim other nodes). When the graph column is not active, nodes stay at full visibility.
+- Double-click or use available actions to unpin a pinned node; open knowledge entries from the graph when offered.
 
 ---
 
@@ -174,6 +197,7 @@ Matching is **keyword / substring** based, not semantic search.
 - Keeps **multiple chat sessions** in local SQLite (create / switch / delete).
 - Can **search** and **ask** about **already saved** chapter and knowledge content. **Unsaved editor drafts are not included**—save first if you need recent edits in context.
 - Can list **sources** that were inserted into model context when the ask path returns them.
+- Can **open** a writing project, chapter, or knowledge entry in the UI when those navigation tools succeed (you should land on the matching workspace view).
 - Can **apply WRITE tools immediately**, then show a review strip to **undo** one or all changes from that run (undo survives restart for about 7 days). **DANGER** deletes still need strong confirmation first.
 - After a confirmed mutation, Writing / Home / Knowledge refresh so new content appears without remounting the page.
 - Restoring a database backup clears Agent chat sessions (see Limitations).
@@ -209,7 +233,7 @@ Backup creates a consistent copy of the live database. Prefer keeping backups ou
 ### Restore
 
 1. Choose **Restore** and select a backup file.
-2. Confirm the warning: restore **replaces your current local database**.
+2. Confirm the in-app warning: restore **replaces your current local database**.
 3. Stay on Settings while restore runs. Navigation away is blocked during an in-flight restore.
 4. On **success**, you remain on **Settings**, the workspace **project selection is cleared**, and Agent in-flight project-scoped work is invalidated. Pick a project again before continuing to write.
 
@@ -231,7 +255,9 @@ These shortcuts are **in-app** behaviors while OPALUS is focused. They are not g
 
 | Shortcut | Behavior | When it applies |
 |----------|----------|-----------------|
-| **Ctrl+S** / **Meta+S** | Requests save on the active Writing or Knowledge save handler | Workspace save source is registered; ignored during IME composition; if a modal dialog layer is open, the browser “Save Page—action is blocked but content save is not run |
+| **Ctrl+S** / **Meta+S** | Requests save on the active Writing or Knowledge save handler | Workspace save source is registered; ignored during IME composition; if a modal dialog layer is open, the browser “Save Page” action is blocked but content save is not run |
+| **Ctrl+F** / **Meta+F** | Opens find in the chapter editor | Chapter editor focused |
+| **Ctrl+H** / **Meta+H** | Opens find & replace in the chapter editor | Chapter editor focused |
 | **Ctrl+K** | Focuses the Agent input | **Ctrl only** (Meta+K is not treated as this shortcut); ignored while a modal dialog layer is open |
 | **Escape** | Dismisses the topmost app dialog (forms, confirmations, etc.) | Only the top dialog layer; busy dialogs may swallow Escape without closing |
 
@@ -239,6 +265,8 @@ These shortcuts are **in-app** behaviors while OPALUS is focused. They are not g
 
 ## Related documents
 
-- [`LIMITATIONS.md`](./LIMITATIONS.md) —what is not supported yet
-- [`TROUBLESHOOTING.md`](./TROUBLESHOOTING.md) —common failures
-- Repository `README.md` / `README.zh-CN.md` —overview and install summary
+- [`RELEASE_NOTES.md`](./RELEASE_NOTES.md) — what changed in each Early Access release
+- [`LIMITATIONS.md`](./LIMITATIONS.md) — what is not supported yet
+- [`TROUBLESHOOTING.md`](./TROUBLESHOOTING.md) — common failures
+- [`screenshots/`](./screenshots/) — UI screenshots for this build
+- Repository `README.md` / `README.zh-CN.md` — overview and install summary

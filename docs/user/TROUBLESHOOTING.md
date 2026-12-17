@@ -4,7 +4,7 @@
 
 Prefer fixing issues with backups, logs (after review), and the steps below—*do not** invent manual SQLite repairs or delete live database files.
 
-Related reading: [`USER_GUIDE.md`](./USER_GUIDE.md), [`LIMITATIONS.md`](./LIMITATIONS.md), repository `README.md` / `README.zh-CN.md`.
+Related reading: [`USER_GUIDE.md`](./USER_GUIDE.md), [`LIMITATIONS.md`](./LIMITATIONS.md), [`RELEASE_NOTES.md`](./RELEASE_NOTES.md), repository `README.md` / `README.zh-CN.md`.
 
 ---
 

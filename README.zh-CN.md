@@ -26,6 +26,7 @@ OPALUS 帮你在同一处管理项目、章节与世界观设定。需要时，�
 ### 写作（Writing）
 
 - 项目、卷与嵌套章节；Markdown 编辑器与自动保存
+- 查找替换（**Ctrl+F** / **Ctrl+H**）、撤销/重做，以及应用内右键菜单（剪切/复制/粘贴、选区加入 Agent、匹配知识条目时转到知识库）
 - 目录栏支持拖拽排序（含章节跨卷移动）
 - 从 **.txt**、**.md**、**.docx**、**.pdf** 或粘贴导入（Word/PDF 转为纯文本）
 - 导出整本项目或单章为 **PDF**（偏纯文本；在可用时使用系统 CJK 字体）
@@ -33,18 +34,20 @@ OPALUS 帮你在同一处管理项目、章节与世界观设定。需要时，�
 ### 知识库（Knowledge）
 
 - 内置与自定义知识类型、条目、标签与关系
-- 写作工作区中可建立章节 ↔ 知识关联
+- 项目 **关系图** 栏目；写作工作区可建立章节 ↔ 知识关联
+- 破坏性删除在应用内确认后再执行
 
 ### Agent（侧栏）
 
 - 多会话聊天保存在本地 SQLite（新建 / 切换 / 删除）
 - 按项目名称提问与检索已保存内容（无需单独“绑定”步骤）
+- 可 **打开** 项目 / 章节 / 知识条目并跳转到对应工作区
 - 可附加文件或粘贴长文本；Agent 可提出导入与其它写入建议
-- 仅在你确认后执行 **WRITE** / **DANGER** 提案 — 未经确认不会改写数据
+- **WRITE** 立即应用并可在审阅条撤销；**DANGER** 仍需强确认
 
 ### 数据
 
-- 设置页提供手动 **备份 / 恢复** 本地数据库
+- 设置页提供手动 **备份 / 恢复** 本地数据库（恢复前应用内确认）
 - API Key 存放在 **Windows 凭据管理器**（不会以明文写入 SQLite）
 
 ## 安装（Windows x64）
@@ -88,13 +91,19 @@ OPALUS 帮你在同一处管理项目、章节与世界观设定。需要时，�
 
 完整列表：[`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md)。
 
+## v0.3.5 更新摘要
+
+编辑器右键菜单、查找替换、撤销/重做、应用内删除/恢复确认、关系图失焦不再虚化全部节点、Agent 打开定位，以及首页最近编辑最多 5 条。完整说明：[`docs/user/RELEASE_NOTES.md`](docs/user/RELEASE_NOTES.md)。
+
 ## 用户文档
 
 | 文档 | 用途 |
 |------|------|
+| [`docs/user/RELEASE_NOTES.md`](docs/user/RELEASE_NOTES.md) | 发行说明（中英双语，可直接用于 GitHub Releases） |
 | [`docs/user/USER_GUIDE.md`](docs/user/USER_GUIDE.md) | 安装、写作、知识库、Agent、备份/恢复 |
 | [`docs/user/TROUBLESHOOTING.md`](docs/user/TROUBLESHOOTING.md) | 安装、WebView2、SmartScreen、数据库、AI、备份/恢复 |
 | [`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md) | 明确的非目标与未完成项 |
+| [`docs/user/screenshots/`](docs/user/screenshots/) | 本 Early Access 界面截图 |
 
 ## 从源码构建（开发者）
 

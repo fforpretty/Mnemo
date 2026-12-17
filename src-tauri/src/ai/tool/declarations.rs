@@ -341,7 +341,7 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
         ToolDeclaration {
             id: ToolId::new("create_project"),
             name: "create_project".into(),
-            description: "Create a new writing project (global WRITE; works without a bound project). Optionally seed a first volume and/or first chapter with Markdown body. A chapter is created only when chapter_title or chapter_content is set — volume_title alone does not invent an empty chapter.".into(),
+            description: "Create a new writing project (global WRITE; works without a bound project). When the user wants a first chapter in the same request, finish it in THIS call: pass chapter_title + chapter_content, or staged_import_id for attached/pasted drafts. Do not create an empty project and wait for a follow-up tool. volume_title alone does not invent an empty chapter.".into(),
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -360,18 +360,29 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 200,
-                        "description": "Optional first volume title. Creates a volume when set (or when a chapter seed is set; default Volume 1). Does not create a chapter by itself."
+                        "description": "Optional first volume title. Creates a volume when set (or when a chapter/import seed is set; default Volume 1). Does not create a chapter by itself."
                     },
                     "chapter_title": {
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 200,
-                        "description": "Optional first chapter title. When set (or when chapter_content is set), a chapter is created (default title Chapter 1 if only content is provided)."
+                        "description": "Optional first chapter title. With chapter_content, creates that chapter. With staged_import_id + mode single, used as the imported chapter title."
                     },
                     "chapter_content": {
                         "type": "string",
                         "maxLength": 8000,
-                        "description": "Optional Markdown body for the first chapter. Prefer passing chapter_title together with this field."
+                        "description": "Optional Markdown/plain body for the first chapter. Prefer with chapter_title. For longer attached drafts, use staged_import_id instead."
+                    },
+                    "staged_import_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "description": "Optional staged import id from the user attach/paste flow. Creates a volume and imports chapters in the same create_project call."
+                    },
+                    "import_mode": {
+                        "type": "string",
+                        "enum": ["single", "split_md_headings"],
+                        "description": "How to split staged_import_id (default single)."
                     }
                 },
                 "required": ["name"],
@@ -576,11 +587,29 @@ pub fn default_mutating_declarations() -> Vec<ToolDeclaration> {
             scope_class: ScopeClass::ProjectContent,
             requires_project: true,
         },
+        // ——— WRITE: chapter title ———
+        ToolDeclaration {
+            id: ToolId::new("rename_chapter"),
+            name: "rename_chapter".into(),
+            description: "Rename a chapter's title only (does not change body). Use when the user asks to change/rename a chapter title.".into(),
+            parameters: project_scoped_params(json!({
+                "chapter_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "New chapter title."
+                }
+            }), &["chapter_id", "title"]),
+            risk_tier: RiskTier::Write,
+            scope_class: ScopeClass::ProjectContent,
+            requires_project: true,
+        },
         // ——— WRITE: protected chapter body (7-G; diff + hash precondition) ———
         ToolDeclaration {
             id: ToolId::new("edit_chapter_content"),
             name: "edit_chapter_content".into(),
-            description: "Replace a chapter's Markdown body (full replacement). Fails if the body changed since this edit was prepared.".into(),
+            description: "Replace a chapter's Markdown body (full replacement). Fails if the body changed since this edit was prepared. Does not rename the chapter — use rename_chapter for titles.".into(),
             parameters: project_scoped_params(json!({
                 "chapter_id": { "type": "string", "minLength": 1, "maxLength": 64 },
                 "after": { "type": "string", "maxLength": 8000 },

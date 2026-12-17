@@ -4,7 +4,7 @@
 
 OPALUS is a **desktop writing and project knowledge application**. You organize novels (or other long-form work) with volumes and chapters, keep worldbuilding in a project knowledge base, and optionally use the docked **Agent** rail with materials grounded in **saved** project content.
 
-This guide describes **behavior that exists in OPALUS v0.3.5 Early Access**. See [`LIMITATIONS.md`](./LIMITATIONS.md) for what is out of scope.
+This guide describes **behavior that exists in OPALUS v0.4.0 Early Access**. See [`LIMITATIONS.md`](./LIMITATIONS.md) for what is out of scope.
 
 ---
 
@@ -30,10 +30,10 @@ Release notes: [`RELEASE_NOTES.md`](./RELEASE_NOTES.md).
 
 ### Install from GitHub Releases (recommended for most users)
 
-When a **v0.3.5** GitHub Release is published for this repository:
+When a **v0.4.0** GitHub Release is published for this repository:
 
 1. Open the repository’s **Releases** page on GitHub.
-2. Download **`OPALUS_0.3.5_x64-setup.exe`** (Windows x64).
+2. Download **`OPALUS_0.4.0_x64-setup.exe`** (Windows x64).
 3. Run the installer.
 
 **SmartScreen (unsigned installer):** OPALUS Early Access builds are **not code-signed**. Windows may show **“Windows protected your PC—*. If you downloaded the file from this project’s official GitHub Release, you can choose **More info** →**Run anyway**. Do not run installers from unknown mirrors.
@@ -101,9 +101,9 @@ Find/replace operates on the chapter body in the editor. Save as usual after edi
 With a writable project open in Writing:
 
 1. In the volume/chapter rail, choose **Import**.
-2. Pick a **.txt**, **.md**, **.docx**, or **.pdf** file, or paste text into the Paste tab.
-3. Choose the target volume. Optionally split Markdown by `#` / `##` headings into multiple chapters.
-4. Review the preview, then confirm. OPALUS creates the chapter(s) and opens the first one when possible.
+2. Pick one or more **.txt**, **.md**, **.docx**, or **.pdf** files (multi-select), or paste text into the Paste tab.
+3. Choose the target volume. Optionally split Markdown by `#` / `##` headings into multiple chapters (applies per file).
+4. Review the combined preview, then confirm. OPALUS creates the chapter(s) in selection order and opens the first one when possible.
 
 PDF and Word imports keep **plain text only** (no layout, images, or styles).
 

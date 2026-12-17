@@ -17,11 +17,7 @@ import {
   formatCustomFieldsBlockReason,
   type CustomFieldsBlockReason,
 } from "./knowledgeSchemaMessages";
-import type {
-  ChapterEntryRelationshipView,
-  EntryRelationshipView,
-  RelationshipDirection,
-} from "../../types/relationship";
+import type { RelationshipDirection } from "../../types/relationship";
 import type { RelationshipSuggestionView } from "../../types/relationshipSuggestion";
 import type { Tag } from "../../types/tag";
 import {
@@ -34,6 +30,16 @@ import {
   textInputToDraftValue,
 } from "./knowledgeEntryCustomFieldInputs";
 import type { KnowledgeField } from "./knowledgeSchema";
+import {
+  counterpartEntryId,
+  counterpartEntryName,
+  displayRelationshipDescription,
+  groupRelationshipRows,
+  localizeRelationshipType,
+  rowsFromDisplayItem,
+  type RelationshipDisplayItem,
+  type RelationshipRow,
+} from "./relationshipDisplay";
 
 const PANE_HEIGHTS_KEY = "opalus.knowledge.entry-pane-heights.v1";
 const DEFAULT_BODY_HEIGHT = 320;
@@ -123,17 +129,11 @@ export type KnowledgeEntryDraft = {
   customFieldsDraft: Record<string, unknown>;
 };
 
-export type EntryRelationshipRow = {
-  kind: "entry";
-  relationship: EntryRelationshipView;
-};
-
-export type ChapterRelationshipRow = {
-  kind: "chapter";
-  relationship: ChapterEntryRelationshipView;
-};
-
-export type RelationshipRow = EntryRelationshipRow | ChapterRelationshipRow;
+export type {
+  ChapterRelationshipRow,
+  EntryRelationshipRow,
+  RelationshipRow,
+} from "./relationshipDisplay";
 
 type KnowledgeEntryDetailProps = {
   hasSelection: boolean;
@@ -172,38 +172,112 @@ type KnowledgeEntryDetailProps = {
   onDetachTag: (tagId: string) => void;
   onAddEntryRelationship: () => void;
   onAddChapterRelationship: () => void;
-  onEditRelationship: (row: RelationshipRow) => void;
-  onDeleteRelationship: (row: RelationshipRow) => void;
+  onEditRelationship: (rows: RelationshipRow[]) => void;
+  onDeleteRelationship: (rows: RelationshipRow[]) => void;
+  onOpenEntry: (entryId: string) => void;
   onAcceptSuggestion: (id: string) => void;
   onDismissSuggestion: (id: string) => void;
 };
 
-function directionLabel(
+function directionLabelForRow(
   direction: RelationshipDirection,
-  outgoing: string,
-  incoming: string,
+  translate: ReturnType<typeof useT>,
 ): string {
-  return direction === "outgoing" ? outgoing : incoming;
+  return direction === "outgoing"
+    ? translate("knowledge.relationships.outgoing")
+    : translate("knowledge.relationships.incoming");
 }
 
-function counterpartForRow(
-  row: RelationshipRow,
-  entryLabel: string,
-  chapterLabel: string,
-): {
-  label: string;
-  kindLabel: string;
-} {
-  if (row.kind === "entry") {
-    const rel = row.relationship;
-    const other =
-      rel.direction === "outgoing" ? rel.target_entry : rel.source_entry;
-    return { label: other.name, kindLabel: entryLabel };
+function displayTitleForItem(item: RelationshipDisplayItem): string {
+  if (item.mode === "mutual") {
+    return counterpartEntryName(item.outgoing);
   }
-  return {
-    label: row.relationship.chapter.title,
-    kindLabel: chapterLabel,
-  };
+  if (item.row.kind === "entry") {
+    return counterpartEntryName(item.row);
+  }
+  return item.row.relationship.chapter.title;
+}
+
+/** Entry id to open when the relationship title is an entry name; null for chapters. */
+function displayEntryIdForItem(item: RelationshipDisplayItem): string | null {
+  if (item.mode === "mutual") {
+    return counterpartEntryId(item.outgoing);
+  }
+  if (item.row.kind === "entry") {
+    return counterpartEntryId(item.row);
+  }
+  return null;
+}
+
+function displayKindForItem(
+  item: RelationshipDisplayItem,
+  translate: ReturnType<typeof useT>,
+): string {
+  if (item.mode === "mutual" || item.row.kind === "entry") {
+    return translate("knowledge.relationships.kind.entry");
+  }
+  return translate("knowledge.relationships.kind.chapter");
+}
+
+function displayDirectionForItem(
+  item: RelationshipDisplayItem,
+  translate: ReturnType<typeof useT>,
+): string {
+  if (item.mode === "mutual") {
+    return translate("knowledge.relationships.mutual");
+  }
+  return directionLabelForRow(item.row.relationship.direction, translate);
+}
+
+function displayTypeForItem(
+  item: RelationshipDisplayItem,
+  translate: ReturnType<typeof useT>,
+): string {
+  if (item.mode === "single") {
+    return localizeRelationshipType(
+      item.row.relationship.relationship_type,
+      translate,
+    );
+  }
+  const outType = localizeRelationshipType(
+    item.outgoing.relationship.relationship_type,
+    translate,
+  );
+  const inType = localizeRelationshipType(
+    item.incoming.relationship.relationship_type,
+    translate,
+  );
+  if (outType === inType) {
+    return outType;
+  }
+  return translate("knowledge.relationships.typePair", {
+    outgoing: outType,
+    incoming: inType,
+  });
+}
+
+function displayDescriptionForItem(
+  item: RelationshipDisplayItem,
+  translate: ReturnType<typeof useT>,
+): string | null {
+  if (item.mode === "single") {
+    return displayRelationshipDescription(
+      item.row.relationship.description,
+      translate,
+    );
+  }
+  const outDesc = displayRelationshipDescription(
+    item.outgoing.relationship.description,
+    translate,
+  );
+  const inDesc = displayRelationshipDescription(
+    item.incoming.relationship.description,
+    translate,
+  );
+  if (outDesc && inDesc && outDesc !== inDesc) {
+    return `${outDesc} · ${inDesc}`;
+  }
+  return outDesc ?? inDesc;
 }
 
 function suggestionCounterpartLabel(
@@ -299,6 +373,7 @@ export function KnowledgeEntryDetail({
   onAddChapterRelationship,
   onEditRelationship,
   onDeleteRelationship,
+  onOpenEntry,
   onAcceptSuggestion,
   onDismissSuggestion,
 }: KnowledgeEntryDetailProps) {
@@ -834,36 +909,45 @@ export function KnowledgeEntryDetail({
 
             {!relationshipsLoading && relationshipRows.length > 0 ? (
               <ul className="knowledge-entry-relationships__list">
-                {relationshipRows.map((row) => {
-                  const counterpart = counterpartForRow(
-                    row,
-                    t("knowledge.relationships.kind.entry"),
-                    t("knowledge.relationships.kind.chapter"),
-                  );
-                  const rel = row.relationship;
+                {groupRelationshipRows(relationshipRows).map((item) => {
+                  const title = displayTitleForItem(item);
+                  const entryId = displayEntryIdForItem(item);
+                  const kindLabel = displayKindForItem(item, t);
+                  const direction = displayDirectionForItem(item, t);
+                  const typeLabel = displayTypeForItem(item, t);
+                  const description = displayDescriptionForItem(item, t);
+                  const rows = rowsFromDisplayItem(item);
                   return (
                     <li
-                      key={`${row.kind}-${rel.id}`}
+                      key={item.key}
                       className="knowledge-entry-relationships__row"
                     >
-                      <div className="knowledge-entry-relationships__meta">
-                        <span className="knowledge-entry-relationships__direction">
-                          {directionLabel(
-                            rel.direction,
-                            t("knowledge.relationships.outgoing"),
-                            t("knowledge.relationships.incoming"),
-                          )}
-                        </span>
-                        <span className="knowledge-entry-relationships__counterpart">
-                          {counterpart.kindLabel}: {counterpart.label}
-                        </span>
-                        <span className="knowledge-entry-relationships__type">
-                          {rel.relationship_type}
-                        </span>
-                        {rel.description ? (
-                          <span className="knowledge-entry-relationships__description">
-                            {rel.description}
+                      <div className="knowledge-entry-relationships__main">
+                        <p className="knowledge-entry-relationships__title">
+                          <span className="knowledge-entry-relationships__kind">
+                            {kindLabel}
                           </span>
+                          {entryId ? (
+                            <button
+                              type="button"
+                              className="knowledge-entry-relationships__counterpart linkish"
+                              onClick={() => onOpenEntry(entryId)}
+                            >
+                              {title}
+                            </button>
+                          ) : (
+                            title
+                          )}
+                        </p>
+                        <p className="knowledge-entry-relationships__meta">
+                          <span>{direction}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{typeLabel}</span>
+                        </p>
+                        {description ? (
+                          <p className="knowledge-entry-relationships__description">
+                            {description}
+                          </p>
                         ) : null}
                       </div>
                       {projectWritable ? (
@@ -871,14 +955,14 @@ export function KnowledgeEntryDetail({
                           <button
                             type="button"
                             disabled={relationshipsLocked}
-                            onClick={() => onEditRelationship(row)}
+                            onClick={() => onEditRelationship(rows)}
                           >
                             {t("common.edit")}
                           </button>
                           <button
                             type="button"
                             disabled={relationshipsLocked}
-                            onClick={() => onDeleteRelationship(row)}
+                            onClick={() => onDeleteRelationship(rows)}
                           >
                             {t("common.delete")}
                           </button>
@@ -953,7 +1037,10 @@ export function KnowledgeEntryDetail({
                             {formatSuggestionReason(suggestion, t)}
                           </p>
                           <p className="knowledge-entry-suggestions__type">
-                            {suggestion.suggested_type}
+                            {localizeRelationshipType(
+                              suggestion.suggested_type,
+                              t,
+                            )}
                           </p>
                         </div>
                         {projectWritable ? (

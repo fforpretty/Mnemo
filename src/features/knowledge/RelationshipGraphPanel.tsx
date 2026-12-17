@@ -29,6 +29,8 @@ type RelationshipGraphPanelProps = {
   projectId: string;
   focusEntryId: string | null;
   onOpenEntry: (entryId: string) => void;
+  /** Bump after relationship mutations so an open graph reloads without remount. */
+  refreshToken?: number;
 };
 
 type ViewTransform = {
@@ -62,6 +64,7 @@ export function RelationshipGraphPanel({
   projectId,
   focusEntryId,
   onOpenEntry,
+  refreshToken = 0,
 }: RelationshipGraphPanelProps) {
   const t = useT();
   const titleId = useId();
@@ -73,6 +76,7 @@ export function RelationshipGraphPanel({
   const viewRef = useRef<ViewTransform>({ scale: 1, tx: 0, ty: 0 });
   const nodeDragRef = useRef<NodeDragState | null>(null);
   const panDragRef = useRef<PanDragState | null>(null);
+  const hasGraphRef = useRef(false);
 
   const [includeSuggestions, setIncludeSuggestions] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -164,20 +168,33 @@ export function RelationshipGraphPanel({
   );
 
   useEffect(() => {
+    hasGraphRef.current = false;
+    setGraph(null);
+    simRef.current = null;
+    setLayout(null);
+  }, [projectId]);
+
+  useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    // Soft refresh keeps the current drawing; only first load / project switch
+    // shows the loading state to avoid flicker while the panel stays open.
+    if (!hasGraphRef.current) {
+      setLoading(true);
+    }
     setError(null);
     void listProjectRelationshipGraph(projectId, includeSuggestions)
       .then((view) => {
         if (cancelled) {
           return;
         }
+        hasGraphRef.current = true;
         setGraph(view);
       })
       .catch(() => {
         if (cancelled) {
           return;
         }
+        hasGraphRef.current = false;
         setError(t("errors.generic"));
         setGraph(null);
         simRef.current = null;
@@ -191,7 +208,7 @@ export function RelationshipGraphPanel({
     return () => {
       cancelled = true;
     };
-  }, [projectId, includeSuggestions, t]);
+  }, [projectId, includeSuggestions, refreshToken, t]);
 
   useEffect(() => {
     if (!focusEntryId) {

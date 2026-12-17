@@ -12,6 +12,13 @@ pub fn list_volumes(connection: &Connection, project_id: &str) -> Result<Vec<Vol
     volume_repository::list_by_project(connection, project_id)
 }
 
+pub fn get_volume(connection: &Connection, id: &str) -> Result<Volume, AppError> {
+    let volume = volume_repository::get_by_id(connection, id)?
+        .ok_or_else(|| AppError::NotFound(format!("volume not found: {id}")))?;
+    project_guard::require_existing_project(connection, &volume.project_id)?;
+    Ok(volume)
+}
+
 pub fn create_volume(
     connection: &Connection,
     input: CreateVolumeInput,

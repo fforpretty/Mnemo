@@ -102,6 +102,16 @@ pub fn delete_pending_for_focus(
     Ok(changed)
 }
 
+/// Removes every suggestion for a project (any status). Needed before project hard-delete:
+/// `relationship_suggestions.project_id` has no `ON DELETE CASCADE`.
+pub fn delete_for_project(connection: &Connection, project_id: &str) -> Result<i64, AppError> {
+    let changed = connection.execute(
+        "DELETE FROM relationship_suggestions WHERE project_id = ?1",
+        [project_id],
+    )?;
+    Ok(changed as i64)
+}
+
 pub fn insert(connection: &Connection, row: &RelationshipSuggestion) -> Result<(), AppError> {
     connection.execute(
         "INSERT INTO relationship_suggestions (

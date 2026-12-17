@@ -195,7 +195,8 @@ pub fn accept_suggestion(connection: &Connection, id: &str) -> Result<(), AppErr
                 source_entry_id: existing.source_id.clone(),
                 target_entry_id: existing.target_id.clone(),
                 relationship_type: existing.suggested_type.clone(),
-                description: Some(format!("Accepted suggestion ({})", existing.reason_code)),
+                // Keep description empty; UI localizes suggestion provenance if needed.
+                description: None,
             },
         )
         .map(|_| ())
@@ -225,7 +226,7 @@ pub fn accept_suggestion(connection: &Connection, id: &str) -> Result<(), AppErr
                 entry_id,
                 chapter_is_source,
                 relationship_type: existing.suggested_type.clone(),
-                description: Some(format!("Accepted suggestion ({})", existing.reason_code)),
+                description: None,
             },
         )
         .map(|_| ())

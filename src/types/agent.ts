@@ -34,6 +34,8 @@ export type AgentJournalEntry =
       tool_id: string;
       ok: boolean;
       payload: unknown;
+      /** WRITE/DANGER human summary for chat bubbles (older journals omit this). */
+      summary?: string | null;
     }
   | {
       kind: "tool_error";

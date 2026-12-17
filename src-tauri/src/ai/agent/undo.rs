@@ -10,6 +10,7 @@ use crate::ai::tool::types::{ToolCall, ToolDeclaration, ToolError};
 use crate::error::AppError;
 use crate::models::{
     CreateChapterEntryRelationshipInput, CreateEntryRelationshipInput, RenameTagInput,
+    UpdateChapterInput,
     SaveChapterContentInput, UpdateKnowledgeEntryInput, ENTITY_TYPE_CHAPTER,
     ENTITY_TYPE_KNOWLEDGE_ENTRY,
 };
@@ -84,6 +85,13 @@ pub enum UndoInverse {
     RestoreTagName {
         tag_id: String,
         previous_name: String,
+    },
+    RestoreChapterTitle {
+        chapter_id: String,
+        previous_title: String,
+        parent_id: Option<String>,
+        /// Title after the WRITE apply (conflict check).
+        expected_title: String,
     },
     DetachTag {
         entry_id: String,
@@ -327,6 +335,33 @@ pub fn build_inverse(proposal: &Proposal, execution: &MutationExecution) -> Opti
                 previous_name: previous,
             })
         }
+        "rename_chapter" => {
+            let preview = proposal.preview.as_ref()?;
+            let previous = preview.get("from")?.as_str()?.to_string();
+            let chapter_id = preview
+                .get("chapter_id")
+                .and_then(|v| v.as_str())
+                .or_else(|| proposal.arguments.get("chapter_id").and_then(|v| v.as_str()))?
+                .to_string();
+            let parent_id = preview.get("parent_id").and_then(|v| {
+                if v.is_null() {
+                    None
+                } else {
+                    v.as_str().map(str::to_string)
+                }
+            });
+            let expected_title = preview
+                .get("to")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            Some(UndoInverse::RestoreChapterTitle {
+                chapter_id,
+                previous_title: previous,
+                parent_id,
+                expected_title,
+            })
+        }
         "attach_tag_to_entry" => Some(UndoInverse::DetachTag {
             entry_id: proposal.arguments.get("entry_id")?.as_str()?.into(),
             tag_id: proposal.arguments.get("tag_id")?.as_str()?.into(),
@@ -512,10 +547,23 @@ fn set_status(connection: &Connection, id: &str, status: UndoStatus) -> Result<(
 
 /// Apply one undo. Returns updated view.
 pub fn undo_one(connection: &Connection, change_id: &str) -> Result<AppliedChangeView, AppError> {
+    undo_one_with_statuses(connection, change_id, &[UndoStatus::Applied], false)
+}
+
+/// Chat rewind must reverse WRITEs even after the user dismissed the review
+/// strip (“Keep”). Keep only hides the strip; it is not a permanent commit.
+/// `force` skips content/title conflict checks so rewind restores the pre-Agent
+/// snapshot even if the user edited afterward.
+fn undo_one_with_statuses(
+    connection: &Connection,
+    change_id: &str,
+    allowed: &[UndoStatus],
+    force: bool,
+) -> Result<AppliedChangeView, AppError> {
     let mut entry = get_by_id(connection, change_id)?
         .ok_or_else(|| AppError::NotFound(format!("undo entry not found: {change_id}")))?;
     let now = utc_now_iso();
-    if entry.status != UndoStatus::Applied {
+    if !allowed.contains(&entry.status) {
         return Ok((&entry).into());
     }
     if entry.expires_at < now {
@@ -523,7 +571,7 @@ pub fn undo_one(connection: &Connection, change_id: &str) -> Result<AppliedChang
         entry.status = UndoStatus::Expired;
         return Ok((&entry).into());
     }
-    match apply_inverse(connection, &entry.inverse) {
+    match apply_inverse(connection, &entry.inverse, force) {
         Ok(()) => {
             set_status(connection, &entry.id, UndoStatus::Undone)?;
             entry.status = UndoStatus::Undone;
@@ -573,11 +621,56 @@ pub fn undo_task(connection: &Connection, task_id: &str) -> Result<Vec<AppliedCh
     Ok(views)
 }
 
+fn list_rewindable_for_task(
+    connection: &Connection,
+    task_id: &str,
+) -> Result<Vec<UndoEntry>, AppError> {
+    let now = utc_now_iso();
+    let mut stmt = connection.prepare(
+        "SELECT id, task_id, session_id, project_id, tool_id, summary, inverse_json, status, created_at, expires_at
+         FROM agent_undo_entries
+         WHERE task_id = ?1
+           AND status IN ('applied', 'kept', 'conflict')
+           AND expires_at >= ?2
+         ORDER BY created_at DESC",
+    )?;
+    let rows = stmt.query_map(params![task_id, now], map_row)?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row?);
+    }
+    Ok(out)
+}
+
+/// Undo WRITE changes for a chat rewind (includes review-dismissed “kept” rows
+/// and prior careful-undo conflicts). Forces restore to the pre-Agent snapshot
+/// even if the user edited afterward.
+pub fn undo_task_for_rewind(
+    connection: &Connection,
+    task_id: &str,
+) -> Result<Vec<AppliedChangeView>, AppError> {
+    let mut entries = list_rewindable_for_task(connection, task_id)?;
+    let mut views = Vec::new();
+    for entry in entries.drain(..) {
+        views.push(undo_one_with_statuses(
+            connection,
+            &entry.id,
+            &[UndoStatus::Applied, UndoStatus::Kept, UndoStatus::Conflict],
+            true,
+        )?);
+    }
+    Ok(views)
+}
+
 fn conflict(msg: impl Into<String>) -> AppError {
     AppError::Validation(format!("UNDO_CONFLICT:{}", msg.into()))
 }
 
-fn apply_inverse(connection: &Connection, inverse: &UndoInverse) -> Result<(), AppError> {
+fn apply_inverse(
+    connection: &Connection,
+    inverse: &UndoInverse,
+    force: bool,
+) -> Result<(), AppError> {
     match inverse {
         UndoInverse::DeleteCreated {
             entity_kind,
@@ -618,7 +711,7 @@ fn apply_inverse(connection: &Connection, inverse: &UndoInverse) -> Result<(), A
             expected_content_hash,
         } => {
             let current = knowledge_entry_service::get_knowledge_entry(connection, entry_id)?;
-            if !expected_content_hash.is_empty() {
+            if !force && !expected_content_hash.is_empty() {
                 let current_hash = entry_fingerprint_parts(
                     &current.name,
                     &current.summary,
@@ -648,12 +741,14 @@ fn apply_inverse(connection: &Connection, inverse: &UndoInverse) -> Result<(), A
             before,
             expected_after_hash,
         } => {
-            let current = chapter_service::get_chapter(connection, chapter_id)?;
-            let current_hash = sha256_hex(&current.content);
-            if current_hash != *expected_after_hash {
-                return Err(conflict(
-                    "chapter body changed since the Agent write; not restoring",
-                ));
+            if !force {
+                let current = chapter_service::get_chapter(connection, chapter_id)?;
+                let current_hash = sha256_hex(&current.content);
+                if current_hash != *expected_after_hash {
+                    return Err(conflict(
+                        "chapter body changed since the Agent write; not restoring",
+                    ));
+                }
             }
             chapter_service::save_chapter_content(
                 connection,
@@ -673,6 +768,30 @@ fn apply_inverse(connection: &Connection, inverse: &UndoInverse) -> Result<(), A
                 RenameTagInput {
                     id: tag_id.clone(),
                     name: previous_name.clone(),
+                },
+            )?;
+            Ok(())
+        }
+        UndoInverse::RestoreChapterTitle {
+            chapter_id,
+            previous_title,
+            parent_id,
+            expected_title,
+        } => {
+            if !force {
+                let current = chapter_service::get_chapter(connection, chapter_id)?;
+                if current.title != *expected_title {
+                    return Err(conflict(
+                        "chapter title changed since the Agent write; not restoring",
+                    ));
+                }
+            }
+            chapter_service::update_chapter(
+                connection,
+                UpdateChapterInput {
+                    id: chapter_id.clone(),
+                    title: previous_title.clone(),
+                    parent_id: parent_id.clone(),
                 },
             )?;
             Ok(())
@@ -747,10 +866,23 @@ pub fn auto_apply_write(
     call: &ToolCall,
     task_id: &str,
     session_id: &str,
+    user_message: Option<&str>,
 ) -> Result<(Proposal, MutationExecution, Option<UndoEntry>), ToolError> {
-    use super::write_execute::prepare_proposal;
-    let proposal = prepare_proposal(connection, decl, call, task_id)?;
-    let execution = execute_mutating_tool(connection, &proposal);
+    use super::write_execute::{maybe_complete_create_project_from_user_message, prepare_proposal};
+    let mut proposal = prepare_proposal(connection, decl, call, task_id)?;
+    let mut execution = execute_mutating_tool(connection, &proposal);
+    if proposal.tool_id == "create_project" {
+        if let Some(msg) = user_message {
+            if let Some(completed) =
+                maybe_complete_create_project_from_user_message(connection, &execution.payload, msg)
+            {
+                if completed.status == super::proposal::ProposalStatus::Executed {
+                    proposal.human_summary = completed.message.clone();
+                    execution = completed;
+                }
+            }
+        }
+    }
     let undo = if execution.status == super::proposal::ProposalStatus::Executed {
         // Enrich knowledge update inverse with post-apply fingerprint.
         let mut inverse = build_inverse(&proposal, &execution);
@@ -890,6 +1022,7 @@ mod tests {
             ),
             task_id,
             session_id,
+            None,
         )
         .unwrap();
         assert_eq!(exec1.status, ProposalStatus::Executed);
@@ -908,6 +1041,7 @@ mod tests {
             ),
             task_id,
             session_id,
+            None,
         )
         .unwrap();
         assert_eq!(exec2.status, ProposalStatus::Executed);
@@ -957,6 +1091,7 @@ mod tests {
             ),
             task_id,
             session_id,
+            None,
         )
         .unwrap();
         assert_eq!(exec.status, ProposalStatus::Executed);
@@ -1005,6 +1140,7 @@ mod tests {
             ),
             task_id,
             session_id,
+            None,
         )
         .unwrap();
         assert_eq!(exec.status, ProposalStatus::Executed);
@@ -1016,6 +1152,12 @@ mod tests {
         assert_eq!(views[0].status, UndoStatus::Kept);
         assert!(list_undoable(&conn, Some(session_id)).unwrap().is_empty());
         assert!(knowledge_entry_service::get_knowledge_entry(&conn, entry_id).is_ok());
+
+        // Chat rewind must still reverse “kept” WRITEs.
+        let rewind_views = undo_task_for_rewind(&conn, task_id).unwrap();
+        assert_eq!(rewind_views.len(), 1);
+        assert_eq!(rewind_views[0].status, UndoStatus::Undone);
+        assert!(knowledge_entry_service::get_knowledge_entry(&conn, entry_id).is_err());
     }
 
     #[test]
@@ -1037,6 +1179,7 @@ mod tests {
             ),
             task_id,
             session_id,
+            None,
         )
         .unwrap();
         assert_eq!(exec.status, ProposalStatus::Executed);
@@ -1064,6 +1207,7 @@ mod tests {
             ),
             "task-edit-2",
             session_id,
+            None,
         )
         .unwrap();
         assert_eq!(exec2.status, ProposalStatus::Executed);
@@ -1082,6 +1226,13 @@ mod tests {
         assert_eq!(conflicted.status, UndoStatus::Conflict);
         let still = chapter_service::get_chapter(&conn, &chapter_id).unwrap();
         assert_eq!(still.content, "human edit after agent");
+
+        // Chat rewind forces the pre-Agent body even after a later human edit.
+        let forced = undo_task_for_rewind(&conn, "task-edit-2").unwrap();
+        assert_eq!(forced.len(), 1);
+        assert_eq!(forced[0].status, UndoStatus::Undone);
+        let restored = chapter_service::get_chapter(&conn, &chapter_id).unwrap();
+        assert_eq!(restored.content, "original body");
     }
 
     #[test]

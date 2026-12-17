@@ -115,6 +115,9 @@ export function ProjectWorkspace({
     });
   }, []);
 
+  const selectedChapterIdRef = useRef<string | null>(null);
+  selectedChapterIdRef.current = selectedChapter?.id ?? null;
+
   useEffect(() => {
     return subscribeAgentDataChanged((detail) => {
       if (
@@ -124,7 +127,46 @@ export function ProjectWorkspace({
       ) {
         return;
       }
+      // Ensure the outline pane is visible so a remounted tree can paint.
+      setOutlineOpen((open) => {
+        if (!open) {
+          writeWorkspaceFlag(WRITING_OUTLINE_OPEN_KEY, true);
+          return true;
+        }
+        return open;
+      });
       setOutlineTick((value) => value + 1);
+      // Keep selectedChapter metadata (title, etc.) aligned with DB — outline
+      // reload alone does not update this state, and ChapterEditor syncs title
+      // from the chapter prop when the same id stays selected.
+      const selectedId = selectedChapterIdRef.current;
+      if (!selectedId) {
+        return;
+      }
+      void listChapters(project.id)
+        .then((chapters) => {
+          const fresh = chapters.find((c) => c.id === selectedId);
+          if (!fresh) {
+            setSelectedChapter(null);
+            return;
+          }
+          setSelectedChapter((prev) => {
+            if (!prev || prev.id !== fresh.id) {
+              return prev;
+            }
+            if (
+              prev.title === fresh.title &&
+              prev.status === fresh.status &&
+              prev.updated_at === fresh.updated_at &&
+              prev.volume_id === fresh.volume_id &&
+              prev.parent_id === fresh.parent_id
+            ) {
+              return prev;
+            }
+            return fresh;
+          });
+        })
+        .catch(() => undefined);
     });
   }, [project.id]);
 
@@ -371,6 +413,7 @@ export function ProjectWorkspace({
         resizeRightLabel={translate("writing.split.resizeProperties")}
         left={
           <VolumeChapterTree
+            key={`outline-${project.id}-${outlineTick}`}
             projectId={project.id}
             projectWritable={projectWritable}
             selectedChapterId={selectedChapter?.id ?? null}

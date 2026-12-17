@@ -1,9 +1,22 @@
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import { Icon } from "../../components/Icon";
-import { useT } from "../../i18n";
-import type { AgentJournalEntry } from "../../types/agent";
+import { useT, type MessageKey } from "../../i18n";
+import type {
+  AgentAppliedChange,
+  AgentJournalEntry,
+  AgentProposalView,
+} from "../../types/agent";
 import { classifyAgentTaskFailure } from "./agentTaskFailure";
-import { displayUserJournalText } from "./agentTranscriptDisplay";
+import {
+  buildTranscriptVisibleRows,
+  displayUserJournalText,
+  proposalOutcomeTone,
+} from "./agentTranscriptDisplay";
 import { formatAssistantDisplayText } from "./assistantDisplayText";
 
 type AgentGlobalTranscriptProps = {
@@ -14,16 +27,34 @@ type AgentGlobalTranscriptProps = {
   actionsEnabled?: boolean;
   onRestoreToHere?: (journalIndex: number) => void;
   onEditResubmit?: (journalIndex: number, text: string) => void;
+  /** DANGER pause — confirm/reject on the pending operation bubble. */
+  pendingProposal?: AgentProposalView | null;
+  proposalBusy?: boolean;
+  proposalError?: string | null;
+  onConfirmProposal?: (strong: boolean, approveRemaining: boolean) => void;
+  onRejectProposal?: () => void;
+  /**
+   * WRITE keep/undo after the task finished a full reply (not while working
+   * or waiting on DANGER confirm).
+   */
+  reviewChanges?: AgentAppliedChange[];
+  reviewBusy?: boolean;
+  reviewError?: string | null;
+  showReview?: boolean;
+  onUndoAllReview?: () => void;
+  onUndoOneReview?: (changeId: string) => void;
+  onKeepReview?: () => void;
 };
 
-/** Entries writers should see; tool/proposal lines stay out of the chat bubbles. */
-function isUserFacingEntry(entry: AgentJournalEntry): boolean {
-  return (
-    entry.kind === "user_message" ||
-    entry.kind === "final_answer" ||
-    entry.kind === "task_failed"
-  );
-}
+const PROPOSAL_STATUS_KEYS: Record<string, MessageKey> = {
+  pending: "agent.transcript.proposalStatus.pending",
+  accepted: "agent.transcript.proposalStatus.accepted",
+  rejected: "agent.transcript.proposalStatus.rejected",
+  expired: "agent.transcript.proposalStatus.expired",
+  executed: "agent.transcript.proposalStatus.executed",
+  failed: "agent.transcript.proposalStatus.failed",
+  conflict: "agent.transcript.proposalStatus.conflict",
+};
 
 export function AgentGlobalTranscript({
   entries,
@@ -31,13 +62,31 @@ export function AgentGlobalTranscript({
   actionsEnabled = false,
   onRestoreToHere,
   onEditResubmit,
+  pendingProposal = null,
+  proposalBusy = false,
+  proposalError = null,
+  onConfirmProposal,
+  onRejectProposal,
+  reviewChanges = [],
+  reviewBusy = false,
+  reviewError = null,
+  showReview = false,
+  onUndoAllReview,
+  onUndoOneReview,
+  onKeepReview,
 }: AgentGlobalTranscriptProps) {
   const t = useT();
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editDraft, setEditDraft] = useState("");
-  const visible = entries
-    .map((entry, journalIndex) => ({ entry, journalIndex }))
-    .filter(({ entry }) => isUserFacingEntry(entry));
+  const [strongChecked, setStrongChecked] = useState(false);
+  const [approveRemaining, setApproveRemaining] = useState(false);
+  const visible = buildTranscriptVisibleRows(entries);
+  const foldOkOpsIntoReview = showReview && reviewChanges.length > 0;
+
+  useEffect(() => {
+    setStrongChecked(false);
+    setApproveRemaining(false);
+  }, [pendingProposal?.proposal_id]);
 
   function startEdit(journalIndex: number, text: string) {
     setEditingIndex(journalIndex);
@@ -96,8 +145,117 @@ export function AgentGlobalTranscript({
       aria-label={t("agent.transcript.aria")}
     >
       <ul className="agent-transcript__list">
-        {visible.map(({ entry, journalIndex }) => {
+        {visible.map((row) => {
+          if (row.kind === "proposal") {
+            const isPendingCard =
+              pendingProposal != null &&
+              pendingProposal.proposal_id === row.proposalId &&
+              row.resolved == null;
+            const tone = isPendingCard
+              ? "pending"
+              : proposalOutcomeTone(row.resolved);
+            const statusKey = row.resolved
+              ? (PROPOSAL_STATUS_KEYS[row.resolved.status] ??
+                "agent.transcript.proposalStatus.failed")
+              : "agent.transcript.proposalStatus.pending";
+            const label =
+              tone === "pending"
+                ? t("agent.transcript.opPending", { summary: row.summary })
+                : t("agent.transcript.opResolved", {
+                    summary: row.summary,
+                    status: t(statusKey),
+                  });
+            const confirmDisabled =
+              proposalBusy ||
+              (pendingProposal?.requires_strong_confirm === true &&
+                !strongChecked);
+
+            return (
+              <li
+                key={`proposal-${row.proposalId}-${row.journalIndex}`}
+                className="agent-transcript__item"
+                data-kind="op"
+                data-tone={tone}
+              >
+                <span className="agent-transcript__role">
+                  {t("agent.transcript.operation")}
+                </span>
+                <div
+                  className={
+                    tone === "error"
+                      ? "agent-transcript__bubble agent-transcript__bubble--op agent-transcript__bubble--op-error"
+                      : tone === "ok"
+                        ? "agent-transcript__bubble agent-transcript__bubble--op agent-transcript__bubble--op-ok"
+                        : tone === "neutral"
+                          ? "agent-transcript__bubble agent-transcript__bubble--op agent-transcript__bubble--op-neutral"
+                          : "agent-transcript__bubble agent-transcript__bubble--op"
+                  }
+                  role="status"
+                >
+                  <p className="agent-transcript__op-text">{label}</p>
+                  {isPendingCard && pendingProposal ? (
+                    <div className="agent-transcript__op-controls">
+                      {pendingProposal.requires_strong_confirm ? (
+                        <div className="agent-transcript__op-checks">
+                          <label className="agent-transcript__op-check">
+                            <input
+                              type="checkbox"
+                              checked={strongChecked}
+                              disabled={proposalBusy}
+                              onChange={(event) =>
+                                setStrongChecked(event.target.checked)
+                              }
+                            />
+                            {t("agent.proposal.strongConfirm")}
+                          </label>
+                          <label className="agent-transcript__op-check">
+                            <input
+                              type="checkbox"
+                              checked={approveRemaining}
+                              disabled={proposalBusy}
+                              onChange={(event) =>
+                                setApproveRemaining(event.target.checked)
+                              }
+                            />
+                            {t("agent.proposal.approveRemaining")}
+                          </label>
+                        </div>
+                      ) : null}
+                      <div className="agent-transcript__op-actions">
+                        <button
+                          type="button"
+                          className="button--primary button--sm"
+                          disabled={confirmDisabled || !onConfirmProposal}
+                          onClick={() =>
+                            onConfirmProposal?.(strongChecked, approveRemaining)
+                          }
+                        >
+                          {proposalBusy
+                            ? t("agent.proposal.working")
+                            : t("agent.proposal.confirm")}
+                        </button>
+                        <button
+                          type="button"
+                          className="button--sm"
+                          disabled={proposalBusy || !onRejectProposal}
+                          onClick={() => onRejectProposal?.()}
+                        >
+                          {t("agent.proposal.reject")}
+                        </button>
+                      </div>
+                      {proposalError ? (
+                        <p className="status status--error">{proposalError}</p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              </li>
+            );
+          }
+
+          const { entry, journalIndex } = row;
           const key = `${entry.kind}-${journalIndex}`;
+
           if (entry.kind === "user_message") {
             const showActions =
               actionsEnabled &&
@@ -166,7 +324,7 @@ export function AgentGlobalTranscript({
                         <button
                           type="button"
                           className="agent-transcript__action-btn"
-                          title={t("agent.transcript.restore")}
+                          title={t("agent.transcript.restoreTitle")}
                           aria-label={t("agent.transcript.restore")}
                           onClick={() => onRestoreToHere(journalIndex)}
                         >
@@ -185,6 +343,7 @@ export function AgentGlobalTranscript({
               </li>
             );
           }
+
           if (entry.kind === "final_answer") {
             return (
               <li
@@ -201,6 +360,7 @@ export function AgentGlobalTranscript({
               </li>
             );
           }
+
           if (entry.kind === "task_failed") {
             const cancelled = entry.code === "AGENT_CANCELLED";
             const classified = classifyAgentTaskFailure(
@@ -230,6 +390,66 @@ export function AgentGlobalTranscript({
               </li>
             );
           }
+
+          if (entry.kind === "tool_result") {
+            // Successful WRITEs fold into the single Keep/Undo review bubble.
+            if (foldOkOpsIntoReview && entry.ok) {
+              return null;
+            }
+            const summary =
+              entry.summary?.trim() ||
+              t("agent.transcript.toolFallback", { tool: entry.tool_id });
+            const label = entry.ok
+              ? t("agent.transcript.opDone", { summary })
+              : t("agent.transcript.opFailed", { summary });
+            return (
+              <li
+                key={key}
+                className="agent-transcript__item"
+                data-kind="op"
+                data-tone={entry.ok ? "ok" : "error"}
+              >
+                <span className="agent-transcript__role">
+                  {t("agent.transcript.operation")}
+                </span>
+                <div
+                  className={
+                    entry.ok
+                      ? "agent-transcript__bubble agent-transcript__bubble--op agent-transcript__bubble--op-ok"
+                      : "agent-transcript__bubble agent-transcript__bubble--op agent-transcript__bubble--op-error"
+                  }
+                  role="status"
+                >
+                  <p className="agent-transcript__op-text">{label}</p>
+                </div>
+              </li>
+            );
+          }
+
+          if (entry.kind === "tool_error") {
+            return (
+              <li
+                key={key}
+                className="agent-transcript__item"
+                data-kind="op"
+                data-tone="error"
+              >
+                <span className="agent-transcript__role">
+                  {t("agent.transcript.operation")}
+                </span>
+                <p
+                  className="agent-transcript__bubble agent-transcript__bubble--op agent-transcript__bubble--op-error"
+                  role="alert"
+                >
+                  {t("agent.transcript.toolErr", {
+                    tool: entry.tool_id,
+                    code: entry.code,
+                  })}
+                </p>
+              </li>
+            );
+          }
+
           return null;
         })}
         {working ? (
@@ -257,6 +477,64 @@ export function AgentGlobalTranscript({
                 </span>
               </span>
             </p>
+          </li>
+        ) : null}
+        {showReview && reviewChanges.length > 0 ? (
+          <li
+            className="agent-transcript__item"
+            data-kind="op"
+            data-tone="ok"
+          >
+            <span className="agent-transcript__role">
+              {t("agent.transcript.operation")}
+            </span>
+            <div
+              className="agent-transcript__bubble agent-transcript__bubble--op agent-transcript__bubble--op-ok agent-transcript__bubble--review"
+              role="status"
+              aria-label={t("agent.review.aria")}
+            >
+              <p className="agent-transcript__op-text">
+                {t("agent.review.appliedCount", {
+                  count: String(reviewChanges.length),
+                })}
+              </p>
+              {reviewChanges.map((change) => (
+                <div key={change.id} className="agent-transcript__review-row">
+                  <span>{change.summary}</span>
+                  <button
+                    type="button"
+                    className="button--sm"
+                    disabled={reviewBusy || !onUndoOneReview}
+                    onClick={() => onUndoOneReview?.(change.id)}
+                  >
+                    {t("agent.review.undoOne")}
+                  </button>
+                </div>
+              ))}
+              <div className="agent-transcript__op-actions">
+                <button
+                  type="button"
+                  className="button--primary button--sm"
+                  disabled={reviewBusy || !onKeepReview}
+                  onClick={() => onKeepReview?.()}
+                >
+                  {t("agent.review.dismiss")}
+                </button>
+                <button
+                  type="button"
+                  className="button--sm"
+                  disabled={reviewBusy || !onUndoAllReview}
+                  onClick={() => onUndoAllReview?.()}
+                >
+                  {reviewBusy
+                    ? t("agent.review.working")
+                    : t("agent.review.undoAll")}
+                </button>
+              </div>
+              {reviewError ? (
+                <p className="status status--error">{reviewError}</p>
+              ) : null}
+            </div>
           </li>
         ) : null}
       </ul>

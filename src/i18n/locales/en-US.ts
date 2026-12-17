@@ -304,7 +304,8 @@ export const enUS = {
   "agent.workspace.cancelAria": "Stop the current Agent task",
   "agent.import.attachFile": "Attach file",
   "agent.import.clear": "Remove",
-  "agent.import.attached": "Import attached: {label} ({chars} chars)",
+  "agent.import.chipPreview": "Import · {label} · {chars} chars",
+  "agent.import.ariaChip": "Attached import: {label}",
   "agent.import.stagedHint":
     "Staged import \"{label}\" with staged_import_id={id} (~{chars} chars). Use get_staged_import_summary / apply_staged_import.",
   "agent.selection.addToChat": "Add to chat",
@@ -316,6 +317,7 @@ export const enUS = {
   "agent.selection.max": "You can attach up to {max} excerpts.",
   "agent.selection.duplicate": "That excerpt is already attached.",
   "agent.selection.empty": "Select some text first.",
+  "agent.attach.title": "Attached context",
   "agent.chapterAttach.title": "Context chapters",
   "agent.chapterAttach.addCurrent": "Add current chapter",
   "agent.chapterAttach.open": "Open",
@@ -337,10 +339,23 @@ export const enUS = {
   "agent.transcript.assistant": "Agent",
   "agent.transcript.scopeGlobal": "Global",
   "agent.transcript.scopeProject": "Project: {name}",
+  "agent.transcript.operation": "Operation",
   "agent.transcript.toolOk": "Tool done: {tool}",
   "agent.transcript.toolErr": "Tool failed: {tool} ({code})",
+  "agent.transcript.toolFallback": "{tool}",
+  "agent.transcript.opPending": "Awaiting confirm — {summary}",
+  "agent.transcript.opResolved": "{status} — {summary}",
+  "agent.transcript.opDone": "Done — {summary}",
+  "agent.transcript.opFailed": "Failed — {summary}",
   "agent.transcript.proposal": "Awaiting confirm: {summary}",
   "agent.transcript.proposalResolved": "Proposal: {status}",
+  "agent.transcript.proposalStatus.pending": "Awaiting confirm",
+  "agent.transcript.proposalStatus.accepted": "Accepted",
+  "agent.transcript.proposalStatus.rejected": "Cancelled",
+  "agent.transcript.proposalStatus.expired": "Expired",
+  "agent.transcript.proposalStatus.executed": "Done",
+  "agent.transcript.proposalStatus.failed": "Failed",
+  "agent.transcript.proposalStatus.conflict": "Conflict",
   "agent.transcript.cancelled": "Stopped.",
   "agent.transcript.failed": "Couldn’t finish that request. Try again.",
   "agent.transcript.budgetExceeded":
@@ -354,7 +369,15 @@ export const enUS = {
   "agent.transcript.editCancel": "Cancel",
   "agent.transcript.editSubmit": "Send",
   "agent.transcript.restore": "Restore to here",
+  "agent.transcript.restoreTitle":
+    "Restore chat to this message and undo later Agent content changes",
   "agent.transcript.rewindUndone": "Undid {count} content change(s).",
+  "agent.transcript.rewindUndoneWithConflicts":
+    "Undid {count} content change(s); {conflicts} could not be undone (for example the target was deleted).",
+  "agent.transcript.rewindConflictsOnly":
+    "Chat restored, but {conflicts} content change(s) could not be undone (for example the target was deleted).",
+  "agent.transcript.rewindChatOnly":
+    "Chat restored. No Agent content changes were left to undo.",
   "agent.transcript.rewindFailed": "Couldn’t restore to that message.",
   "agent.proposal.aria": "Pending change",
   "agent.proposal.riskWrite": "Suggested change",
@@ -484,7 +507,7 @@ export const enUS = {
   "writing.import.action": "Import",
   "writing.import.title": "Import text",
   "writing.import.description":
-    "Create chapters from a file or pasted text. Supports .txt, .md, .docx, and .pdf (Word/PDF become plain text).",
+    "Create chapters from one or more files, or pasted text. Supports .txt, .md, .docx, and .pdf (Word/PDF become plain text). Each file is imported in selection order into the same volume.",
   "writing.import.tabFile": "File",
   "writing.import.tabPaste": "Paste",
   "writing.import.fileFilter": "Text, Word, and PDF",
@@ -496,7 +519,8 @@ export const enUS = {
   "writing.export.defaultName": "opalus-export",
   "writing.export.failed":
     "Could not export PDF. Check the destination path and try again.",
-  "writing.import.chooseFile": "Choose file…",
+  "writing.import.chooseFile": "Choose files…",
+  "writing.import.filesSelected": "{count} file(s) selected",
   "writing.import.pasteLabel": "Paste body",
   "writing.import.pastePlaceholder": "Paste your draft here…",
   "writing.import.pasteAsMarkdown": "Treat as Markdown (enable heading split)",
@@ -510,6 +534,8 @@ export const enUS = {
   "writing.import.applying": "Importing…",
   "writing.import.parseFailed":
     "Could not parse the import. Check format, encoding, and file size.",
+  "writing.import.partialParseFailed":
+    "Prepared {ok} file(s); {failed} could not be parsed (format, encoding, or size).",
   "writing.import.applyFailed":
     "Import failed. Make sure the project is writable and the volume still exists.",
   "writing.import.pasteRequired": "Paste some text first.",
@@ -832,13 +858,25 @@ export const enUS = {
   "knowledge.relationships.empty": "No relationships on this entry.",
   "knowledge.relationships.addEntry": "Add entry relationship…",
   "knowledge.relationships.addChapter": "Add chapter relationship…",
-  "knowledge.relationships.outgoing": "Outgoing",
-  "knowledge.relationships.incoming": "Incoming",
+  "knowledge.relationships.outgoing": "Points to",
+  "knowledge.relationships.incoming": "From",
+  "knowledge.relationships.mutual": "Mutual",
   "knowledge.relationships.kind.entry": "Entry",
   "knowledge.relationships.kind.chapter": "Chapter",
+  "knowledge.relationships.type.mentions": "Mentions",
+  "knowledge.relationships.type.relatedTo": "Related",
+  "knowledge.relationships.typePair": "{outgoing} ↔ {incoming}",
+  "knowledge.relationships.acceptedSuggestion": "From suggestion: {reason}",
+  "knowledge.relationships.reasonShort.chapterMentions": "chapter mentions name",
+  "knowledge.relationships.reasonShort.otherMentions": "other mentions this entry",
+  "knowledge.relationships.reasonShort.focusMentions": "this entry mentions other",
+  "knowledge.relationships.reasonShort.sameType": "same type",
+  "knowledge.relationships.reasonShort.sharedTags": "shared tags",
   "knowledge.relationships.deleteTitle": "Delete relationship",
   "knowledge.relationships.deleteConfirm":
     "Delete {direction} relationship “{type}” with {kind} “{name}”?",
+  "knowledge.relationships.deleteConfirmMutual":
+    "Delete the mutual “{type}” relationship with {kind} “{name}” (both directions)?",
 
   "knowledge.suggestions.title": "Possible links",
   "knowledge.suggestions.aria": "Suggested relationships",

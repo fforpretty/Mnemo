@@ -164,12 +164,12 @@ type RelationshipDialogState =
   | { kind: "closed" }
   | { kind: "create-entry" }
   | { kind: "create-chapter" }
-  | { kind: "edit-entry"; relationship: EntryRelationshipView }
-  | { kind: "edit-chapter"; relationship: ChapterEntryRelationshipView };
+  | { kind: "edit-entry"; relationships: EntryRelationshipView[] }
+  | { kind: "edit-chapter"; relationships: ChapterEntryRelationshipView[] };
 
 type RelationshipDeleteConfirmState =
   | { kind: "closed" }
-  | { kind: "open"; row: RelationshipRow; message: string };
+  | { kind: "open"; rows: RelationshipRow[]; message: string };
 
 type EntryUiError =
   | null
@@ -263,6 +263,10 @@ export function KnowledgeWorkspace({
       DEFAULT_WORKSPACE_PANE_DEFAULTS.knowledgeGraphOpen,
     ),
   );
+  const [graphRefreshToken, setGraphRefreshToken] = useState(0);
+  const bumpGraphRefresh = useCallback(() => {
+    setGraphRefreshToken((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     return subscribeWorkspaceLayoutChanged(() => {
@@ -966,6 +970,7 @@ export function KnowledgeWorkspace({
             // Keep current draft; list refresh already ran.
           }
         }
+        bumpGraphRefresh();
       })();
     });
   }, [
@@ -976,6 +981,7 @@ export function KnowledgeWorkspace({
     refreshEntryTags,
     refreshEntryRelationships,
     applyLoadedEntry,
+    bumpGraphRefresh,
   ]);
 
   useEffect(() => {
@@ -1544,13 +1550,34 @@ export function KnowledgeWorkspace({
     void loadDialogChapters();
   }
 
-  function openEditRelationship(row: RelationshipRow) {
-    setRelDialogError(null);
-    if (row.kind === "entry") {
-      setRelDialog({ kind: "edit-entry", relationship: row.relationship });
-    } else {
-      setRelDialog({ kind: "edit-chapter", relationship: row.relationship });
+  function openEditRelationship(rows: RelationshipRow[]) {
+    if (rows.length === 0) {
+      return;
     }
+    setRelDialogError(null);
+    const first = rows[0];
+    if (!first) {
+      return;
+    }
+    if (first.kind === "entry") {
+      setRelDialog({
+        kind: "edit-entry",
+        relationships: rows
+          .filter((row): row is Extract<RelationshipRow, { kind: "entry" }> =>
+            row.kind === "entry",
+          )
+          .map((row) => row.relationship),
+      });
+      return;
+    }
+    setRelDialog({
+      kind: "edit-chapter",
+      relationships: rows
+        .filter((row): row is Extract<RelationshipRow, { kind: "chapter" }> =>
+          row.kind === "chapter",
+        )
+        .map((row) => row.relationship),
+    });
   }
 
   async function handleCreateEntryRelationship(
@@ -1580,6 +1607,7 @@ export function KnowledgeWorkspace({
       }
       setRelDialog({ kind: "closed" });
       await refreshEntryRelationships(entryId);
+      bumpGraphRefresh();
     } catch (error) {
       if (selectedEntryIdRef.current !== entryId) {
         return;
@@ -1612,6 +1640,7 @@ export function KnowledgeWorkspace({
       }
       setRelDialog({ kind: "closed" });
       await refreshEntryRelationships(entryId);
+      bumpGraphRefresh();
     } catch (error) {
       if (selectedEntryIdRef.current !== entryId) {
         return;
@@ -1634,23 +1663,28 @@ export function KnowledgeWorkspace({
     setRelDialogError(null);
     try {
       if (relDialog.kind === "edit-entry") {
-        await updateRelationship({
-          id: relDialog.relationship.id,
-          relationshipType: values.relationshipType,
-          description: values.description,
-        });
+        for (const relationship of relDialog.relationships) {
+          await updateRelationship({
+            id: relationship.id,
+            relationshipType: values.relationshipType,
+            description: values.description,
+          });
+        }
       } else {
-        await updateChapterEntryRelationship({
-          id: relDialog.relationship.id,
-          relationshipType: values.relationshipType,
-          description: values.description,
-        });
+        for (const relationship of relDialog.relationships) {
+          await updateChapterEntryRelationship({
+            id: relationship.id,
+            relationshipType: values.relationshipType,
+            description: values.description,
+          });
+        }
       }
       if (selectedEntryIdRef.current !== entryId) {
         return;
       }
       setRelDialog({ kind: "closed" });
       await refreshEntryRelationships(entryId);
+      bumpGraphRefresh();
     } catch (error) {
       if (selectedEntryIdRef.current !== entryId) {
         return;
@@ -1661,34 +1695,52 @@ export function KnowledgeWorkspace({
     }
   }
 
-  function requestDeleteRelationship(row: RelationshipRow) {
-    if (!projectWritable || relationshipBusy || relDeleteBusy) {
+  function requestDeleteRelationship(rows: RelationshipRow[]) {
+    if (!projectWritable || relationshipBusy || relDeleteBusy || rows.length === 0) {
+      return;
+    }
+    const first = rows[0];
+    if (!first) {
       return;
     }
     const counterpart =
-      row.kind === "entry"
-        ? row.relationship.direction === "outgoing"
-          ? row.relationship.target_entry.name
-          : row.relationship.source_entry.name
-        : row.relationship.chapter.title;
+      first.kind === "entry"
+        ? first.relationship.direction === "outgoing"
+          ? first.relationship.target_entry.name
+          : first.relationship.source_entry.name
+        : first.relationship.chapter.title;
     const locale = getLocale();
-    const directionLabel =
-      row.relationship.direction === "outgoing"
-        ? t("knowledge.relationships.outgoing", locale)
-        : t("knowledge.relationships.incoming", locale);
     const kindLabel =
-      row.kind === "entry"
+      first.kind === "entry"
         ? t("knowledge.relationships.kind.entry", locale)
         : t("knowledge.relationships.kind.chapter", locale);
+    const isMutual = rows.length > 1;
+    const directionLabel = isMutual
+      ? t("knowledge.relationships.mutual", locale)
+      : first.relationship.direction === "outgoing"
+        ? t("knowledge.relationships.outgoing", locale)
+        : t("knowledge.relationships.incoming", locale);
+    const typeLabel = isMutual
+      ? rows
+          .map((row) => row.relationship.relationship_type)
+          .filter((type, index, all) => all.indexOf(type) === index)
+          .join(" / ")
+      : first.relationship.relationship_type;
     setRelDeleteConfirm({
       kind: "open",
-      row,
-      message: t("knowledge.relationships.deleteConfirm", locale, {
-        direction: directionLabel,
-        type: row.relationship.relationship_type,
-        kind: kindLabel,
-        name: counterpart,
-      }),
+      rows,
+      message: t(
+        isMutual
+          ? "knowledge.relationships.deleteConfirmMutual"
+          : "knowledge.relationships.deleteConfirm",
+        locale,
+        {
+          direction: directionLabel,
+          type: typeLabel,
+          kind: kindLabel,
+          name: counterpart,
+        },
+      ),
     });
   }
 
@@ -1697,7 +1749,7 @@ export function KnowledgeWorkspace({
       return;
     }
     const entryId = selectedEntryIdRef.current;
-    const row = relDeleteConfirm.row;
+    const rows = relDeleteConfirm.rows;
     if (!projectWritable || !entryId) {
       setRelDeleteConfirm({ kind: "closed" });
       return;
@@ -1706,13 +1758,16 @@ export function KnowledgeWorkspace({
     setRelationshipBusy(true);
     setRelationshipsError(null);
     try {
-      await deleteRelationship(row.relationship.id);
+      for (const row of rows) {
+        await deleteRelationship(row.relationship.id);
+      }
       if (selectedEntryIdRef.current !== entryId) {
         return;
       }
       setRelDeleteConfirm({ kind: "closed" });
       await refreshEntryRelationships(entryId);
       await refreshEntrySuggestions(entryId);
+      bumpGraphRefresh();
     } catch (error) {
       if (selectedEntryIdRef.current !== entryId) {
         return;
@@ -1743,6 +1798,7 @@ export function KnowledgeWorkspace({
         refreshEntryRelationships(entryId),
         refreshEntrySuggestions(entryId),
       ]);
+      bumpGraphRefresh();
     } catch (error) {
       if (selectedEntryIdRef.current !== entryId) {
         return;
@@ -1768,6 +1824,7 @@ export function KnowledgeWorkspace({
         return;
       }
       setSuggestions((prev) => prev.filter((row) => row.id !== suggestionId));
+      bumpGraphRefresh();
     } catch (error) {
       if (selectedEntryIdRef.current !== entryId) {
         return;
@@ -2073,7 +2130,8 @@ export function KnowledgeWorkspace({
             onAddEntryRelationship={openCreateEntryRelationship}
             onAddChapterRelationship={openCreateChapterRelationship}
             onEditRelationship={openEditRelationship}
-            onDeleteRelationship={(row) => requestDeleteRelationship(row)}
+            onDeleteRelationship={requestDeleteRelationship}
+            onOpenEntry={openEntryFromGraph}
             onAcceptSuggestion={(id) => void handleAcceptSuggestion(id)}
             onDismissSuggestion={(id) => void handleDismissSuggestion(id)}
           />
@@ -2083,6 +2141,7 @@ export function KnowledgeWorkspace({
             projectId={project.id}
             focusEntryId={selectedEntryId}
             onOpenEntry={openEntryFromGraph}
+            refreshToken={graphRefreshToken}
           />
         }
       />
@@ -2237,8 +2296,12 @@ export function KnowledgeWorkspace({
       {relDialog.kind === "edit-entry" || relDialog.kind === "edit-chapter" ? (
         <KnowledgeRelationshipFormDialog
           mode="edit"
-          initialType={relDialog.relationship.relationship_type}
-          initialDescription={relDialog.relationship.description}
+          initialType={
+            relDialog.relationships[0]?.relationship_type ?? ""
+          }
+          initialDescription={
+            relDialog.relationships[0]?.description ?? ""
+          }
           busy={relDialogBusy}
           error={relDialogError != null ? translate("errors.generic") : null}
           onClose={() => {

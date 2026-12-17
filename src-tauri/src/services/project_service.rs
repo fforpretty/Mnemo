@@ -3,7 +3,9 @@ use uuid::Uuid;
 
 use crate::error::AppError;
 use crate::models::{CreateProjectInput, Project, ProjectStatus, UpdateProjectInput};
-use crate::repositories::{project_repository, relationship_repository};
+use crate::repositories::{
+    project_repository, relationship_repository, relationship_suggestion_repository,
+};
 use crate::time_util::utc_now_iso;
 
 pub fn list_projects(
@@ -115,6 +117,8 @@ pub fn delete_project(connection: &Connection, id: &str) -> Result<(), AppError>
 
     // Polymorphic relationships have no FK cascade.
     relationship_repository::delete_for_project(&tx, &still_there.id)?;
+    // Suggestions also lack ON DELETE CASCADE (migration 0012).
+    relationship_suggestion_repository::delete_for_project(&tx, &still_there.id)?;
 
     // Entry/tag junction rows cascade when entries or tags are deleted.
     tx.execute(
@@ -239,6 +243,63 @@ mod tests {
         .expect("create");
 
         delete_project(&connection, &created.id).expect("delete");
+        let err = get_project(&connection, &created.id).expect_err("gone");
+        assert!(matches!(err, AppError::NotFound(_)));
+    }
+
+    #[test]
+    fn delete_project_clears_relationship_suggestions() {
+        use crate::models::{
+            RelationshipSuggestion, SUGGESTION_ORIGIN_LOCAL, SUGGESTION_STATUS_PENDING,
+        };
+        use crate::repositories::relationship_suggestion_repository;
+        use crate::time_util::utc_now_iso;
+
+        let connection = open_test_db();
+        let created = create_project(
+            &connection,
+            CreateProjectInput {
+                name: "Has Suggestions".to_string(),
+                description: None,
+                status: None,
+            },
+        )
+        .expect("create");
+
+        let now = utc_now_iso();
+        relationship_suggestion_repository::insert(
+            &connection,
+            &RelationshipSuggestion {
+                id: Uuid::new_v4().to_string(),
+                project_id: created.id.clone(),
+                focus_type: "knowledge_entry".into(),
+                focus_id: Uuid::new_v4().to_string(),
+                source_type: "knowledge_entry".into(),
+                source_id: Uuid::new_v4().to_string(),
+                target_type: "chapter".into(),
+                target_id: Uuid::new_v4().to_string(),
+                suggested_type: "related_to".into(),
+                reason_code: "test".into(),
+                reason_params: "{}".into(),
+                score: 1.0,
+                signals: "[]".into(),
+                status: SUGGESTION_STATUS_PENDING.into(),
+                origin: SUGGESTION_ORIGIN_LOCAL.into(),
+                created_at: now.clone(),
+                updated_at: now,
+            },
+        )
+        .expect("insert suggestion");
+
+        delete_project(&connection, &created.id).expect("delete with suggestions");
+        let remaining: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM relationship_suggestions WHERE project_id = ?1",
+                [&created.id],
+                |row| row.get(0),
+            )
+            .expect("count");
+        assert_eq!(remaining, 0);
         let err = get_project(&connection, &created.id).expect_err("gone");
         assert!(matches!(err, AppError::NotFound(_)));
     }

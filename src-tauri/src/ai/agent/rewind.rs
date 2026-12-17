@@ -90,7 +90,8 @@ pub fn rewind_session(
 
     let mut undone_changes: Vec<AppliedChangeView> = Vec::new();
     for task_id in &task_ids {
-        let views = undo::undo_task(connection, task_id)?;
+        // Include “kept” rows: dismissing the review strip must not block rewind.
+        let views = undo::undo_task_for_rewind(connection, task_id)?;
         undone_changes.extend(views);
     }
     let undone_change_count = undone_changes

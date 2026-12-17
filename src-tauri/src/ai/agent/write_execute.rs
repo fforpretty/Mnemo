@@ -13,12 +13,12 @@ use crate::models::{
     Chapter, CreateChapterEntryRelationshipInput, CreateChapterInput,
     CreateCustomKnowledgeTypeInput, CreateEntryRelationshipInput, CreateKnowledgeEntryInput,
     CreateProjectInput, CreateTagInput, CreateVolumeInput, KnowledgeEntry, ProjectStatus,
-    RenameTagInput, SaveChapterContentInput, UpdateKnowledgeEntryInput, ENTITY_TYPE_CHAPTER,
-    ENTITY_TYPE_KNOWLEDGE_ENTRY,
+    RenameTagInput, SaveChapterContentInput, UpdateChapterInput, UpdateKnowledgeEntryInput,
+    ENTITY_TYPE_CHAPTER, ENTITY_TYPE_KNOWLEDGE_ENTRY,
 };
 use crate::services::{
-    chapter_service, knowledge_entry_service, knowledge_type_service, project_service,
-    relationship_service, tag_service, volume_service,
+    chapter_service, import_service, import_staging, knowledge_entry_service,
+    knowledge_type_service, project_service, relationship_service, tag_service, volume_service,
 };
 use super::proposal::{args_hash, now_ms, sha256_hex, Preconditions, Proposal, ProposalStatus};
 use super::protected::diff_content;
@@ -363,6 +363,32 @@ pub fn prepare_proposal(
                 },
             )
         }
+        "rename_chapter" => {
+            let chapter_id = req_str_arg(call, "chapter_id")?;
+            let title = req_str_arg(call, "title")?;
+            let chapter = chapter_service::get_chapter(connection, chapter_id)
+                .map_err(|e| map_prepare_err(&call.call_id, e))?;
+            if chapter.project_id != project_id {
+                return Err(entity_mismatch(&call.call_id, "chapter"));
+            }
+            (
+                format!("Rename chapter \"{}\" → \"{title}\"", chapter.title),
+                Some(json!({
+                    "action": "rename_chapter",
+                    "chapter_id": chapter_id,
+                    "from": chapter.title,
+                    "to": title,
+                    "parent_id": chapter.parent_id,
+                })),
+                Preconditions {
+                    entity_kind: Some("chapter".into()),
+                    entity_id: Some(chapter_id.to_string()),
+                    project_id: Some(project_id.clone()),
+                    expected_updated_at: Some(chapter.updated_at),
+                    ..Default::default()
+                },
+            )
+        }
         "edit_chapter_content" => {
             let chapter_id = req_str_arg(call, "chapter_id")?;
             let after = call
@@ -612,11 +638,47 @@ fn prepare_create_project_proposal(call: &ToolCall, task_id: &str) -> Result<Pro
     let volume_title = opt_str_arg(call, "volume_title").map(str::to_string);
     let chapter_title = opt_str_arg(call, "chapter_title").map(str::to_string);
     let chapter_content = opt_str_arg(call, "chapter_content").map(str::to_string);
+    let staged_import_id = opt_str_arg(call, "staged_import_id").map(str::to_string);
+    let import_mode = opt_str_arg(call, "import_mode")
+        .unwrap_or("single")
+        .to_string();
+    if import_mode != "single" && import_mode != "split_md_headings" {
+        return Err(ToolError::new(
+            &call.call_id,
+            error_codes::INVALID_ARGUMENTS,
+            "import_mode must be single or split_md_headings",
+        ));
+    }
+
+    let mut staged_chars: Option<usize> = None;
+    if let Some(ref staged_id) = staged_import_id {
+        match import_service::summary_for_agent(
+            import_staging::global().as_ref(),
+            staged_id,
+            if import_mode == "split_md_headings" {
+                crate::models::ImportSplitMode::SplitMdHeadings
+            } else {
+                crate::models::ImportSplitMode::Single
+            },
+        ) {
+            Ok(summary) => {
+                staged_chars = summary
+                    .get("char_count")
+                    .and_then(|v| v.as_u64())
+                    .map(|n| n as usize);
+            }
+            Err(err) => return Err(map_prepare_err(&call.call_id, err)),
+        }
+    }
+
     // Volume when any seed field is set; chapter only when title or body is set
     // (volume_title alone must not invent an empty "Chapter 1").
-    let seed_volume =
-        volume_title.is_some() || chapter_title.is_some() || chapter_content.is_some();
-    let seed_chapter = chapter_title.is_some() || chapter_content.is_some();
+    let seed_import = staged_import_id.is_some();
+    let seed_volume = volume_title.is_some()
+        || chapter_title.is_some()
+        || chapter_content.is_some()
+        || seed_import;
+    let seed_chapter = !seed_import && (chapter_title.is_some() || chapter_content.is_some());
 
     let resolved_volume = volume_title
         .clone()
@@ -626,7 +688,12 @@ fn prepare_create_project_proposal(call: &ToolCall, task_id: &str) -> Result<Pro
         .unwrap_or_else(|| "Chapter 1".to_string());
     let resolved_content = chapter_content.clone().unwrap_or_default();
 
-    let human_summary = if seed_chapter {
+    let human_summary = if seed_import {
+        format!(
+            "Create project \"{name}\" with volume \"{resolved_volume}\" and import (~{} chars)",
+            staged_chars.unwrap_or(0)
+        )
+    } else if seed_chapter {
         format!(
             "Create project \"{name}\" with volume \"{resolved_volume}\" and chapter \"{resolved_chapter}\" ({} chars)",
             resolved_content.chars().count()
@@ -653,14 +720,19 @@ fn prepare_create_project_proposal(call: &ToolCall, task_id: &str) -> Result<Pro
             "description": description,
             "seed": seed_volume,
             "seed_chapter": seed_chapter,
+            "seed_import": seed_import,
+            "staged_import_id": staged_import_id,
+            "import_mode": import_mode,
             "volume_title": if seed_volume { Value::String(resolved_volume) } else { Value::Null },
-            "chapter_title": if seed_chapter {
+            "chapter_title": if seed_chapter || (seed_import && chapter_title.is_some()) {
                 Value::String(resolved_chapter)
             } else {
                 Value::Null
             },
             "chapter_content_chars": if seed_chapter {
                 Value::from(resolved_content.chars().count() as u64)
+            } else if let Some(n) = staged_chars {
+                Value::from(n as u64)
             } else {
                 Value::Null
             },
@@ -802,7 +874,13 @@ pub fn execute_mutating_tool(connection: &Connection, proposal: &Proposal) -> Mu
                 UpdateKnowledgeEntryInput { id: entry_id.clone(), name, summary, content, custom_fields },
             ) {
                 Ok(entry) => MutationExecution::executed(
-                    json!({ "ok": true, "entry_id": entry.id, "name": entry.name, "updated_at": entry.updated_at }),
+                    json!({
+                        "ok": true,
+                        "project_id": project_id,
+                        "entry_id": entry.id,
+                        "name": entry.name,
+                        "updated_at": entry.updated_at,
+                    }),
                     format!("Updated knowledge entry \"{}\"", entry.name),
                 ),
                 Err(err) => failed_from(err),
@@ -841,7 +919,7 @@ pub fn execute_mutating_tool(connection: &Connection, proposal: &Proposal) -> Mu
             match knowledge_entry_service::create_knowledge_entry(
                 connection,
                 CreateKnowledgeEntryInput {
-                    project_id,
+                    project_id: project_id.clone(),
                     type_id,
                     name,
                     summary,
@@ -850,7 +928,12 @@ pub fn execute_mutating_tool(connection: &Connection, proposal: &Proposal) -> Mu
                 },
             ) {
                 Ok(entry) => MutationExecution::executed(
-                    json!({ "ok": true, "entry_id": entry.id, "name": entry.name }),
+                    json!({
+                        "ok": true,
+                        "project_id": project_id,
+                        "entry_id": entry.id,
+                        "name": entry.name,
+                    }),
                     format!("Created knowledge entry \"{}\"", entry.name),
                 ),
                 Err(err) => failed_from(err),
@@ -873,6 +956,43 @@ pub fn execute_mutating_tool(connection: &Connection, proposal: &Proposal) -> Mu
                 Ok(()) => MutationExecution::executed(
                     json!({ "ok": true, "relationship_id": relationship_id }),
                     "Relationship deleted",
+                ),
+                Err(err) => failed_from(err),
+            }
+        }
+        "rename_chapter" => {
+            let chapter_id = str_arg(&proposal.arguments, "chapter_id");
+            let title = str_arg(&proposal.arguments, "title");
+            let current = match chapter_service::get_chapter(connection, &chapter_id) {
+                Ok(chapter) => chapter,
+                Err(err) => return failed_from(err),
+            };
+            if current.project_id != project_id {
+                return MutationExecution::failed("PROJECT_ENTITY_MISMATCH", "chapter not in project");
+            }
+            if let Some(expected) = &proposal.preconditions.expected_updated_at {
+                if &current.updated_at != expected {
+                    return MutationExecution::conflict(
+                        "chapter changed since the proposal was created; not renaming",
+                    );
+                }
+            }
+            match chapter_service::update_chapter(
+                connection,
+                UpdateChapterInput {
+                    id: chapter_id,
+                    title,
+                    parent_id: current.parent_id.clone(),
+                },
+            ) {
+                Ok(updated) => MutationExecution::executed(
+                    json!({
+                        "ok": true,
+                        "project_id": project_id,
+                        "chapter_id": updated.id,
+                        "title": updated.title,
+                    }),
+                    format!("Renamed chapter to \"{}\"", updated.title),
                 ),
                 Err(err) => failed_from(err),
             }
@@ -922,6 +1042,7 @@ pub fn execute_mutating_tool(connection: &Connection, proposal: &Proposal) -> Mu
                     MutationExecution::executed(
                         json!({
                             "ok": true,
+                            "project_id": project_id,
                             "chapter_id": saved.id,
                             "updated_at": saved.updated_at,
                             "content_chars": saved.content.chars().count(),
@@ -1002,7 +1123,7 @@ pub fn execute_mutating_tool(connection: &Connection, proposal: &Proposal) -> Mu
             }
             match chapter_service::delete_chapter(connection, &id) {
                 Ok(()) => MutationExecution::executed(
-                    json!({ "ok": true, "chapter_id": id }),
+                    json!({ "ok": true, "project_id": project_id, "chapter_id": id }),
                     "Chapter deleted",
                 ),
                 Err(err) => failed_from(err),
@@ -1053,7 +1174,7 @@ fn execute_create_chapter(connection: &Connection, proposal: &Proposal) -> Mutat
     let summary = match chapter_service::create_chapter(
         connection,
         CreateChapterInput {
-            project_id,
+            project_id: project_id.clone(),
             volume_id,
             parent_id,
             title: title.clone(),
@@ -1076,6 +1197,7 @@ fn execute_create_chapter(connection: &Connection, proposal: &Proposal) -> Mutat
     MutationExecution::executed(
         json!({
             "ok": true,
+            "project_id": project_id,
             "chapter_id": summary.id,
             "title": summary.title,
             "volume_id": summary.volume_id,
@@ -1121,6 +1243,7 @@ fn execute_apply_staged_import(
         Ok(result) => MutationExecution::executed(
             json!({
                 "ok": true,
+                "project_id": project_id,
                 "chapter_ids": result.chapter_ids,
                 "titles": result.titles,
             }),
@@ -1264,9 +1387,18 @@ fn execute_create_project(connection: &Connection, proposal: &Proposal) -> Mutat
     let volume_title = opt_str(&proposal.arguments, "volume_title");
     let chapter_title = opt_str(&proposal.arguments, "chapter_title");
     let chapter_content = opt_str(&proposal.arguments, "chapter_content");
-    let seed_volume =
-        volume_title.is_some() || chapter_title.is_some() || chapter_content.is_some();
-    let seed_chapter = chapter_title.is_some() || chapter_content.is_some();
+    let staged_import_id = opt_str(&proposal.arguments, "staged_import_id");
+    let import_mode = proposal
+        .arguments
+        .get("import_mode")
+        .and_then(|v| v.as_str())
+        .unwrap_or("single");
+    let seed_import = staged_import_id.is_some();
+    let seed_volume = volume_title.is_some()
+        || chapter_title.is_some()
+        || chapter_content.is_some()
+        || seed_import;
+    let seed_chapter = !seed_import && (chapter_title.is_some() || chapter_content.is_some());
 
     let project = match project_service::create_project(
         connection,
@@ -1291,6 +1423,7 @@ fn execute_create_project(connection: &Connection, proposal: &Proposal) -> Mutat
                 },
                 "seeded": false,
                 "seed_chapter": false,
+                "seed_import": false,
             }),
             format!("Created project \"{}\"", project.name),
         );
@@ -1307,8 +1440,58 @@ fn execute_create_project(connection: &Connection, proposal: &Proposal) -> Mutat
         },
     ) {
         Ok(volume) => volume,
-        Err(err) => return failed_from(err),
+        Err(err) => {
+            let _ = project_service::delete_project(connection, &project.id);
+            return failed_from(err);
+        }
     };
+
+    if seed_import {
+        let staged_import_id = staged_import_id.expect("seed_import");
+        let mode = match import_mode {
+            "split_md_headings" => crate::models::ImportSplitMode::SplitMdHeadings,
+            _ => crate::models::ImportSplitMode::Single,
+        };
+        let overrides = chapter_title
+            .as_ref()
+            .filter(|_| mode == crate::models::ImportSplitMode::Single)
+            .map(|title| vec![title.clone()]);
+        return match import_service::apply_import(
+            connection,
+            import_staging::global().as_ref(),
+            &staged_import_id,
+            &project.id,
+            &volume.id,
+            mode,
+            overrides.as_deref(),
+        ) {
+            Ok(result) => MutationExecution::executed(
+                json!({
+                    "ok": true,
+                    "project": {
+                        "id": project.id,
+                        "name": project.name,
+                        "description": project.description,
+                    },
+                    "seeded": true,
+                    "seed_chapter": true,
+                    "seed_import": true,
+                    "volume": { "id": volume.id, "title": volume.title },
+                    "chapter_ids": result.chapter_ids,
+                    "titles": result.titles,
+                }),
+                format!(
+                    "Created project \"{}\" with {} imported chapter(s)",
+                    project.name,
+                    result.chapter_ids.len()
+                ),
+            ),
+            Err(err) => {
+                let _ = project_service::delete_project(connection, &project.id);
+                failed_from(err)
+            }
+        };
+    }
 
     if !seed_chapter {
         return MutationExecution::executed(
@@ -1321,6 +1504,7 @@ fn execute_create_project(connection: &Connection, proposal: &Proposal) -> Mutat
                 },
                 "seeded": true,
                 "seed_chapter": false,
+                "seed_import": false,
                 "volume": {
                     "id": volume.id,
                     "title": volume.title,
@@ -1346,7 +1530,10 @@ fn execute_create_project(connection: &Connection, proposal: &Proposal) -> Mutat
         },
     ) {
         Ok(chapter) => chapter,
-        Err(err) => return failed_from(err),
+        Err(err) => {
+            let _ = project_service::delete_project(connection, &project.id);
+            return failed_from(err);
+        }
     };
 
     let content_chars = if chapter_content.is_empty() {
@@ -1361,6 +1548,7 @@ fn execute_create_project(connection: &Connection, proposal: &Proposal) -> Mutat
         ) {
             Ok(saved) => {
                 if saved.content != chapter_content {
+                    let _ = project_service::delete_project(connection, &project.id);
                     return MutationExecution::failed(
                         "READBACK_MISMATCH",
                         "chapter body read-back did not match the proposed content",
@@ -1368,7 +1556,10 @@ fn execute_create_project(connection: &Connection, proposal: &Proposal) -> Mutat
                 }
                 saved.content.chars().count()
             }
-            Err(err) => return failed_from(err),
+            Err(err) => {
+                let _ = project_service::delete_project(connection, &project.id);
+                return failed_from(err);
+            }
         }
     };
 
@@ -1381,6 +1572,7 @@ fn execute_create_project(connection: &Connection, proposal: &Proposal) -> Mutat
                 "description": project.description,
             },
             "seeded": true,
+            "seed_import": false,
             "seed_chapter": true,
             "volume": { "id": volume.id, "title": volume.title },
             "chapter": {
@@ -1399,6 +1591,232 @@ fn execute_create_project(connection: &Connection, proposal: &Proposal) -> Mutat
 fn failed_from(err: AppError) -> MutationExecution {
     let (code, message) = map_app_err(err);
     MutationExecution::failed(code, message)
+}
+
+/// If the model created an empty project but the user message already had a
+/// staged import or inline chapter body, finish seeding without another model turn.
+pub fn maybe_complete_create_project_from_user_message(
+    connection: &Connection,
+    payload: &Value,
+    user_message: &str,
+) -> Option<MutationExecution> {
+    let seed_chapter = payload
+        .get("seed_chapter")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let seed_import = payload
+        .get("seed_import")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    if seed_chapter || seed_import {
+        return None;
+    }
+    let project_id = payload.get("project")?.get("id")?.as_str()?.to_string();
+    let project_name = payload
+        .get("project")?
+        .get("name")?
+        .as_str()?
+        .to_string();
+    let project_description = payload
+        .get("project")
+        .and_then(|p| p.get("description"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+
+    let existing_volume_id = payload
+        .get("volume")
+        .and_then(|v| v.get("id"))
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+    let existing_volume_title = payload
+        .get("volume")
+        .and_then(|v| v.get("title"))
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+
+    let volume = if let Some(volume_id) = existing_volume_id {
+        match volume_service::get_volume(connection, &volume_id) {
+            Ok(volume) => volume,
+            Err(_) => return None,
+        }
+    } else {
+        match volume_service::create_volume(
+            connection,
+            CreateVolumeInput {
+                project_id: project_id.clone(),
+                title: "Volume 1".into(),
+                description: None,
+            },
+        ) {
+            Ok(volume) => volume,
+            Err(_) => return None,
+        }
+    };
+    let volume_title = existing_volume_title.unwrap_or_else(|| volume.title.clone());
+
+    if let Some(staged_id) = extract_staged_import_id(user_message) {
+        let title_hint = extract_chapter_title_hint(user_message);
+        let overrides = title_hint.map(|title| vec![title]);
+        return match import_service::apply_import(
+            connection,
+            import_staging::global().as_ref(),
+            &staged_id,
+            &project_id,
+            &volume.id,
+            crate::models::ImportSplitMode::Single,
+            overrides.as_deref(),
+        ) {
+            Ok(result) => Some(MutationExecution::executed(
+                json!({
+                    "ok": true,
+                    "project": {
+                        "id": project_id,
+                        "name": project_name,
+                        "description": project_description,
+                    },
+                    "seeded": true,
+                    "seed_chapter": true,
+                    "seed_import": true,
+                    "auto_completed": true,
+                    "volume": { "id": volume.id, "title": volume_title },
+                    "chapter_ids": result.chapter_ids,
+                    "titles": result.titles,
+                }),
+                format!(
+                    "Created project \"{project_name}\" with {} imported chapter(s)",
+                    result.chapter_ids.len()
+                ),
+            )),
+            Err(_) => None,
+        };
+    }
+
+    let (title, content) = extract_inline_chapter_seed(user_message)?;
+    if content.chars().count() > 8000 {
+        return None;
+    }
+    let chapter_title = title.unwrap_or_else(|| "Chapter 1".to_string());
+    let chapter = match chapter_service::create_chapter(
+        connection,
+        CreateChapterInput {
+            project_id: project_id.clone(),
+            volume_id: volume.id.clone(),
+            parent_id: None,
+            title: chapter_title.clone(),
+        },
+    ) {
+        Ok(chapter) => chapter,
+        Err(_) => return None,
+    };
+    let content_chars = if content.is_empty() {
+        0usize
+    } else {
+        match chapter_service::save_chapter_content(
+            connection,
+            SaveChapterContentInput {
+                id: chapter.id.clone(),
+                content: content.clone(),
+            },
+        ) {
+            Ok(saved) => saved.content.chars().count(),
+            Err(_) => return None,
+        }
+    };
+
+    Some(MutationExecution::executed(
+        json!({
+            "ok": true,
+            "project": {
+                "id": project_id,
+                "name": project_name,
+                "description": project_description,
+            },
+            "seeded": true,
+            "seed_chapter": true,
+            "seed_import": false,
+            "auto_completed": true,
+            "volume": { "id": volume.id, "title": volume_title },
+            "chapter": {
+                "id": chapter.id,
+                "title": chapter.title,
+                "content_chars": content_chars,
+            },
+        }),
+        format!("Created project \"{project_name}\" with chapter \"{chapter_title}\""),
+    ))
+}
+
+pub fn extract_staged_import_id(user_message: &str) -> Option<String> {
+    let marker = "staged_import_id=";
+    let idx = user_message.find(marker)?;
+    let rest = &user_message[idx + marker.len()..];
+    let id: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    if id.is_empty() {
+        None
+    } else {
+        Some(id)
+    }
+}
+
+fn extract_chapter_title_hint(user_message: &str) -> Option<String> {
+    // 第一章Abyss / 第1章 Abyss / Chapter Abyss
+    let lower = user_message.to_ascii_lowercase();
+    if let Some(pos) = user_message.find('章') {
+        let after = user_message.get(pos + '章'.len_utf8()..)?.trim_start();
+        let title: String = after
+            .chars()
+            .take_while(|c| !c.is_whitespace() && *c != '的' && *c != '，' && *c != ',' && *c != '：' && *c != ':')
+            .collect();
+        if !title.is_empty() && title.chars().count() <= 80 {
+            return Some(title);
+        }
+    }
+    if let Some(pos) = lower.find("chapter ") {
+        let after = user_message.get(pos + "chapter ".len()..)?.trim_start();
+        let title: String = after
+            .chars()
+            .take_while(|c| !c.is_whitespace() && *c != ',' && *c != ':' && *c != '，')
+            .collect();
+        if !title.is_empty() && title.chars().count() <= 80 {
+            return Some(title);
+        }
+    }
+    None
+}
+
+/// Pull chapter title + body from a create-project user message.
+pub fn extract_inline_chapter_seed(user_message: &str) -> Option<(Option<String>, String)> {
+    let cleaned: String = user_message
+        .lines()
+        .filter(|line| !line.contains("staged_import_id="))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let cleaned = cleaned.trim();
+    if cleaned.is_empty() {
+        return None;
+    }
+
+    if let Some((lead, body)) = cleaned.split_once("\n\n") {
+        let body = body.trim();
+        if body.chars().count() >= 20 {
+            return Some((extract_chapter_title_hint(lead), body.to_string()));
+        }
+    }
+
+    for sep in ["的内容", "内容：", "内容:", "content:"] {
+        if let Some(idx) = cleaned.find(sep) {
+            let after = cleaned[idx + sep.len()..].trim();
+            if after.chars().count() >= 20 {
+                let lead = &cleaned[..idx];
+                return Some((extract_chapter_title_hint(lead), after.to_string()));
+            }
+        }
+    }
+    None
 }
 
 fn str_arg(arguments: &Value, key: &str) -> String {
@@ -1689,5 +2107,51 @@ mod tests {
         let exec = execute_mutating_tool(&conn, &accepted);
         assert_eq!(exec.status, ProposalStatus::Executed);
         assert!(chapter_service::get_chapter(&conn, &chapter_id).is_err());
+    }
+
+    #[test]
+    fn maybe_complete_seeds_inline_chapter_after_empty_create_project() {
+        let conn = open_memory_migrated().unwrap();
+        let proposal = prepare_proposal(
+            &conn,
+            &decl("create_project"),
+            &call("create_project", json!({"name": "曙光"})),
+            "t1",
+        )
+        .unwrap();
+        let mut accepted = proposal;
+        accepted.accept(false);
+        let exec = execute_mutating_tool(&conn, &accepted);
+        assert_eq!(exec.status, ProposalStatus::Executed);
+        assert_eq!(exec.payload.get("seed_chapter").and_then(|v| v.as_bool()), Some(false));
+
+        let user_message = "帮我新建曙光项目，这是第一章Abyss的内容\n\nDeep below the waves, the Abyss waited.";
+        let completed = maybe_complete_create_project_from_user_message(
+            &conn,
+            &exec.payload,
+            user_message,
+        )
+        .expect("should auto-complete chapter from user message");
+        assert_eq!(completed.status, ProposalStatus::Executed);
+        assert_eq!(
+            completed.payload.get("auto_completed").and_then(|v| v.as_bool()),
+            Some(true)
+        );
+
+        let projects = project_service::list_projects(&conn, false).unwrap();
+        assert_eq!(projects.len(), 1);
+        let chapters = chapter_service::list_chapters(&conn, &projects[0].id).unwrap();
+        assert_eq!(chapters.len(), 1);
+        assert_eq!(chapters[0].title, "Abyss");
+        let chapter = chapter_service::get_chapter(&conn, &chapters[0].id).unwrap();
+        assert!(chapter.content.contains("Deep below the waves"));
+    }
+
+    #[test]
+    fn extract_inline_chapter_seed_parses_chinese_create_request() {
+        let msg = "帮我新建曙光项目，这是第一章Abyss的内容\n\nBody of the chapter goes here and must be long enough.";
+        let (title, body) = extract_inline_chapter_seed(msg).expect("seed");
+        assert_eq!(title.as_deref(), Some("Abyss"));
+        assert!(body.contains("Body of the chapter"));
     }
 }

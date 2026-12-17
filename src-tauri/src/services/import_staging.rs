@@ -104,7 +104,6 @@ pub fn init_global(store: Arc<ImportStagingStore>) {
 
 pub fn global() -> Arc<ImportStagingStore> {
     GLOBAL
-        .get()
-        .cloned()
-        .unwrap_or_else(|| Arc::new(ImportStagingStore::new()))
+        .get_or_init(|| Arc::new(ImportStagingStore::new()))
+        .clone()
 }

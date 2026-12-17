@@ -24,6 +24,11 @@ type ImportTextDialogProps = {
 
 type Tab = "file" | "paste";
 
+type BatchItem = {
+  view: StagedImportView;
+  plan: ImportPreviewPlan;
+};
+
 export function ImportTextDialog({
   projectId,
   volumes,
@@ -40,11 +45,15 @@ export function ImportTextDialog({
   const [splitMode, setSplitMode] = useState<ImportSplitMode>("single");
   const [pasteText, setPasteText] = useState("");
   const [pasteAsMd, setPasteAsMd] = useState(false);
-  const [staged, setStaged] = useState<StagedImportView | null>(null);
-  const stagedIdRef = useRef<string | null>(null);
-  const [plan, setPlan] = useState<ImportPreviewPlan | null>(null);
+  const [batch, setBatch] = useState<BatchItem[]>([]);
+  const batchIdsRef = useRef<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const chapterCount = batch.reduce(
+    (sum, item) => sum + item.plan.chapters.length,
+    0,
+  );
 
   useEffect(() => {
     if (!volumeId && volumes[0]) {
@@ -54,31 +63,45 @@ export function ImportTextDialog({
 
   useEffect(() => {
     return () => {
-      const id = stagedIdRef.current;
-      if (id) {
+      for (const id of batchIdsRef.current) {
         void importDiscard(id).catch(() => undefined);
       }
     };
   }, []);
 
-  async function refreshPlan(next: StagedImportView, mode: ImportSplitMode) {
-    const preview = await importPreviewPlan(next.id, mode);
-    setPlan(preview);
+  function syncBatchIds(items: BatchItem[]) {
+    batchIdsRef.current = items.map((item) => item.view.id);
   }
 
-  async function replaceStaged(next: StagedImportView) {
-    if (stagedIdRef.current && stagedIdRef.current !== next.id) {
-      void importDiscard(stagedIdRef.current).catch(() => undefined);
+  async function discardPreviousBatch() {
+    for (const id of batchIdsRef.current) {
+      void importDiscard(id).catch(() => undefined);
     }
-    stagedIdRef.current = next.id;
-    setStaged(next);
-    await refreshPlan(next, splitMode);
+    batchIdsRef.current = [];
+  }
+
+  async function buildBatchItem(
+    view: StagedImportView,
+    mode: ImportSplitMode,
+  ): Promise<BatchItem> {
+    const plan = await importPreviewPlan(view.id, mode);
+    return { view, plan };
+  }
+
+  async function replaceBatch(views: StagedImportView[], mode: ImportSplitMode) {
+    await discardPreviousBatch();
+    const items: BatchItem[] = [];
+    for (const view of views) {
+      items.push(await buildBatchItem(view, mode));
+    }
+    syncBatchIds(items);
+    setBatch(items);
   }
 
   async function handlePickFile() {
     setError(null);
     const selected = await open({
-      multiple: false,
+      multiple: true,
       filters: [
         {
           name: t("writing.import.fileFilter"),
@@ -89,14 +112,37 @@ export function ImportTextDialog({
     if (selected === null) {
       return;
     }
-    const path = Array.isArray(selected) ? selected[0] : selected;
-    if (!path) {
+    const paths = (Array.isArray(selected) ? selected : [selected]).filter(
+      (path): path is string => typeof path === "string" && path.length > 0,
+    );
+    if (paths.length === 0) {
       return;
     }
+
     setBusy(true);
     try {
-      const view = await importParsePath(path);
-      await replaceStaged(view);
+      const views: StagedImportView[] = [];
+      let failed = 0;
+      for (const path of paths) {
+        try {
+          views.push(await importParsePath(path));
+        } catch {
+          failed += 1;
+        }
+      }
+      if (views.length === 0) {
+        setError(t("writing.import.parseFailed"));
+        return;
+      }
+      await replaceBatch(views, splitMode);
+      if (failed > 0) {
+        setError(
+          t("writing.import.partialParseFailed", {
+            ok: String(views.length),
+            failed: String(failed),
+          }),
+        );
+      }
     } catch {
       setError(t("writing.import.parseFailed"));
     } finally {
@@ -117,7 +163,7 @@ export function ImportTextDialog({
         sourceLabel: t("writing.import.pastedLabel"),
         formatHint: pasteAsMd ? "md" : "txt",
       });
-      await replaceStaged(view);
+      await replaceBatch([view], splitMode);
     } catch {
       setError(t("writing.import.parseFailed"));
     } finally {
@@ -127,13 +173,18 @@ export function ImportTextDialog({
 
   async function handleModeChange(mode: ImportSplitMode) {
     setSplitMode(mode);
-    if (!staged) {
+    if (batch.length === 0) {
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      await refreshPlan(staged, mode);
+      const next: BatchItem[] = [];
+      for (const item of batch) {
+        next.push(await buildBatchItem(item.view, mode));
+      }
+      syncBatchIds(next);
+      setBatch(next);
     } catch {
       setError(t("writing.import.parseFailed"));
     } finally {
@@ -143,25 +194,41 @@ export function ImportTextDialog({
 
   async function handleApply(event: FormEvent) {
     event.preventDefault();
-    if (!staged || !volumeId || !plan || plan.chapters.length === 0) {
+    if (batch.length === 0 || !volumeId || chapterCount === 0) {
       setError(t("writing.import.needPreview"));
       return;
     }
     setBusy(true);
     setError(null);
+    const importedIds: string[] = [];
     try {
-      const result = await importApply({
-        stagedImportId: staged.id,
-        projectId,
-        volumeId,
-        mode: splitMode,
-      });
-      stagedIdRef.current = null;
-      setStaged(null);
-      setPlan(null);
-      onImported(result.chapter_ids);
+      for (const item of batch) {
+        const result = await importApply({
+          stagedImportId: item.view.id,
+          projectId,
+          volumeId,
+          mode: splitMode,
+        });
+        importedIds.push(...result.chapter_ids);
+        batchIdsRef.current = batchIdsRef.current.filter(
+          (id) => id !== item.view.id,
+        );
+      }
+      setBatch([]);
+      onImported(importedIds);
     } catch {
-      setError(t("writing.import.applyFailed"));
+      // Keep any chapters already created; discard leftovers and let the
+      // parent refresh/close via onImported when something landed.
+      for (const id of batchIdsRef.current) {
+        void importDiscard(id).catch(() => undefined);
+      }
+      batchIdsRef.current = [];
+      setBatch([]);
+      if (importedIds.length > 0) {
+        onImported(importedIds);
+      } else {
+        setError(t("writing.import.applyFailed"));
+      }
     } finally {
       setBusy(false);
     }
@@ -171,10 +238,10 @@ export function ImportTextDialog({
     if (busy) {
       return;
     }
-    if (stagedIdRef.current) {
-      void importDiscard(stagedIdRef.current).catch(() => undefined);
-      stagedIdRef.current = null;
+    for (const id of batchIdsRef.current) {
+      void importDiscard(id).catch(() => undefined);
     }
+    batchIdsRef.current = [];
     onClose();
   }
 
@@ -233,11 +300,24 @@ export function ImportTextDialog({
               >
                 {t("writing.import.chooseFile")}
               </button>
-              {staged?.source_kind === "file" ? (
-                <p className="status">
-                  {staged.source_label} · {staged.char_count}{" "}
-                  {t("writing.import.chars")}
-                </p>
+              {batch.length > 0 && batch[0]?.view.source_kind === "file" ? (
+                <div className="import-file-list">
+                  <p className="status">
+                    {t("writing.import.filesSelected", {
+                      count: String(batch.length),
+                    })}
+                  </p>
+                  <ul className="import-preview__list">
+                    {batch.map((item) => (
+                      <li key={item.view.id}>
+                        <strong>{item.view.source_label}</strong>
+                        <span>
+                          {item.view.char_count} {t("writing.import.chars")}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               ) : null}
             </div>
           ) : (
@@ -290,7 +370,7 @@ export function ImportTextDialog({
             <input
               type="checkbox"
               checked={splitMode === "split_md_headings"}
-              disabled={busy || !staged}
+              disabled={busy || batch.length === 0}
               onChange={(event) =>
                 void handleModeChange(
                   event.target.checked ? "split_md_headings" : "single",
@@ -300,22 +380,27 @@ export function ImportTextDialog({
             <span>{t("writing.import.splitHeadings")}</span>
           </label>
 
-          {plan ? (
+          {batch.length > 0 ? (
             <div className="import-preview">
               <p className="settings-note">
                 {t("writing.import.previewCount", {
-                  count: String(plan.chapters.length),
+                  count: String(chapterCount),
                 })}
               </p>
               <ul className="import-preview__list">
-                {plan.chapters.map((chapter, index) => (
-                  <li key={`${chapter.title}-${index}`}>
-                    <strong>{chapter.title}</strong>
-                    <span>
-                      {chapter.content_chars} {t("writing.import.chars")}
-                    </span>
-                  </li>
-                ))}
+                {batch.flatMap((item) =>
+                  item.plan.chapters.map((chapter, index) => (
+                    <li key={`${item.view.id}-${chapter.title}-${index}`}>
+                      <strong>{chapter.title}</strong>
+                      <span>
+                        {chapter.content_chars} {t("writing.import.chars")}
+                        {batch.length > 1
+                          ? ` · ${item.view.source_label}`
+                          : ""}
+                      </span>
+                    </li>
+                  )),
+                )}
               </ul>
             </div>
           ) : null}
@@ -329,7 +414,7 @@ export function ImportTextDialog({
             <button
               type="submit"
               className="button--primary"
-              disabled={busy || !plan || !volumeId}
+              disabled={busy || chapterCount === 0 || !volumeId}
             >
               {busy
                 ? t("writing.import.applying")

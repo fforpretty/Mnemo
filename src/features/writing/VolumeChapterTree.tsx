@@ -10,6 +10,10 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
+import {
+  shouldReloadOpenProjectSurface,
+  subscribeAgentDataChanged,
+} from "../agent/agentDataChanged";
 import { getLocale, t, useT } from "../../i18n";
 import {
   createChapter,
@@ -152,7 +156,10 @@ export function VolumeChapterTree({
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
 
+  const refreshGenerationRef = useRef(0);
+
   const refresh = useCallback(async () => {
+    const generation = ++refreshGenerationRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -160,18 +167,51 @@ export function VolumeChapterTree({
         listVolumes(projectId),
         listChapters(projectId),
       ]);
+      if (generation !== refreshGenerationRef.current) {
+        return;
+      }
       setVolumes(nextVolumes);
       setChapters(nextChapters);
     } catch {
+      if (generation !== refreshGenerationRef.current) {
+        return;
+      }
       setError(t("errors.generic", getLocale()));
     } finally {
-      setLoading(false);
+      if (generation === refreshGenerationRef.current) {
+        setLoading(false);
+      }
     }
   }, [projectId]);
 
   useEffect(() => {
     void refresh();
   }, [refresh, reloadToken]);
+
+  // Subscribe directly so outline refresh does not depend solely on parent
+  // outlineTick (e.g. while the pane was collapsed/unmounted mid-WRITE).
+  useEffect(() => {
+    let retryTimer: number | null = null;
+    const unsubscribe = subscribeAgentDataChanged((detail) => {
+      if (!shouldReloadOpenProjectSurface(detail, projectId)) {
+        return;
+      }
+      void refresh();
+      // Second pass after the Agent releases the DB lock / IPC settles.
+      if (retryTimer != null) {
+        window.clearTimeout(retryTimer);
+      }
+      retryTimer = window.setTimeout(() => {
+        void refresh();
+      }, 120);
+    });
+    return () => {
+      unsubscribe();
+      if (retryTimer != null) {
+        window.clearTimeout(retryTimer);
+      }
+    };
+  }, [projectId, refresh]);
 
   async function runExportProject() {
     setError(null);

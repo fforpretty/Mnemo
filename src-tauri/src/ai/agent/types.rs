@@ -45,6 +45,9 @@ pub enum JournalEntry {
         tool_id: String,
         ok: bool,
         payload: Value,
+        /// Human-readable WRITE summary for the chat transcript (not sent to the model).
+        #[serde(default)]
+        summary: Option<String>,
     },
     ToolError {
         call_id: String,

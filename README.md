@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-**v0.3.5 Early Access** — a desktop writing and knowledge workspace for novelists and long-form writers.
+**v0.4.0 Early Access** — a desktop writing and knowledge workspace for novelists and long-form writers.
 
 OPALUS helps you manage projects, chapters, and worldbuilding in one place. When you want help, configure your own OpenAI-compatible model provider and use the docked **Agent** rail to search, ask, and propose changes that apply only after you confirm.
 
@@ -12,8 +12,8 @@ OPALUS helps you manage projects, chapters, and worldbuilding in one place. When
 
 ## Status (Early Access)
 
-- **OPALUS v0.3.5 Early Access** for **Windows x64**
-- Windows installer: **`OPALUS_0.3.5_x64-setup.exe`** (distributed from this repository’s **GitHub Releases** when the v0.3.5 Release is published)
+- **OPALUS v0.4.0 Early Access** for **Windows x64**
+- Windows installer: **`OPALUS_0.4.0_x64-setup.exe`** (distributed from this repository’s **GitHub Releases** when the v0.4.0 Release is published)
 - **No code signing** yet — Windows SmartScreen may warn on first run
 - **No** cloud sync, user accounts, or automatic updater
 - Core **Writing** and **Knowledge** work **offline**
@@ -28,7 +28,7 @@ Known gaps: [`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md).
 - Projects, volumes, and nested chapters with a Markdown editor and autosave
 - Find & replace (**Ctrl+F** / **Ctrl+H**), undo/redo, and in-app context menus (cut/copy/paste, add selection to Agent, open matching knowledge entries)
 - Outline rail with drag-and-drop reorder (including moving chapters across volumes)
-- Import drafts from **.txt**, **.md**, **.docx**, **.pdf**, or paste (Word/PDF → plain text)
+- Import drafts from one or more **.txt**, **.md**, **.docx**, **.pdf** files, or paste (Word/PDF → plain text)
 - Export a project or a single chapter to **PDF** (plain-text oriented; system CJK fonts when available)
 
 ### Knowledge
@@ -52,8 +52,8 @@ Known gaps: [`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md).
 
 ## Install (Windows x64)
 
-1. Open this repository’s **GitHub Releases** page and select the **v0.3.5** Release (once published).
-2. Download **`OPALUS_0.3.5_x64-setup.exe`**.
+1. Open this repository’s **GitHub Releases** page and select the **v0.4.0** Release (once published).
+2. Download **`OPALUS_0.4.0_x64-setup.exe`**.
 3. Run the installer. If **SmartScreen** appears (“Windows protected your PC”), choose **More info** → **Run anyway** only if you trust this Release from the official repository.
 4. First launch creates the local database under `%APPDATA%\com.opalus.app\`.
 
@@ -91,9 +91,9 @@ Do not paste API keys, full manuscripts, or live databases into public issues.
 
 Full list: [`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md).
 
-## What’s new in v0.3.5
+## What’s new in v0.4.0
 
-Editor context menus, find/replace, undo/redo, in-app delete/restore confirms, graph focus dimming fix, Agent UI open/navigation tools, and Home recent list capped at 5. Full notes: [`docs/user/RELEASE_NOTES.md`](docs/user/RELEASE_NOTES.md).
+Expanded Settings (editor, workspace, and data preferences), clearer Agent write/undo in the transcript (including Restore to here), improved knowledge relationship display and graph refresh, and multi-file Writing import. Full notes: [`docs/user/RELEASE_NOTES.md`](docs/user/RELEASE_NOTES.md).
 
 ## User docs
 
@@ -123,7 +123,7 @@ npm run tauri build
 Typical artifacts:
 
 - `src-tauri/target/release/opalus.exe`
-- `src-tauri/target/release/bundle/nsis/OPALUS_0.3.5_x64-setup.exe`
+- `src-tauri/target/release/bundle/nsis/OPALUS_0.4.0_x64-setup.exe`
 
 | Command | Purpose |
 |---------|---------|

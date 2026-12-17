@@ -530,14 +530,20 @@ export function WritingSplitLayout({
         } as CSSProperties
       }
     >
-      {leftOpen ? (
-        <div
-          className="writing-split__pane writing-split__pane--left"
-          style={paneStyle("left", flexPane, widths)}
-        >
-          {left}
-        </div>
-      ) : null}
+      {/* Keep the left pane mounted while collapsed so Agent-driven reloads
+          still land; CSS/grid hides it via writing-split--outline-collapsed. */}
+      <div
+        className="writing-split__pane writing-split__pane--left"
+        style={
+          leftOpen
+            ? paneStyle("left", flexPane, widths)
+            : { display: "none" }
+        }
+        hidden={!leftOpen}
+        aria-hidden={!leftOpen}
+      >
+        {left}
+      </div>
 
       {showLeftHandle ? (
         <div

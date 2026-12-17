@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-**v0.3.5 Early Access** — 面向小说与长文作者的桌面写作与知识工作台。
+**v0.4.0 Early Access** — 面向小说与长文作者的桌面写作与知识工作台。
 
 OPALUS 帮你在同一处管理项目、章节与世界观设定。需要时，可在设置中接入你自己的 OpenAI 兼容模型服务，用可收起的 **Agent** 侧栏协助检索、提问与确认后的写入。
 
@@ -12,8 +12,8 @@ OPALUS 帮你在同一处管理项目、章节与世界观设定。需要时，�
 
 ## 状态（Early Access）
 
-- **OPALUS v0.3.5 Early Access**，面向 **Windows x64**
-- Windows 安装包：`OPALUS_0.3.5_x64-setup.exe`（在本仓库发布 **v0.3.5** GitHub Release 后可从 Releases 下载）
+- **OPALUS v0.4.0 Early Access**，面向 **Windows x64**
+- Windows 安装包：`OPALUS_0.4.0_x64-setup.exe`（在本仓库发布 **v0.4.0** GitHub Release 后可从 Releases 下载）
 - **尚无代码签名** — 首次运行可能触发 Windows SmartScreen 警告
 - **暂无**云同步、用户账户与自动更新
 - 核心 **写作** 与 **知识库** 可 **离线** 使用
@@ -28,7 +28,7 @@ OPALUS 帮你在同一处管理项目、章节与世界观设定。需要时，�
 - 项目、卷与嵌套章节；Markdown 编辑器与自动保存
 - 查找替换（**Ctrl+F** / **Ctrl+H**）、撤销/重做，以及应用内右键菜单（剪切/复制/粘贴、选区加入 Agent、匹配知识条目时转到知识库）
 - 目录栏支持拖拽排序（含章节跨卷移动）
-- 从 **.txt**、**.md**、**.docx**、**.pdf** 或粘贴导入（Word/PDF 转为纯文本）
+- 支持从一或多个 **.txt**、**.md**、**.docx**、**.pdf** 文件或粘贴导入（Word/PDF 转为纯文本）
 - 导出整本项目或单章为 **PDF**（偏纯文本；在可用时使用系统 CJK 字体）
 
 ### 知识库（Knowledge）
@@ -52,8 +52,8 @@ OPALUS 帮你在同一处管理项目、章节与世界观设定。需要时，�
 
 ## 安装（Windows x64）
 
-1. 打开本仓库的 **GitHub Releases**，选择已发布的 **v0.3.5** Release。
-2. 下载 **`OPALUS_0.3.5_x64-setup.exe`**。
+1. 打开本仓库的 **GitHub Releases**，选择已发布的 **v0.4.0** Release。
+2. 下载 **`OPALUS_0.4.0_x64-setup.exe`**。
 3. 运行安装程序。若出现 **SmartScreen**（“Windows 已保护你的电脑”），仅在确认来自本仓库官方 Release 时，选择 **更多信息** → **仍要运行**。
 4. 首次启动会在 `%APPDATA%\com.opalus.app\` 下创建本地数据库。
 
@@ -91,9 +91,9 @@ OPALUS 帮你在同一处管理项目、章节与世界观设定。需要时，�
 
 完整列表：[`docs/user/LIMITATIONS.md`](docs/user/LIMITATIONS.md)。
 
-## v0.3.5 更新摘要
+## v0.4.0 更新摘要
 
-编辑器右键菜单、查找替换、撤销/重做、应用内删除/恢复确认、关系图失焦不再虚化全部节点、Agent 打开定位，以及首页最近编辑最多 5 条。完整说明：[`docs/user/RELEASE_NOTES.md`](docs/user/RELEASE_NOTES.md)。
+扩展设置（编辑器、工作区与数据偏好），让 Agent 写入/撤销在对话中更清晰（含「回到此处」），改进知识库关系展示与关系图刷新，并支持写作多文件导入。完整说明：[`docs/user/RELEASE_NOTES.md`](docs/user/RELEASE_NOTES.md)。
 
 ## 用户文档
 
@@ -123,7 +123,7 @@ npm run tauri build
 常见产物：
 
 - `src-tauri/target/release/opalus.exe`
-- `src-tauri/target/release/bundle/nsis/OPALUS_0.3.5_x64-setup.exe`
+- `src-tauri/target/release/bundle/nsis/OPALUS_0.4.0_x64-setup.exe`
 
 | 命令 | 用途 |
 |------|------|

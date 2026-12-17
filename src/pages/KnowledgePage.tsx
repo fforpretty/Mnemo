@@ -36,9 +36,19 @@ type ConfirmState =
 
 type KnowledgePageProps = {
   deepLink?: { projectId: string; entryId: string } | null;
+  /**
+   * App session memory: reopen this project after leaving Knowledge (e.g. Home)
+   * unless the user explicitly returned to the list.
+   */
+  restoreProjectId?: string | null;
   onDeepLinkConsumed?: () => void;
   /** Reports Main route workspace project only (null = not in a project view). */
   onWorkspaceProjectIdChange?: (projectId: string | null) => void;
+  /**
+   * App session memory for Knowledge restore. Pass id when workspace is open;
+   * pass null only for intentional leave to list (not page unmount).
+   */
+  onRememberWorkspaceProjectId?: (projectId: string | null) => void;
   /** App-owned: card click binds Agent only (does not open workspace). */
   onBindProjectToAgent?: (projectId: string) => void;
   /** App-owned: notify only after deleteProject succeeds (never archive). */
@@ -49,14 +59,20 @@ type KnowledgePageProps = {
 
 export function KnowledgePage({
   deepLink = null,
+  restoreProjectId = null,
   onDeepLinkConsumed,
   onWorkspaceProjectIdChange,
+  onRememberWorkspaceProjectId,
   onBindProjectToAgent,
   onProjectDeleted,
   onProjectNotFound,
 }: KnowledgePageProps) {
   const translate = useT();
-  const [view, setView] = useState<View>({ kind: "list" });
+  const [view, setView] = useState<View>(() =>
+    restoreProjectId
+      ? { kind: "workspace", projectId: restoreProjectId }
+      : { kind: "list" },
+  );
   const [projects, setProjects] = useState<Project[]>([]);
   const [workspaceProject, setWorkspaceProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(true);
@@ -73,6 +89,8 @@ export function KnowledgePage({
   onDeepLinkConsumedRef.current = onDeepLinkConsumed;
   const onWorkspaceProjectIdChangeRef = useRef(onWorkspaceProjectIdChange);
   onWorkspaceProjectIdChangeRef.current = onWorkspaceProjectIdChange;
+  const onRememberWorkspaceProjectIdRef = useRef(onRememberWorkspaceProjectId);
+  onRememberWorkspaceProjectIdRef.current = onRememberWorkspaceProjectId;
   const onProjectNotFoundRef = useRef(onProjectNotFound);
   onProjectNotFoundRef.current = onProjectNotFound;
 
@@ -91,6 +109,9 @@ export function KnowledgePage({
       workspaceProject !== null &&
       workspaceProject.id === view.projectId;
     onWorkspaceProjectIdChangeRef.current?.(open ? workspaceProject.id : null);
+    if (open) {
+      onRememberWorkspaceProjectIdRef.current?.(workspaceProject.id);
+    }
   }, [view, workspaceProject]);
 
   useEffect(() => {
@@ -131,6 +152,7 @@ export function KnowledgePage({
         .catch((error) => {
           setActionError(error);
           setView({ kind: "list" });
+          onRememberWorkspaceProjectIdRef.current?.(null);
           notifyAppAfterProjectNotFound({
             error,
             projectId,
@@ -159,6 +181,7 @@ export function KnowledgePage({
         if (!cancelled) {
           setActionError(error);
           setView({ kind: "list" });
+          onRememberWorkspaceProjectIdRef.current?.(null);
           notifyAppAfterProjectNotFound({
             error,
             projectId: tokenProjectId,
@@ -222,6 +245,8 @@ export function KnowledgePage({
       });
       if (view.kind === "workspace" && view.projectId === project.id) {
         setView({ kind: "list" });
+        setPendingEntryId(null);
+        onRememberWorkspaceProjectId?.(null);
       }
       await refreshProjects();
     } catch (error) {
@@ -276,6 +301,7 @@ export function KnowledgePage({
           onBack={() => {
             setView({ kind: "list" });
             setPendingEntryId(null);
+            onRememberWorkspaceProjectId?.(null);
             void refreshProjects();
           }}
         />

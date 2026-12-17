@@ -28,6 +28,7 @@ export type IconName =
   | "info"
   | "panel"
   | "sidebar"
+  | "graph"
   | "grip"
   | "paperclip"
   | "download"
@@ -162,6 +163,14 @@ const PATHS: Record<IconName, ReactElement> = {
     <>
       <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
       <path d="M9.5 4.5v15" />
+    </>
+  ),
+  graph: (
+    <>
+      <circle cx="6.5" cy="7" r="2.2" />
+      <circle cx="17.5" cy="6.5" r="2.2" />
+      <circle cx="12" cy="17" r="2.2" />
+      <path d="M8.4 8.2 10.4 14.8M15.6 8 13.4 14.8M8.7 7.2h6.6" />
     </>
   ),
   grip: (

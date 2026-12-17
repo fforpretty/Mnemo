@@ -57,6 +57,12 @@ export function App() {
    */
   const [lastWritingWorkspaceProjectId, setLastWritingWorkspaceProjectId] =
     useState<string | null>(null);
+  /**
+   * Last Knowledge workspace project while navigating away (session memory).
+   * Same lifecycle as Writing restore memory.
+   */
+  const [lastKnowledgeWorkspaceProjectId, setLastKnowledgeWorkspaceProjectId] =
+    useState<string | null>(null);
   /** Bumps only on Restore success; AgentWorkspace listens without remounting. */
   const [restoreGeneration, setRestoreGeneration] = useState(0);
   /** Open Writing chapter for Agent “add current chapter”. */
@@ -89,6 +95,7 @@ export function App() {
     // Do not use reportRouteWorkspaceProjectId(null) — that retains binding.
     setProjectContext((prev) => clearAfterRestoreSuccess(prev));
     setLastWritingWorkspaceProjectId(null);
+    setLastKnowledgeWorkspaceProjectId(null);
     setCurrentWritingChapter(null);
     setRestoreGeneration((generation) => generation + 1);
     setActivePage("settings");
@@ -120,6 +127,9 @@ export function App() {
     setLastWritingWorkspaceProjectId((prev) =>
       prev === deletedProjectId ? null : prev,
     );
+    setLastKnowledgeWorkspaceProjectId((prev) =>
+      prev === deletedProjectId ? null : prev,
+    );
     setCurrentWritingChapter((prev) =>
       prev?.projectId === deletedProjectId ? null : prev,
     );
@@ -136,11 +146,19 @@ export function App() {
     setLastWritingWorkspaceProjectId((prev) =>
       prev === failedProjectId ? null : prev,
     );
+    setLastKnowledgeWorkspaceProjectId((prev) =>
+      prev === failedProjectId ? null : prev,
+    );
   }
 
   /** Writing: remember open project; null = intentional leave to list. */
   function rememberWritingWorkspaceProjectId(projectId: string | null) {
     setLastWritingWorkspaceProjectId(projectId);
+  }
+
+  /** Knowledge: remember open project; null = intentional leave to list. */
+  function rememberKnowledgeWorkspaceProjectId(projectId: string | null) {
+    setLastKnowledgeWorkspaceProjectId(projectId);
   }
 
   /**
@@ -267,6 +285,7 @@ export function App() {
           knowledgeDeepLink,
           writingDeepLink,
           lastWritingWorkspaceProjectId,
+          lastKnowledgeWorkspaceProjectId,
           onKnowledgeDeepLinkConsumed: handleKnowledgeDeepLinkConsumed,
           onWritingDeepLinkConsumed: handleWritingDeepLinkConsumed,
           onOpenKnowledgeEntry: openKnowledgeEntry,
@@ -275,6 +294,8 @@ export function App() {
           onWorkspaceProjectIdChange: reportRouteWorkspaceProjectId,
           onRememberWritingWorkspaceProjectId:
             rememberWritingWorkspaceProjectId,
+          onRememberKnowledgeWorkspaceProjectId:
+            rememberKnowledgeWorkspaceProjectId,
           onWritingChapterChange: setCurrentWritingChapter,
           onAddSelectionToChat: handleAddSelectionToChat,
           onProjectDeleted: handleProjectDeleted,
@@ -292,6 +313,7 @@ type PageCallbacks = {
   knowledgeDeepLink: KnowledgeDeepLink | null;
   writingDeepLink: WritingDeepLink | null;
   lastWritingWorkspaceProjectId: string | null;
+  lastKnowledgeWorkspaceProjectId: string | null;
   onKnowledgeDeepLinkConsumed: () => void;
   onWritingDeepLinkConsumed: () => void;
   onOpenKnowledgeEntry: (projectId: string, entryId: string) => Promise<boolean>;
@@ -299,6 +321,7 @@ type PageCallbacks = {
   onBindProjectToAgent: (projectId: string) => void;
   onWorkspaceProjectIdChange: (projectId: string | null) => void;
   onRememberWritingWorkspaceProjectId: (projectId: string | null) => void;
+  onRememberKnowledgeWorkspaceProjectId: (projectId: string | null) => void;
   onWritingChapterChange: (chapter: AgentChapterAttach | null) => void;
   onAddSelectionToChat: (input: {
     text: string;
@@ -348,8 +371,12 @@ function renderPage(page: AppPage, callbacks: PageCallbacks) {
       return (
         <KnowledgePage
           deepLink={callbacks.knowledgeDeepLink}
+          restoreProjectId={callbacks.lastKnowledgeWorkspaceProjectId}
           onDeepLinkConsumed={callbacks.onKnowledgeDeepLinkConsumed}
           onWorkspaceProjectIdChange={callbacks.onWorkspaceProjectIdChange}
+          onRememberWorkspaceProjectId={
+            callbacks.onRememberKnowledgeWorkspaceProjectId
+          }
           onBindProjectToAgent={callbacks.onBindProjectToAgent}
           onProjectDeleted={callbacks.onProjectDeleted}
           onProjectNotFound={callbacks.onProjectNotFound}

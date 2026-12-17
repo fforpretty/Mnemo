@@ -1,6 +1,6 @@
 [package]
 name = "opalus"
-version = "0.2.7"
+version = "0.3.0"
 description = "Desktop writing and knowledge workspace"
 authors = ["OPALUS"]
 edition = "2021"

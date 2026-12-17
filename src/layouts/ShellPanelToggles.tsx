@@ -12,13 +12,28 @@ import {
   subscribeSidebarExpanded,
 } from "../preferences/sidebarExpandedStore";
 
-/**
- * App-shell rail toggles — same pattern as Writing outline/properties:
- * icon buttons with aria-pressed + is-active when the rail is open.
- * Spatial order in immersive toolbars: nav · …workspace… · agent.
- */
+type ShellToggleVariant = "toolbar" | "window";
 
-export function ShellNavToggle() {
+type ShellToggleProps = {
+  /** `window` matches title-bar chrome; `toolbar` is the writing-style icon button. */
+  variant?: ShellToggleVariant;
+};
+
+function toggleClassName(
+  variant: ShellToggleVariant,
+  expanded: boolean,
+): string {
+  if (variant === "window") {
+    return expanded
+      ? "window-bar__control window-bar__shell-toggle is-active"
+      : "window-bar__control window-bar__shell-toggle";
+  }
+  return expanded
+    ? "icon-button shell-panel-toggle is-active"
+    : "icon-button shell-panel-toggle";
+}
+
+export function ShellNavToggle({ variant = "toolbar" }: ShellToggleProps) {
   const t = useT();
   const [expanded, setExpanded] = useState(() => getSidebarExpanded());
 
@@ -27,22 +42,18 @@ export function ShellNavToggle() {
   return (
     <button
       type="button"
-      className={
-        expanded
-          ? "icon-button shell-panel-toggle is-active"
-          : "icon-button shell-panel-toggle"
-      }
+      className={toggleClassName(variant, expanded)}
       aria-pressed={expanded}
       aria-label={expanded ? t("nav.collapse") : t("nav.expand")}
       title={expanded ? t("nav.collapse") : t("nav.expand")}
       onClick={() => setAndPersistSidebarExpanded(!expanded)}
     >
-      <Icon name="sidebar" size={16} />
+      <Icon name="sidebar" size={variant === "window" ? 14 : 16} />
     </button>
   );
 }
 
-export function ShellAgentToggle() {
+export function ShellAgentToggle({ variant = "toolbar" }: ShellToggleProps) {
   const t = useT();
   const [expanded, setExpanded] = useState(() => getAgentPanelExpanded());
 
@@ -51,11 +62,7 @@ export function ShellAgentToggle() {
   return (
     <button
       type="button"
-      className={
-        expanded
-          ? "icon-button shell-panel-toggle is-active"
-          : "icon-button shell-panel-toggle"
-      }
+      className={toggleClassName(variant, expanded)}
       aria-pressed={expanded}
       aria-label={
         expanded ? t("agent.workspace.collapse") : t("header.agent.expand")
@@ -65,23 +72,31 @@ export function ShellAgentToggle() {
       }
       onClick={() => setAndPersistAgentPanelExpanded(!expanded)}
     >
-      <Icon name="sparkles" size={16} />
+      <Icon name="sparkles" size={variant === "window" ? 14 : 16} />
     </button>
   );
 }
 
-/** Paired nav + agent toggles for page headers (Home / Settings). */
-export function ShellPanelToggles() {
+/** Paired nav + agent toggles (title bar or toolbar). */
+export function ShellPanelToggles({
+  variant = "toolbar",
+}: {
+  variant?: ShellToggleVariant;
+}) {
   const t = useT();
 
   return (
     <div
-      className="shell-panel-toggles"
+      className={
+        variant === "window"
+          ? "window-bar__shell-toggles"
+          : "shell-panel-toggles"
+      }
       role="group"
       aria-label={t("shell.panels.aria")}
     >
-      <ShellNavToggle />
-      <ShellAgentToggle />
+      <ShellNavToggle variant={variant} />
+      <ShellAgentToggle variant={variant} />
     </div>
   );
 }

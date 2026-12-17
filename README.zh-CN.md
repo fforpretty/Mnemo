@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-**v0.2.7 Early Access** — 面向小说与长文作者的桌面写作与知识工作台。
+**v0.3.0 Early Access** — 面向小说与长文作者的桌面写作与知识工作台。
 
 OPALUS 帮你在同一处管理项目、章节与世界观设定。需要时，可在设置中接入你自己的 OpenAI 兼容模型服务，用可收起的 **Agent** 侧栏协助检索、提问与确认后的写入。
 
@@ -12,8 +12,8 @@ OPALUS 帮你在同一处管理项目、章节与世界观设定。需要时，�
 
 ## 状态（Early Access）
 
-- **OPALUS v0.2.7 Early Access**，面向 **Windows x64**
-- Windows 安装包：`OPALUS_0.2.7_x64-setup.exe`（在本仓库发布 **v0.2.7** GitHub Release 后可从 Releases 下载）
+- **OPALUS v0.3.0 Early Access**，面向 **Windows x64**
+- Windows 安装包：`OPALUS_0.3.0_x64-setup.exe`（在本仓库发布 **v0.3.0** GitHub Release 后可从 Releases 下载）
 - **尚无代码签名** — 首次运行可能触发 Windows SmartScreen 警告
 - **暂无**云同步、用户账户与自动更新
 - 核心 **写作** 与 **知识库** 可 **离线** 使用
@@ -49,8 +49,8 @@ OPALUS 帮你在同一处管理项目、章节与世界观设定。需要时，�
 
 ## 安装（Windows x64）
 
-1. 打开本仓库的 **GitHub Releases**，选择已发布的 **v0.2.7** Release。
-2. 下载 **`OPALUS_0.2.7_x64-setup.exe`**。
+1. 打开本仓库的 **GitHub Releases**，选择已发布的 **v0.3.0** Release。
+2. 下载 **`OPALUS_0.3.0_x64-setup.exe`**。
 3. 运行安装程序。若出现 **SmartScreen**（“Windows 已保护你的电脑”），仅在确认来自本仓库官方 Release 时，选择 **更多信息** → **仍要运行**。
 4. 首次启动会在 `%APPDATA%\com.opalus.app\` 下创建本地数据库。
 
@@ -115,7 +115,7 @@ npm run tauri build
 常见产物：
 
 - `src-tauri/target/release/opalus.exe`
-- `src-tauri/target/release/bundle/nsis/OPALUS_0.2.7_x64-setup.exe`
+- `src-tauri/target/release/bundle/nsis/OPALUS_0.3.0_x64-setup.exe`
 
 | 命令 | 用途 |
 |------|------|

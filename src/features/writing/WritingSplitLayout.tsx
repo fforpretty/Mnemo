@@ -13,44 +13,63 @@ const WRITING_STORAGE_KEY = "opalus.writing.split-widths.v1";
 /** Editor-first defaults: quieter side rails on wide screens. */
 const DEFAULT_LEFT_PX = 260;
 const DEFAULT_RIGHT_PX = 280;
+const DEFAULT_FAR_RIGHT_PX = 360;
 const MIN_LEFT_PX = 200;
 const MIN_RIGHT_PX = 240;
+const MIN_FAR_RIGHT_PX = 280;
 const MIN_CENTER_PX = 280;
 const HANDLE_PX = 6;
 
 type StoredWidths = {
   left: number;
   right: number;
+  farRight: number;
 };
+
+type DragSide = "left" | "right" | "farRight";
 
 export type WritingSplitLayoutProps = {
   left: ReactNode;
   center: ReactNode;
   right: ReactNode;
-  /** When true, hide the outline (volumes) pane and its resize handle. */
+  /** Optional fourth pane (e.g. Knowledge relationship graph). */
+  farRight?: ReactNode;
+  /** When true, hide the left pane and its resize handle. */
   leftCollapsed?: boolean;
-  /** When true, hide the properties pane and its resize handle. */
+  /** When true, hide the center pane. */
+  centerCollapsed?: boolean;
+  /** When true, hide the right pane and its resize handle. */
   rightCollapsed?: boolean;
+  /** When true, hide the far-right pane and its resize handle. */
+  farRightCollapsed?: boolean;
   /** Persist key; defaults to the writing workspace key. */
   storageKey?: string;
   defaultLeftPx?: number;
   defaultRightPx?: number;
+  defaultFarRightPx?: number;
   minLeftPx?: number;
   minRightPx?: number;
+  minFarRightPx?: number;
   minCenterPx?: number;
   resizeLeftLabel: string;
   resizeRightLabel: string;
+  resizeFarRightLabel?: string;
 };
 
 function readStoredWidths(
   storageKey: string,
   defaultLeft: number,
   defaultRight: number,
+  defaultFarRight: number,
 ): StoredWidths {
   try {
     const raw = localStorage.getItem(storageKey);
     if (!raw) {
-      return { left: defaultLeft, right: defaultRight };
+      return {
+        left: defaultLeft,
+        right: defaultRight,
+        farRight: defaultFarRight,
+      };
     }
     const parsed = JSON.parse(raw) as Partial<StoredWidths>;
     const left =
@@ -61,96 +80,261 @@ function readStoredWidths(
       typeof parsed.right === "number" && Number.isFinite(parsed.right)
         ? parsed.right
         : defaultRight;
-    return { left, right };
+    const farRight =
+      typeof parsed.farRight === "number" && Number.isFinite(parsed.farRight)
+        ? parsed.farRight
+        : defaultFarRight;
+    return { left, right, farRight };
   } catch {
-    return { left: defaultLeft, right: defaultRight };
+    return {
+      left: defaultLeft,
+      right: defaultRight,
+      farRight: defaultFarRight,
+    };
   }
 }
 
+function countHandles(options: {
+  leftOpen: boolean;
+  centerOpen: boolean;
+  rightOpen: boolean;
+  farRightOpen: boolean;
+}): number {
+  const { leftOpen, centerOpen, rightOpen, farRightOpen } = options;
+  let count = 0;
+  // Handle between left and next open pane
+  if (leftOpen && (centerOpen || rightOpen || farRightOpen)) {
+    count += 1;
+  }
+  // Handle between center and next open pane
+  if (centerOpen && (rightOpen || farRightOpen)) {
+    count += 1;
+  }
+  // Handle between right and farRight
+  if (rightOpen && farRightOpen) {
+    count += 1;
+  }
+  return count;
+}
+
+/**
+ * Prefer center as the flex pane; if collapsed, fall through to right, farRight, then left.
+ */
+function resolveFlexPane(options: {
+  leftOpen: boolean;
+  centerOpen: boolean;
+  rightOpen: boolean;
+  farRightOpen: boolean;
+}): "left" | "center" | "right" | "farRight" | null {
+  if (options.centerOpen) {
+    return "center";
+  }
+  if (options.rightOpen) {
+    return "right";
+  }
+  if (options.farRightOpen) {
+    return "farRight";
+  }
+  if (options.leftOpen) {
+    return "left";
+  }
+  return null;
+}
+
 function clampWidths(
-  left: number,
-  right: number,
+  widths: StoredWidths,
   containerWidth: number,
-  leftCollapsed: boolean,
-  rightCollapsed: boolean,
-  minLeft: number,
-  minRight: number,
-  minCenter: number,
+  options: {
+    leftOpen: boolean;
+    centerOpen: boolean;
+    rightOpen: boolean;
+    farRightOpen: boolean;
+    minLeft: number;
+    minRight: number;
+    minFarRight: number;
+    minCenter: number;
+  },
 ): StoredWidths {
+  const {
+    leftOpen,
+    centerOpen,
+    rightOpen,
+    farRightOpen,
+    minLeft,
+    minRight,
+    minFarRight,
+    minCenter,
+  } = options;
+
+  let nextLeft = Math.max(minLeft, widths.left);
+  let nextRight = Math.max(minRight, widths.right);
+  let nextFarRight = Math.max(minFarRight, widths.farRight);
+
   if (containerWidth <= 0) {
-    return {
-      left: Math.max(minLeft, left),
-      right: Math.max(minRight, right),
-    };
+    return { left: nextLeft, right: nextRight, farRight: nextFarRight };
   }
 
-  const handleCount = (leftCollapsed ? 0 : 1) + (rightCollapsed ? 0 : 1);
+  const handleCount = countHandles({
+    leftOpen,
+    centerOpen,
+    rightOpen,
+    farRightOpen,
+  });
   const chrome = HANDLE_PX * handleCount;
   const available = Math.max(0, containerWidth - chrome);
-  let nextLeft = Math.max(minLeft, left);
-  let nextRight = Math.max(minRight, right);
+  const flexPane = resolveFlexPane({
+    leftOpen,
+    centerOpen,
+    rightOpen,
+    farRightOpen,
+  });
 
-  if (leftCollapsed && rightCollapsed) {
-    return { left: nextLeft, right: nextRight };
+  // Sum fixed (non-flex) open panes; leave room for flex min.
+  const flexMin =
+    flexPane === "center"
+      ? minCenter
+      : flexPane === "left"
+        ? minLeft
+        : flexPane === "right"
+          ? minRight
+          : flexPane === "farRight"
+            ? minFarRight
+            : 0;
+
+  let fixedSum = 0;
+  if (leftOpen && flexPane !== "left") {
+    fixedSum += nextLeft;
+  }
+  if (rightOpen && flexPane !== "right") {
+    fixedSum += nextRight;
+  }
+  if (farRightOpen && flexPane !== "farRight") {
+    fixedSum += nextFarRight;
   }
 
-  if (leftCollapsed) {
-    const maxRight = Math.max(minRight, available - minCenter);
-    nextRight = Math.min(nextRight, maxRight);
-    return { left: nextLeft, right: nextRight };
-  }
-
-  if (rightCollapsed) {
-    const maxLeft = Math.max(minLeft, available - minCenter);
-    nextLeft = Math.min(nextLeft, maxLeft);
-    return { left: nextLeft, right: nextRight };
-  }
-
-  // Keep a usable center column.
-  const maxSides = Math.max(minCenter, available - minCenter);
-  if (nextLeft + nextRight > maxSides) {
-    const scale = maxSides / (nextLeft + nextRight);
-    nextLeft = Math.max(minLeft, Math.floor(nextLeft * scale));
-    nextRight = Math.max(minRight, Math.floor(nextRight * scale));
-    if (nextLeft + nextRight > maxSides) {
-      nextRight = Math.max(minRight, maxSides - nextLeft);
+  const maxFixed = Math.max(0, available - flexMin);
+  if (fixedSum > maxFixed && fixedSum > 0) {
+    const scale = maxFixed / fixedSum;
+    if (leftOpen && flexPane !== "left") {
+      nextLeft = Math.max(minLeft, Math.floor(nextLeft * scale));
+    }
+    if (rightOpen && flexPane !== "right") {
+      nextRight = Math.max(minRight, Math.floor(nextRight * scale));
+    }
+    if (farRightOpen && flexPane !== "farRight") {
+      nextFarRight = Math.max(minFarRight, Math.floor(nextFarRight * scale));
+    }
+    // Final trim if still over.
+    fixedSum = 0;
+    if (leftOpen && flexPane !== "left") {
+      fixedSum += nextLeft;
+    }
+    if (rightOpen && flexPane !== "right") {
+      fixedSum += nextRight;
+    }
+    if (farRightOpen && flexPane !== "farRight") {
+      fixedSum += nextFarRight;
+    }
+    if (fixedSum > maxFixed) {
+      const overflow = fixedSum - maxFixed;
+      if (farRightOpen && flexPane !== "farRight") {
+        nextFarRight = Math.max(minFarRight, nextFarRight - overflow);
+      } else if (rightOpen && flexPane !== "right") {
+        nextRight = Math.max(minRight, nextRight - overflow);
+      } else if (leftOpen && flexPane !== "left") {
+        nextLeft = Math.max(minLeft, nextLeft - overflow);
+      }
     }
   }
 
-  return { left: nextLeft, right: nextRight };
+  return { left: nextLeft, right: nextRight, farRight: nextFarRight };
+}
+
+function paneStyle(
+  pane: "left" | "center" | "right" | "farRight",
+  flexPane: "left" | "center" | "right" | "farRight" | null,
+  widths: StoredWidths,
+): CSSProperties {
+  if (pane === flexPane) {
+    return { flex: "1 1 auto", width: "auto", minWidth: 0 };
+  }
+  if (pane === "left") {
+    return {
+      flex: `0 0 ${widths.left}px`,
+      width: `${widths.left}px`,
+    };
+  }
+  if (pane === "right") {
+    return {
+      flex: `0 0 ${widths.right}px`,
+      width: `${widths.right}px`,
+    };
+  }
+  if (pane === "farRight") {
+    return {
+      flex: `0 0 ${widths.farRight}px`,
+      width: `${widths.farRight}px`,
+    };
+  }
+  // center when not flex (shouldn't render when collapsed)
+  return { flex: "1 1 auto", width: "auto", minWidth: 0 };
 }
 
 export function WritingSplitLayout({
   left,
   center,
   right,
+  farRight,
   leftCollapsed = false,
+  centerCollapsed = false,
   rightCollapsed = false,
+  farRightCollapsed = false,
   storageKey = WRITING_STORAGE_KEY,
   defaultLeftPx = DEFAULT_LEFT_PX,
   defaultRightPx = DEFAULT_RIGHT_PX,
+  defaultFarRightPx = DEFAULT_FAR_RIGHT_PX,
   minLeftPx = MIN_LEFT_PX,
   minRightPx = MIN_RIGHT_PX,
+  minFarRightPx = MIN_FAR_RIGHT_PX,
   minCenterPx = MIN_CENTER_PX,
   resizeLeftLabel,
   resizeRightLabel,
+  resizeFarRightLabel,
 }: WritingSplitLayoutProps) {
+  const hasFarRight = farRight != null;
+  const leftOpen = !leftCollapsed;
+  const centerOpen = !centerCollapsed;
+  const rightOpen = !rightCollapsed;
+  const farRightOpen = hasFarRight && !farRightCollapsed;
+
   const rootRef = useRef<HTMLDivElement>(null);
   const [widths, setWidths] = useState<StoredWidths>(() =>
-    readStoredWidths(storageKey, defaultLeftPx, defaultRightPx),
+    readStoredWidths(
+      storageKey,
+      defaultLeftPx,
+      defaultRightPx,
+      defaultFarRightPx,
+    ),
   );
   const dragRef = useRef<{
-    side: "left" | "right";
+    side: DragSide;
     startX: number;
-    startLeft: number;
-    startRight: number;
+    start: StoredWidths;
   } | null>(null);
-  const leftCollapsedRef = useRef(leftCollapsed);
-  const rightCollapsedRef = useRef(rightCollapsed);
-  const limitsRef = useRef({ minLeftPx, minRightPx, minCenterPx });
-  leftCollapsedRef.current = leftCollapsed;
-  rightCollapsedRef.current = rightCollapsed;
-  limitsRef.current = { minLeftPx, minRightPx, minCenterPx };
+  const openRef = useRef({ leftOpen, centerOpen, rightOpen, farRightOpen });
+  const limitsRef = useRef({
+    minLeftPx,
+    minRightPx,
+    minFarRightPx,
+    minCenterPx,
+  });
+  openRef.current = { leftOpen, centerOpen, rightOpen, farRightOpen };
+  limitsRef.current = {
+    minLeftPx,
+    minRightPx,
+    minFarRightPx,
+    minCenterPx,
+  };
 
   const persist = useCallback(
     (next: StoredWidths) => {
@@ -164,22 +348,20 @@ export function WritingSplitLayout({
   );
 
   const applyClamped = useCallback(
-    (leftPx: number, rightPx: number, shouldPersist: boolean) => {
+    (next: StoredWidths, shouldPersist: boolean) => {
       const width = rootRef.current?.clientWidth ?? 0;
       const limits = limitsRef.current;
-      const next = clampWidths(
-        leftPx,
-        rightPx,
-        width,
-        leftCollapsedRef.current,
-        rightCollapsedRef.current,
-        limits.minLeftPx,
-        limits.minRightPx,
-        limits.minCenterPx,
-      );
-      setWidths(next);
+      const open = openRef.current;
+      const clamped = clampWidths(next, width, {
+        ...open,
+        minLeft: limits.minLeftPx,
+        minRight: limits.minRightPx,
+        minFarRight: limits.minFarRightPx,
+        minCenter: limits.minCenterPx,
+      });
+      setWidths(clamped);
       if (shouldPersist) {
-        persist(next);
+        persist(clamped);
       }
     },
     [persist],
@@ -192,17 +374,15 @@ export function WritingSplitLayout({
     }
     const observer = new ResizeObserver(() => {
       const limits = limitsRef.current;
+      const open = openRef.current;
       setWidths((prev) =>
-        clampWidths(
-          prev.left,
-          prev.right,
-          node.clientWidth,
-          leftCollapsedRef.current,
-          rightCollapsedRef.current,
-          limits.minLeftPx,
-          limits.minRightPx,
-          limits.minCenterPx,
-        ),
+        clampWidths(prev, node.clientWidth, {
+          ...open,
+          minLeft: limits.minLeftPx,
+          minRight: limits.minRightPx,
+          minFarRight: limits.minFarRightPx,
+          minCenter: limits.minCenterPx,
+        }),
       );
     });
     observer.observe(node);
@@ -212,21 +392,30 @@ export function WritingSplitLayout({
   useEffect(() => {
     const width = rootRef.current?.clientWidth ?? 0;
     setWidths((prev) =>
-      clampWidths(
-        prev.left,
-        prev.right,
-        width,
-        leftCollapsed,
-        rightCollapsed,
-        minLeftPx,
-        minRightPx,
-        minCenterPx,
-      ),
+      clampWidths(prev, width, {
+        leftOpen,
+        centerOpen,
+        rightOpen,
+        farRightOpen,
+        minLeft: minLeftPx,
+        minRight: minRightPx,
+        minFarRight: minFarRightPx,
+        minCenter: minCenterPx,
+      }),
     );
-  }, [leftCollapsed, rightCollapsed, minLeftPx, minRightPx, minCenterPx]);
+  }, [
+    leftOpen,
+    centerOpen,
+    rightOpen,
+    farRightOpen,
+    minLeftPx,
+    minRightPx,
+    minFarRightPx,
+    minCenterPx,
+  ]);
 
   function onHandlePointerDown(
-    side: "left" | "right",
+    side: DragSide,
     event: ReactPointerEvent<HTMLDivElement>,
   ) {
     if (event.button !== 0) {
@@ -236,8 +425,7 @@ export function WritingSplitLayout({
     dragRef.current = {
       side,
       startX: event.clientX,
-      startLeft: widths.left,
-      startRight: widths.right,
+      start: { ...widths },
     };
     event.currentTarget.setPointerCapture(event.pointerId);
     document.body.classList.add("is-resizing-split");
@@ -250,9 +438,31 @@ export function WritingSplitLayout({
     }
     const delta = event.clientX - drag.startX;
     if (drag.side === "left") {
-      applyClamped(drag.startLeft + delta, drag.startRight, false);
+      applyClamped(
+        {
+          ...drag.start,
+          left: drag.start.left + delta,
+        },
+        false,
+      );
+    } else if (drag.side === "right") {
+      // Handle left of right pane: drag right grows right when center is flex
+      // (moving handle left shrinks right). Match previous 3-pane behavior.
+      applyClamped(
+        {
+          ...drag.start,
+          right: drag.start.right - delta,
+        },
+        false,
+      );
     } else {
-      applyClamped(drag.startLeft, drag.startRight - delta, false);
+      applyClamped(
+        {
+          ...drag.start,
+          farRight: drag.start.farRight - delta,
+        },
+        false,
+      );
     }
   }
 
@@ -270,28 +480,43 @@ export function WritingSplitLayout({
     setWidths((prev) => {
       const width = rootRef.current?.clientWidth ?? 0;
       const limits = limitsRef.current;
-      const next = clampWidths(
-        prev.left,
-        prev.right,
-        width,
-        leftCollapsedRef.current,
-        rightCollapsedRef.current,
-        limits.minLeftPx,
-        limits.minRightPx,
-        limits.minCenterPx,
-      );
+      const open = openRef.current;
+      const next = clampWidths(prev, width, {
+        ...open,
+        minLeft: limits.minLeftPx,
+        minRight: limits.minRightPx,
+        minFarRight: limits.minFarRightPx,
+        minCenter: limits.minCenterPx,
+      });
       persist(next);
       return next;
     });
   }
 
+  const flexPane = resolveFlexPane({
+    leftOpen,
+    centerOpen,
+    rightOpen,
+    farRightOpen,
+  });
+
   const rootClass = [
     "writing-split",
     leftCollapsed ? "writing-split--outline-collapsed" : null,
+    centerCollapsed ? "writing-split--center-collapsed" : null,
     rightCollapsed ? "writing-split--properties-collapsed" : null,
+    hasFarRight && farRightCollapsed
+      ? "writing-split--far-right-collapsed"
+      : null,
+    hasFarRight ? "writing-split--has-far-right" : null,
   ]
     .filter(Boolean)
     .join(" ");
+
+  const showLeftHandle =
+    leftOpen && (centerOpen || rightOpen || farRightOpen);
+  const showCenterHandle = centerOpen && (rightOpen || farRightOpen);
+  const showRightHandle = rightOpen && farRightOpen;
 
   return (
     <div
@@ -301,69 +526,139 @@ export function WritingSplitLayout({
         {
           "--writing-split-left": `${widths.left}px`,
           "--writing-split-right": `${widths.right}px`,
+          "--writing-split-far-right": `${widths.farRight}px`,
         } as CSSProperties
       }
     >
-      {!leftCollapsed ? (
-        <>
-          <div className="writing-split__pane writing-split__pane--left">
-            {left}
-          </div>
-
-          <div
-            className="writing-split__handle"
-            role="separator"
-            aria-orientation="vertical"
-            aria-label={resizeLeftLabel}
-            tabIndex={0}
-            onPointerDown={(event) => onHandlePointerDown("left", event)}
-            onPointerMove={onHandlePointerMove}
-            onPointerUp={endDrag}
-            onPointerCancel={endDrag}
-            onKeyDown={(event) => {
-              if (event.key === "ArrowLeft") {
-                event.preventDefault();
-                applyClamped(widths.left - 16, widths.right, true);
-              } else if (event.key === "ArrowRight") {
-                event.preventDefault();
-                applyClamped(widths.left + 16, widths.right, true);
-              }
-            }}
-          />
-        </>
+      {leftOpen ? (
+        <div
+          className="writing-split__pane writing-split__pane--left"
+          style={paneStyle("left", flexPane, widths)}
+        >
+          {left}
+        </div>
       ) : null}
 
-      <div className="writing-split__pane writing-split__pane--center">
-        {center}
-      </div>
+      {showLeftHandle ? (
+        <div
+          className="writing-split__handle"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={resizeLeftLabel}
+          tabIndex={0}
+          onPointerDown={(event) => onHandlePointerDown("left", event)}
+          onPointerMove={onHandlePointerMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft") {
+              event.preventDefault();
+              applyClamped({ ...widths, left: widths.left - 16 }, true);
+            } else if (event.key === "ArrowRight") {
+              event.preventDefault();
+              applyClamped({ ...widths, left: widths.left + 16 }, true);
+            }
+          }}
+        />
+      ) : null}
 
-      {!rightCollapsed ? (
-        <>
-          <div
-            className="writing-split__handle"
-            role="separator"
-            aria-orientation="vertical"
-            aria-label={resizeRightLabel}
-            tabIndex={0}
-            onPointerDown={(event) => onHandlePointerDown("right", event)}
-            onPointerMove={onHandlePointerMove}
-            onPointerUp={endDrag}
-            onPointerCancel={endDrag}
-            onKeyDown={(event) => {
-              if (event.key === "ArrowLeft") {
-                event.preventDefault();
-                applyClamped(widths.left, widths.right + 16, true);
-              } else if (event.key === "ArrowRight") {
-                event.preventDefault();
-                applyClamped(widths.left, widths.right - 16, true);
+      {centerOpen ? (
+        <div
+          className="writing-split__pane writing-split__pane--center"
+          style={paneStyle("center", flexPane, widths)}
+        >
+          {center}
+        </div>
+      ) : null}
+
+      {showCenterHandle ? (
+        <div
+          className="writing-split__handle"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={
+            rightOpen
+              ? resizeRightLabel
+              : (resizeFarRightLabel ?? resizeRightLabel)
+          }
+          tabIndex={0}
+          onPointerDown={(event) =>
+            onHandlePointerDown(rightOpen ? "right" : "farRight", event)
+          }
+          onPointerMove={onHandlePointerMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft") {
+              event.preventDefault();
+              if (rightOpen) {
+                applyClamped({ ...widths, right: widths.right + 16 }, true);
+              } else {
+                applyClamped(
+                  { ...widths, farRight: widths.farRight + 16 },
+                  true,
+                );
               }
-            }}
-          />
+            } else if (event.key === "ArrowRight") {
+              event.preventDefault();
+              if (rightOpen) {
+                applyClamped({ ...widths, right: widths.right - 16 }, true);
+              } else {
+                applyClamped(
+                  { ...widths, farRight: widths.farRight - 16 },
+                  true,
+                );
+              }
+            }
+          }}
+        />
+      ) : null}
 
-          <div className="writing-split__pane writing-split__pane--right">
-            {right}
-          </div>
-        </>
+      {rightOpen ? (
+        <div
+          className="writing-split__pane writing-split__pane--right"
+          style={paneStyle("right", flexPane, widths)}
+        >
+          {right}
+        </div>
+      ) : null}
+
+      {showRightHandle ? (
+        <div
+          className="writing-split__handle"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={resizeFarRightLabel ?? resizeRightLabel}
+          tabIndex={0}
+          onPointerDown={(event) => onHandlePointerDown("farRight", event)}
+          onPointerMove={onHandlePointerMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft") {
+              event.preventDefault();
+              applyClamped(
+                { ...widths, farRight: widths.farRight + 16 },
+                true,
+              );
+            } else if (event.key === "ArrowRight") {
+              event.preventDefault();
+              applyClamped(
+                { ...widths, farRight: widths.farRight - 16 },
+                true,
+              );
+            }
+          }}
+        />
+      ) : null}
+
+      {farRightOpen ? (
+        <div
+          className="writing-split__pane writing-split__pane--far-right"
+          style={paneStyle("farRight", flexPane, widths)}
+        >
+          {farRight}
+        </div>
       ) : null}
     </div>
   );

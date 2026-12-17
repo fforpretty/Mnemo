@@ -9,10 +9,6 @@ import {
   t,
   useT,
 } from "../../i18n";
-import {
-  ShellAgentToggle,
-  ShellNavToggle,
-} from "../../layouts/ShellPanelToggles";
 import { WritingSplitLayout } from "../writing/WritingSplitLayout";
 import {
   createKnowledgeEntry,
@@ -80,12 +76,12 @@ import {
   type KnowledgeEntryDraft,
   type RelationshipRow,
 } from "./KnowledgeEntryDetail";
-import { RelationshipGraphDialog } from "./RelationshipGraphDialog";
 import {
   KnowledgeEntryFormDialog,
   type KnowledgeEntryFormValues,
 } from "./KnowledgeEntryFormDialog";
 import { KnowledgeEntryList } from "./KnowledgeEntryList";
+import { RelationshipGraphPanel } from "./RelationshipGraphPanel";
 import {
   KnowledgeRelationshipFormDialog,
   type CreateChapterRelationshipFormValues,
@@ -113,6 +109,32 @@ import {
   formatCustomFieldsBlockReason,
   type CustomFieldsBlockReason,
 } from "./knowledgeSchemaMessages";
+
+
+const FILTERS_OPEN_KEY = "opalus.knowledge.filters-open.v1";
+const ENTRIES_OPEN_KEY = "opalus.knowledge.entries-open.v1";
+const DETAIL_OPEN_KEY = "opalus.knowledge.detail-open.v1";
+const GRAPH_OPEN_KEY = "opalus.knowledge.graph-open.v1";
+
+function readFlag(key: string, defaultValue: boolean): boolean {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) {
+      return defaultValue;
+    }
+    return raw === "1" || raw === "true";
+  } catch {
+    return defaultValue;
+  }
+}
+
+function persistFlag(key: string, value: boolean): void {
+  try {
+    localStorage.setItem(key, value ? "1" : "0");
+  } catch {
+    // Ignore quota / private-mode failures.
+  }
+}
 
 type KnowledgeWorkspaceProps = {
   project: Project;
@@ -220,7 +242,83 @@ export function KnowledgeWorkspace({
     null,
   );
   const [suggestionBusy, setSuggestionBusy] = useState(false);
-  const [graphOpen, setGraphOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(() =>
+    readFlag(FILTERS_OPEN_KEY, true),
+  );
+  const [entriesOpen, setEntriesOpen] = useState(() =>
+    readFlag(ENTRIES_OPEN_KEY, true),
+  );
+  const [detailOpen, setDetailOpen] = useState(() =>
+    readFlag(DETAIL_OPEN_KEY, true),
+  );
+  const [graphOpen, setGraphOpen] = useState(() =>
+    readFlag(GRAPH_OPEN_KEY, false),
+  );
+
+  function openPaneCount(
+    next: Partial<{
+      filters: boolean;
+      entries: boolean;
+      detail: boolean;
+      graph: boolean;
+    }> = {},
+  ): number {
+    const filters = next.filters ?? filtersOpen;
+    const entries = next.entries ?? entriesOpen;
+    const detail = next.detail ?? detailOpen;
+    const graph = next.graph ?? graphOpen;
+    return (
+      (filters ? 1 : 0) +
+      (entries ? 1 : 0) +
+      (detail ? 1 : 0) +
+      (graph ? 1 : 0)
+    );
+  }
+
+  function toggleFilters(): void {
+    const next = !filtersOpen;
+    if (!next && openPaneCount({ filters: false }) === 0) {
+      return;
+    }
+    setFiltersOpen(next);
+    persistFlag(FILTERS_OPEN_KEY, next);
+  }
+
+  function toggleEntries(): void {
+    const next = !entriesOpen;
+    if (!next && openPaneCount({ entries: false }) === 0) {
+      return;
+    }
+    setEntriesOpen(next);
+    persistFlag(ENTRIES_OPEN_KEY, next);
+  }
+
+  function toggleDetail(): void {
+    const next = !detailOpen;
+    if (!next && openPaneCount({ detail: false }) === 0) {
+      return;
+    }
+    setDetailOpen(next);
+    persistFlag(DETAIL_OPEN_KEY, next);
+  }
+
+  function toggleGraph(): void {
+    const next = !graphOpen;
+    if (!next && openPaneCount({ graph: false }) === 0) {
+      return;
+    }
+    setGraphOpen(next);
+    persistFlag(GRAPH_OPEN_KEY, next);
+  }
+
+  function openEntryFromGraph(entryId: string): void {
+    if (!detailOpen) {
+      setDetailOpen(true);
+      persistFlag(DETAIL_OPEN_KEY, true);
+    }
+    void handleSelectEntry(entryId);
+  }
+
 
   const [typeDialog, setTypeDialog] = useState<TypeDialogState>({ kind: "closed" });
   const [typeDialogBusy, setTypeDialogBusy] = useState(false);
@@ -1629,20 +1727,95 @@ export function KnowledgeWorkspace({
             </span>
           ) : null}
         </div>
-        <div
-          className="knowledge-workspace__toolbar-end"
-          role="group"
-          aria-label={translate("shell.panels.aria")}
-        >
-          <ShellNavToggle />
+        <div className="knowledge-workspace__toolbar-end">
           <button
             type="button"
-            className="button--secondary button--sm"
-            onClick={() => setGraphOpen(true)}
+            className={
+              filtersOpen
+                ? "icon-button knowledge-workspace__pane-toggle is-active"
+                : "icon-button knowledge-workspace__pane-toggle"
+            }
+            aria-pressed={filtersOpen}
+            aria-label={
+              filtersOpen
+                ? translate("knowledge.workspace.hideFilters")
+                : translate("knowledge.workspace.showFilters")
+            }
+            title={
+              filtersOpen
+                ? translate("knowledge.workspace.hideFilters")
+                : translate("knowledge.workspace.showFilters")
+            }
+            onClick={toggleFilters}
           >
-            {translate("knowledge.graph.open")}
+            <Icon name="knowledge" size={16} />
           </button>
-          <ShellAgentToggle />
+          <button
+            type="button"
+            className={
+              entriesOpen
+                ? "icon-button knowledge-workspace__pane-toggle is-active"
+                : "icon-button knowledge-workspace__pane-toggle"
+            }
+            aria-pressed={entriesOpen}
+            aria-label={
+              entriesOpen
+                ? translate("knowledge.workspace.hideEntries")
+                : translate("knowledge.workspace.showEntries")
+            }
+            title={
+              entriesOpen
+                ? translate("knowledge.workspace.hideEntries")
+                : translate("knowledge.workspace.showEntries")
+            }
+            onClick={toggleEntries}
+          >
+            <Icon name="writing" size={16} />
+          </button>
+          <button
+            type="button"
+            className={
+              detailOpen
+                ? "icon-button knowledge-workspace__pane-toggle is-active"
+                : "icon-button knowledge-workspace__pane-toggle"
+            }
+            aria-pressed={detailOpen}
+            aria-label={
+              detailOpen
+                ? translate("knowledge.workspace.hideDetail")
+                : translate("knowledge.workspace.showDetail")
+            }
+            title={
+              detailOpen
+                ? translate("knowledge.workspace.hideDetail")
+                : translate("knowledge.workspace.showDetail")
+            }
+            onClick={toggleDetail}
+          >
+            <Icon name="panel" size={16} />
+          </button>
+          <button
+            type="button"
+            className={
+              graphOpen
+                ? "icon-button knowledge-workspace__pane-toggle is-active"
+                : "icon-button knowledge-workspace__pane-toggle"
+            }
+            aria-pressed={graphOpen}
+            aria-label={
+              graphOpen
+                ? translate("knowledge.workspace.hideGraph")
+                : translate("knowledge.workspace.showGraph")
+            }
+            title={
+              graphOpen
+                ? translate("knowledge.workspace.hideGraph")
+                : translate("knowledge.workspace.showGraph")
+            }
+            onClick={toggleGraph}
+          >
+            <Icon name="graph" size={16} />
+          </button>
         </div>
       </header>
 
@@ -1656,11 +1829,18 @@ export function KnowledgeWorkspace({
         storageKey="opalus.knowledge.split-widths.v1"
         defaultLeftPx={220}
         defaultRightPx={360}
+        defaultFarRightPx={360}
         minLeftPx={180}
         minRightPx={280}
+        minFarRightPx={280}
         minCenterPx={240}
+        leftCollapsed={!filtersOpen}
+        centerCollapsed={!entriesOpen}
+        rightCollapsed={!detailOpen}
+        farRightCollapsed={!graphOpen}
         resizeLeftLabel={translate("knowledge.split.resizeFilters")}
         resizeRightLabel={translate("knowledge.split.resizeDetail")}
+        resizeFarRightLabel={translate("knowledge.split.resizeGraph")}
         left={
           <div className="knowledge-workspace__rail">
             <KnowledgeTypeList
@@ -1756,6 +1936,13 @@ export function KnowledgeWorkspace({
             onDeleteRelationship={(row) => requestDeleteRelationship(row)}
             onAcceptSuggestion={(id) => void handleAcceptSuggestion(id)}
             onDismissSuggestion={(id) => void handleDismissSuggestion(id)}
+          />
+        }
+        farRight={
+          <RelationshipGraphPanel
+            projectId={project.id}
+            focusEntryId={selectedEntryId}
+            onOpenEntry={openEntryFromGraph}
           />
         }
       />
@@ -1912,17 +2099,6 @@ export function KnowledgeWorkspace({
         />
       ) : null}
 
-      {graphOpen ? (
-        <RelationshipGraphDialog
-          projectId={project.id}
-          focusEntryId={selectedEntryId}
-          onClose={() => setGraphOpen(false)}
-          onOpenEntry={(entryId) => {
-            setGraphOpen(false);
-            void handleSelectEntry(entryId);
-          }}
-        />
-      ) : null}
     </div>
   );
 }

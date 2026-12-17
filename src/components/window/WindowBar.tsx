@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { OpalusMark } from "../brand/OpalusMark";
+import { ShellPanelToggles } from "../../layouts/ShellPanelToggles";
 
 export function WindowBar() {
   const [maximized, setMaximized] = useState(false);
@@ -59,6 +60,8 @@ export function WindowBar() {
         </div>
       </div>
       <div className="window-bar__controls">
+        <ShellPanelToggles variant="window" />
+        <span className="window-bar__controls-sep" aria-hidden="true" />
         <button
           type="button"
           className="window-bar__control"

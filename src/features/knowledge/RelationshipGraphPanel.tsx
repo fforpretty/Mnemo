@@ -19,6 +19,7 @@ import { listProjectRelationshipGraph } from "../../services/relationships";
 import type { RelationshipGraphView } from "../../types/relationshipGraph";
 import { parseGraphNodeId } from "../../types/relationshipGraph";
 import {
+  computeGraphWorldSize,
   createRelationshipGraphSimulation,
   snapshotSimulationPrevious,
   type GraphLayout,
@@ -40,8 +41,9 @@ type ViewTransform = {
 };
 
 const CLICK_SLOP_PX = 4;
-const MIN_SCALE = 0.4;
-const MAX_SCALE = 2.5;
+/** Allow zooming out past 1 (world already fits at scale 1) and further in for large worlds. */
+const MIN_SCALE = 0.25;
+const MAX_SCALE = 4;
 
 type NodeDragState = {
   id: string;
@@ -137,22 +139,32 @@ export function RelationshipGraphPanel({
     rafRef.current = requestAnimationFrame(step);
   }, [publishSnapshot]);
 
+  const worldSizeFor = useCallback(
+    (nodeCount: number, viewport = canvasSize) =>
+      computeGraphWorldSize(nodeCount, viewport.width, viewport.height),
+    [canvasSize],
+  );
+
   const rebuildSimulation = useCallback(
     (
       nextGraph: RelationshipGraphView,
-      width: number,
-      height: number,
+      viewport: { width: number; height: number },
       mode: "merge" | "reseed",
     ) => {
       const previous =
         mode === "merge" && simRef.current
           ? snapshotSimulationPrevious(simRef.current)
           : null;
+      const world = computeGraphWorldSize(
+        nextGraph.nodes.length,
+        viewport.width,
+        viewport.height,
+      );
       const sim = createRelationshipGraphSimulation({
         nodes: nextGraph.nodes,
         edges: nextGraph.edges,
-        width,
-        height,
+        width: world.width,
+        height: world.height,
         previous,
         alpha: 1,
       });
@@ -223,7 +235,7 @@ export function RelationshipGraphPanel({
       setLayout(null);
       return;
     }
-    rebuildSimulation(graph, canvasSize.width, canvasSize.height, "merge");
+    rebuildSimulation(graph, canvasSize, "merge");
   }, [graph, rebuildSimulation]); // canvasSize applied on create; resize handled below
 
   useEffect(() => {
@@ -231,11 +243,20 @@ export function RelationshipGraphPanel({
     if (!sim) {
       return;
     }
-    sim.setSize(canvasSize.width, canvasSize.height);
+    const nodeCount = graph?.nodes.length ?? sim.getSnapshot().nodes.length;
+    const world = worldSizeFor(nodeCount);
+    sim.setSize(world.width, world.height);
     sim.reheat(0.35);
     publishSnapshot();
     startLoop();
-  }, [canvasSize.width, canvasSize.height, publishSnapshot, startLoop]);
+  }, [
+    canvasSize.width,
+    canvasSize.height,
+    graph?.nodes.length,
+    publishSnapshot,
+    startLoop,
+    worldSizeFor,
+  ]);
 
   useEffect(() => {
     const node = canvasRef.current;
@@ -515,7 +536,7 @@ export function RelationshipGraphPanel({
     }
     setView({ scale: 1, tx: 0, ty: 0 });
     viewRef.current = { scale: 1, tx: 0, ty: 0 };
-    rebuildSimulation(graph, canvasSize.width, canvasSize.height, "reseed");
+    rebuildSimulation(graph, canvasSize, "reseed");
   }
 
   const hasNodes = layout != null && layout.nodes.length > 0;
@@ -608,10 +629,6 @@ export function RelationshipGraphPanel({
           </button>
         </div>
       </header>
-
-      <p className="relationship-graph-panel__hint">
-        {t("knowledge.graph.hint")}
-      </p>
 
       {loading ? <p className="status">{t("knowledge.graph.loading")}</p> : null}
       {error ? <p className="status status--error">{error}</p> : null}

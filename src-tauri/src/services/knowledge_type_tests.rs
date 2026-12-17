@@ -29,19 +29,69 @@ fn seed_project(connection: &Connection, name: &str) -> String {
     .id
 }
 
+fn schema_field_keys(schema: &str) -> Vec<String> {
+    let parsed: serde_json::Value = serde_json::from_str(schema).expect("schema json");
+    parsed["fields"]
+        .as_array()
+        .expect("fields array")
+        .iter()
+        .map(|field| field["key"].as_str().expect("key").to_string())
+        .collect()
+}
+
 #[test]
 fn seeds_six_builtin_knowledge_types_with_fixed_ids() {
     let connection = setup();
     let count = knowledge_type_repository::count_builtins(&connection).expect("count");
     assert_eq!(count, 6);
 
-    for id in BUILTIN_KNOWLEDGE_TYPE_IDS {
+    let expected_keys: &[(&str, &[&str])] = &[
+        (
+            BUILTIN_CHARACTER_ID,
+            &[
+                "aliases",
+                "age",
+                "occupation",
+                "affiliation",
+                "appearance",
+                "personality",
+            ],
+        ),
+        (
+            BUILTIN_LOCATION_ID,
+            &["region", "climate", "scale", "landmarks", "atmosphere"],
+        ),
+        (
+            BUILTIN_EVENT_ID,
+            &["when", "where", "participants", "outcome", "ongoing"],
+        ),
+        (
+            BUILTIN_OBJECT_ID,
+            &["owner", "origin", "material", "powers", "status"],
+        ),
+        (
+            BUILTIN_ORGANIZATION_ID,
+            &["leader", "headquarters", "purpose", "members_note", "status"],
+        ),
+        (
+            BUILTIN_WORLD_RULE_ID,
+            &[
+                "domain",
+                "severity",
+                "exceptions",
+                "consequences",
+                "publicly_known",
+            ],
+        ),
+    ];
+
+    for (id, keys) in expected_keys {
         let row = knowledge_type_repository::get_by_id(&connection, id)
             .expect("get")
             .expect("builtin exists");
         assert!(row.is_builtin);
         assert!(row.project_id.is_none());
-        assert_eq!(row.schema, "{}");
+        assert_eq!(schema_field_keys(&row.schema), *keys);
     }
 
     let names: Vec<String> = BUILTIN_KNOWLEDGE_TYPE_IDS

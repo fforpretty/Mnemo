@@ -68,6 +68,33 @@ const DEFAULT_ALPHA_DECAY = 0.022;
 const INSET = 40;
 const NODE_RADIUS = 16;
 const CURVE_GAP = 18;
+/** About this many nodes fit comfortably in the visible canvas at scale 1. */
+const WORLD_VIEWPORT_CAPACITY = 12;
+/** Cap so huge graphs stay navigable without multi-megapixel SVG worlds. */
+const WORLD_SCALE_MAX = 8;
+
+/**
+ * Layout world size relative to the visible canvas.
+ * Small graphs stay viewport-sized; denser graphs grow (~√n) so nodes are not
+ * crushed into the panel rectangle. Pan/zoom explores the larger world.
+ */
+export function computeGraphWorldSize(
+  nodeCount: number,
+  viewportWidth: number,
+  viewportHeight: number,
+): { width: number; height: number } {
+  const vw = Math.max(1, viewportWidth);
+  const vh = Math.max(1, viewportHeight);
+  const n = Math.max(nodeCount, 0);
+  const scale = Math.min(
+    WORLD_SCALE_MAX,
+    Math.max(1, Math.sqrt(n / WORLD_VIEWPORT_CAPACITY)),
+  );
+  return {
+    width: Math.max(1, Math.round(vw * scale)),
+    height: Math.max(1, Math.round(vh * scale)),
+  };
+}
 
 function pairKey(a: string, b: string): string {
   return a < b ? `${a}::${b}` : `${b}::${a}`;
@@ -210,14 +237,24 @@ export function createRelationshipGraphSimulation(
   const sim: SimNodeState[] = graphNodes.map((node, index) => {
     const prior = previous?.get(node.id);
     const seeded = seedPosition(index, graphNodes.length, width, height);
+    const x = clampToBounds(prior?.x ?? seeded.x, INSET, width - INSET);
+    const y = clampToBounds(prior?.y ?? seeded.y, INSET, height - INSET);
+    const fx =
+      prior?.fx != null
+        ? clampToBounds(prior.fx, INSET, width - INSET)
+        : null;
+    const fy =
+      prior?.fy != null
+        ? clampToBounds(prior.fy, INSET, height - INSET)
+        : null;
     return {
       ...node,
-      x: prior?.x ?? seeded.x,
-      y: prior?.y ?? seeded.y,
+      x: fx ?? x,
+      y: fy ?? y,
       vx: 0,
       vy: 0,
-      fx: prior?.fx ?? null,
-      fy: prior?.fy ?? null,
+      fx,
+      fy,
     };
   });
 
@@ -344,9 +381,21 @@ export function createRelationshipGraphSimulation(
       alpha = Math.max(alpha, Math.min(1, nextAlpha));
     },
     setSize(nextWidth, nextHeight) {
-      width = Math.max(1, nextWidth);
-      height = Math.max(1, nextHeight);
+      const nw = Math.max(1, nextWidth);
+      const nh = Math.max(1, nextHeight);
+      const sx = nw / width;
+      const sy = nh / height;
+      width = nw;
+      height = nh;
       for (const node of sim) {
+        node.x *= sx;
+        node.y *= sy;
+        if (node.fx != null) {
+          node.fx *= sx;
+        }
+        if (node.fy != null) {
+          node.fy *= sy;
+        }
         if (node.fx != null && node.fy != null) {
           node.fx = clampToBounds(node.fx, INSET, width - INSET);
           node.fy = clampToBounds(node.fy, INSET, height - INSET);

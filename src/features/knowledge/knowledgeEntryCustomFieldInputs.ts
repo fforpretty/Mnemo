@@ -59,15 +59,16 @@ export function applyCustomFieldDraftValue(
   return next;
 }
 
-/** Whether the Custom Fields panel should render editable controls. */
+/** Whether the fields panel should render editable controls. */
 export function shouldShowCustomFieldsPanel(
   fields: readonly KnowledgeField[],
   options: {
     customFieldsBlocked: boolean;
-    typeIsBuiltin: boolean;
+    /** Kept for call-site compatibility; builtins may show seeded schema fields. */
+    typeIsBuiltin?: boolean;
   },
 ): boolean {
-  if (options.customFieldsBlocked || options.typeIsBuiltin) {
+  if (options.customFieldsBlocked) {
     return false;
   }
   return fields.length > 0;

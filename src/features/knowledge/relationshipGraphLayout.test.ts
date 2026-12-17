@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseGraphNodeId } from "../../types/relationshipGraph";
 import {
   buildLaidOutEdges,
+  computeGraphWorldSize,
   createRelationshipGraphSimulation,
   layoutRelationshipGraph,
 } from "./relationshipGraphLayout";
@@ -29,6 +30,29 @@ const sampleEdges = [
   },
 ];
 
+describe("computeGraphWorldSize", () => {
+  it("keeps small graphs at viewport size", () => {
+    expect(computeGraphWorldSize(3, 360, 320)).toEqual({
+      width: 360,
+      height: 320,
+    });
+    expect(computeGraphWorldSize(12, 360, 320)).toEqual({
+      width: 360,
+      height: 320,
+    });
+  });
+
+  it("grows the world for denser graphs", () => {
+    const small = computeGraphWorldSize(12, 360, 320);
+    const large = computeGraphWorldSize(48, 360, 320);
+    expect(large.width).toBeGreaterThan(small.width);
+    expect(large.height).toBeGreaterThan(small.height);
+    expect(large.width / small.width).toBeCloseTo(2, 1);
+    expect(large.width / 360).toBeCloseTo(large.height / 320, 5);
+    expect(large.width / 360).toBeLessThanOrEqual(8);
+  });
+});
+
 describe("layoutRelationshipGraph", () => {
   it("places linked nodes inside the viewport", () => {
     const layout = layoutRelationshipGraph(sampleNodes, sampleEdges, {
@@ -50,6 +74,35 @@ describe("layoutRelationshipGraph", () => {
     const layout = layoutRelationshipGraph([], []);
     expect(layout.nodes).toEqual([]);
     expect(layout.edges).toEqual([]);
+  });
+
+  it("keeps many nodes spread across a larger world", () => {
+    const nodes = Array.from({ length: 40 }, (_, i) => ({
+      id: `knowledge_entry:${i}`,
+      kind: "knowledge_entry" as const,
+      label: `N${i}`,
+    }));
+    const edges = Array.from({ length: 39 }, (_, i) => ({
+      id: `e${i}`,
+      source_id: `knowledge_entry:${i}`,
+      target_id: `knowledge_entry:${i + 1}`,
+      relationship_type: "related_to",
+      status: "formal" as const,
+    }));
+    const viewport = { width: 360, height: 320 };
+    const world = computeGraphWorldSize(nodes.length, viewport.width, viewport.height);
+    expect(world.width).toBeGreaterThan(viewport.width);
+    const layout = layoutRelationshipGraph(nodes, edges, {
+      width: world.width,
+      height: world.height,
+      iterations: 60,
+    });
+    expect(layout.width).toBe(world.width);
+    expect(layout.height).toBe(world.height);
+    const xs = layout.nodes.map((n) => n.x);
+    const ys = layout.nodes.map((n) => n.y);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(viewport.width * 0.6);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(viewport.height * 0.45);
   });
 });
 

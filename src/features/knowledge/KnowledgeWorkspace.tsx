@@ -1883,7 +1883,7 @@ export function KnowledgeWorkspace({
   const entryTypeIsBuiltin = entryType?.is_builtin ?? false;
 
   const customFieldDefinitions = useMemo((): KnowledgeField[] => {
-    if (!entryType || entryType.is_builtin || customFieldsBlockedReason) {
+    if (!entryType || customFieldsBlockedReason) {
       return [];
     }
     const parsed = parseKnowledgeSchema(entryType.schema);

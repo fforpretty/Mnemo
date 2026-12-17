@@ -682,6 +682,37 @@ export const enUS = {
   "knowledge.builtin.worldRule": "World Rule",
   "knowledge.builtin.suffix": " (built-in)",
 
+  "knowledge.builtinField.aliases": "Aliases",
+  "knowledge.builtinField.age": "Age",
+  "knowledge.builtinField.occupation": "Occupation",
+  "knowledge.builtinField.affiliation": "Affiliation",
+  "knowledge.builtinField.appearance": "Appearance",
+  "knowledge.builtinField.personality": "Personality",
+  "knowledge.builtinField.region": "Region",
+  "knowledge.builtinField.climate": "Climate",
+  "knowledge.builtinField.scale": "Scale",
+  "knowledge.builtinField.landmarks": "Landmarks",
+  "knowledge.builtinField.atmosphere": "Atmosphere",
+  "knowledge.builtinField.when": "When",
+  "knowledge.builtinField.where": "Where",
+  "knowledge.builtinField.participants": "Participants",
+  "knowledge.builtinField.outcome": "Outcome",
+  "knowledge.builtinField.ongoing": "Ongoing",
+  "knowledge.builtinField.owner": "Owner",
+  "knowledge.builtinField.origin": "Origin",
+  "knowledge.builtinField.material": "Material",
+  "knowledge.builtinField.powers": "Powers / use",
+  "knowledge.builtinField.status": "Status",
+  "knowledge.builtinField.leader": "Leader",
+  "knowledge.builtinField.headquarters": "Headquarters",
+  "knowledge.builtinField.purpose": "Purpose",
+  "knowledge.builtinField.membersNote": "Members",
+  "knowledge.builtinField.domain": "Domain",
+  "knowledge.builtinField.severity": "Severity",
+  "knowledge.builtinField.exceptions": "Exceptions",
+  "knowledge.builtinField.consequences": "Consequences",
+  "knowledge.builtinField.publiclyKnown": "Publicly known",
+
   "knowledge.page.note":
     "Open a project to manage its types and entries. This choice is separate from Writing.",
 
@@ -704,8 +735,6 @@ export const enUS = {
   "knowledge.graph.open": "Relationship graph",
   "knowledge.graph.title": "Relationship graph",
   "knowledge.graph.aria": "Project relationship network",
-  "knowledge.graph.hint":
-    "Hover or select a node to highlight its links. Drag to pin, double-click to release; scroll to zoom, drag empty space to pan.",
   "knowledge.graph.loading": "Loading graph…",
   "knowledge.graph.empty": "No relationships to show yet.",
   "knowledge.graph.includeSuggestions": "Show suggestions",
@@ -748,7 +777,12 @@ export const enUS = {
     "Delete type “{name}”? It has {count} entries. Entries using this type will also be deleted.",
 
   "knowledge.fields.title": "Custom fields",
+  "knowledge.fields.entryFields": "Entry fields",
   "knowledge.fields.aria": "Custom fields",
+  "knowledge.fields.entryFieldsAria": "Entry fields",
+  "knowledge.section.fieldCount": "{count} fields",
+  "knowledge.section.tagCount": "{count}",
+  "knowledge.section.relationshipCount": "{count}",
   "knowledge.fields.add": "Add field",
   "knowledge.fields.note":
     "Only entries of this custom type use these fields. Deleting a field here does not erase existing entry values.",
@@ -794,7 +828,7 @@ export const enUS = {
   "knowledge.entries.unsaved": "Unsaved changes",
   "knowledge.entries.saved": "Saved",
   "knowledge.entries.summary": "Summary",
-  "knowledge.entries.content": "Content (Markdown)",
+  "knowledge.entries.content": "Content",
   "knowledge.entries.customFieldsBlocked":
     "Custom fields cannot be saved safely: {reason} Saving is disabled so the stored JSON is not overwritten.",
   "knowledge.entries.unsafeSave":

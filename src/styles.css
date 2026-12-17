@@ -3057,116 +3057,100 @@ body.is-tree-reordering * {
   padding-bottom: var(--space-xl);
 }
 
-.knowledge-entry-detail--split {
+.knowledge-entry-detail--sections {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 0;
+  gap: var(--space-sm);
   min-height: 0;
-  overflow: hidden;
-  padding-bottom: 0;
+  overflow: auto;
+  padding-bottom: var(--space-md);
 }
 
-.knowledge-entry-body,
-.knowledge-entry-tags,
-.knowledge-entry-relationships {
+.knowledge-entry-detail__stack {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  width: 100%;
+  gap: var(--space-sm);
   min-width: 0;
-  overflow: auto;
-  box-sizing: border-box;
 }
 
-.knowledge-entry-body,
-.knowledge-entry-tags {
-  flex: 0 0 auto;
-  height: var(--knowledge-pane-height, 140px);
+.knowledge-entry-identity {
+  gap: 0.55rem;
+  padding-bottom: var(--space-xs);
 }
 
-.knowledge-entry-body {
-  min-height: 160px;
-  padding-bottom: var(--space-sm);
+.knowledge-entry-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--color-border) 88%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-editor) 70%, transparent);
+  padding: 0.35rem 0.55rem 0.55rem;
 }
 
-.knowledge-entry-tags {
-  min-height: 96px;
-  padding-top: var(--space-sm);
+.knowledge-entry-section__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.35rem;
+  width: 100%;
+  margin: 0;
+  padding: 0.28rem 0.15rem;
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
 }
 
-/* Fill leftover column height; scroll only when content truly overflows. */
-.knowledge-entry-relationships {
-  flex: 1 1 auto;
-  min-height: 8rem;
-  height: auto;
-  padding-top: var(--space-sm);
-  padding-bottom: var(--space-sm);
+.knowledge-entry-section__toggle:hover {
+  color: var(--color-cta);
+}
+
+.knowledge-entry-section__toggle:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-cta) 55%, transparent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.knowledge-entry-section__meta {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+
+.knowledge-entry-section__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-width: 0;
+  padding: 0.15rem 0.1rem 0.25rem;
 }
 
 .knowledge-entry-body__content-field {
-  flex: 1 1 auto;
-  min-height: 0;
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
 
 .knowledge-entry-detail__content {
   display: block;
   width: 100%;
-  flex: 1 1 auto;
-  min-height: 8rem;
+  min-height: 12rem;
+  max-height: min(48vh, 28rem);
   font-family: var(--font-mono);
   font-size: 0.88rem;
   line-height: 1.6;
-  resize: none;
+  resize: vertical;
+  overflow: auto;
 }
 
-.knowledge-entry-custom-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  width: 100%;
-  min-width: 0;
-  padding-top: var(--space-md);
-  border-top: 1px solid var(--color-border);
-}
-
-.knowledge-entry-meta-split__handle {
-  flex: 0 0 8px;
-  height: 8px;
-  margin: 0.1rem 0;
-  cursor: row-resize;
-  touch-action: none;
-  position: relative;
-  border-radius: var(--radius-pill);
-  border-top: 1px solid var(--color-border);
-}
-
-.knowledge-entry-meta-split__handle::after {
-  content: "";
-  position: absolute;
-  left: 18%;
-  right: 18%;
-  top: 3px;
-  height: 2px;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  transition: background var(--motion-fast) var(--ease-standard);
-}
-
-.knowledge-entry-meta-split__handle:hover::after,
-.knowledge-entry-meta-split__handle:focus-visible::after {
-  background: var(--color-cta);
-}
-
-body.is-resizing-meta-split {
-  cursor: row-resize;
-  user-select: none;
-}
-
-.knowledge-entry-custom-fields__header,
-.knowledge-entry-tags__header,
 .knowledge-entry-relationships__header {
   display: flex;
   align-items: center;
@@ -3412,14 +3396,6 @@ body.is-resizing-meta-split {
   gap: 0.45rem;
   color: var(--text-muted);
   font-size: 0.76rem;
-}
-
-.relationship-graph-panel__hint {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 0.78rem;
-  line-height: 1.4;
-  flex: 0 0 auto;
 }
 
 .relationship-graph-panel__empty {

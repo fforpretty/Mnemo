@@ -27,5 +27,6 @@ export {
   BUILTIN_KNOWLEDGE_TYPE_IDS,
   BUILTIN_KNOWLEDGE_TYPE_ID_LIST,
   isBuiltinKnowledgeTypeId,
+  knowledgeFieldDisplayLabel,
   knowledgeTypeDisplayName,
 } from "./builtins";

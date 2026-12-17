@@ -60,6 +60,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0012_relationship_suggestions",
         include_str!("../migrations/0012_relationship_suggestions.sql"),
     ),
+    (
+        "0013_builtin_knowledge_schemas",
+        include_str!("../migrations/0013_builtin_knowledge_schemas.sql"),
+    ),
 ];
 
 /// Known migration version ids in apply order (derived from [`MIGRATIONS`], not a second list).

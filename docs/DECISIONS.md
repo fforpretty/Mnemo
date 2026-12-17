@@ -162,18 +162,19 @@ This file records choices that other documents depend on. Update it when a decis
 
 Scope:
 
-- Only **custom** knowledge types (`is_builtin = false`) may define and edit a field schema. Built-in types stay global and read-only per ADR-005; users cannot configure their `schema`.
+- Only **custom** knowledge types (`is_builtin = false`) may **define and edit** a field schema. Built-in types stay global and read-only per ADR-005; users cannot configure their `schema`.
+- **Clarification:** The product **may seed** non-empty `schema.fields` on built-in types (migration). Seeding is not the same as letting users edit built-in schemas. Entry UIs may show and edit `custom_fields` values for those seeded keys.
 - Allowed field types: `text`, `textarea`, `number`, `boolean` only.
-- No new database tables, no new migration, no new Tauri commands. Reuse create/update knowledge-type and knowledge-entry commands.
+- Reuse create/update knowledge-type and knowledge-entry commands for writes. Schema column shape is unchanged.
 - `schema` JSON shape: root object with a `fields` array of `{ key, label, type }`. Empty schema is `{"fields": []}`; legacy `{}` means no custom fields.
 - `custom_fields` is a JSON object keyed by field `key`. Missing keys mean unset (do not invent defaults).
 - Entry save **merges**: values for keys in the current schema come from the form; keys outside the current schema are retained. Deleting a schema field does **not** delete the corresponding `custom_fields` key. Renaming `label` does not change `key`. Changing `type` does not auto-convert or delete stored values.
 - UI must not drop undisplayed orphan keys on save. JSON parse failure must not silently rewrite storage to `{}`.
 - Archived projects remain read-only for schema and entry edits.
 
-**Why:** PRD/ROADMAP call for custom fields without requiring a full form engine. Passthrough-only leaves no user-visible value; a four-type schema on custom types matches worldbuilding needs while preserving ADR-005 and existing columns.
+**Why:** PRD/ROADMAP call for custom fields without requiring a full form engine. Passthrough-only leaves no user-visible value; a four-type schema on custom types matches worldbuilding needs while preserving ADR-005 and existing columns. Seeded built-in fields give useful structure on Character/Location/etc. without opening built-in type editing.
 
-**Not decided here:** Required fields, default values, field dependencies, grouping, select/date/rich-text types, orphan-key purge UI, or seeding non-empty schemas on built-in types.
+**Not decided here:** Required fields, default values, field dependencies, grouping, select/date/rich-text types, or orphan-key purge UI.
 
 ---
 

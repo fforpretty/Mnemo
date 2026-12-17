@@ -126,12 +126,12 @@ Word-count and progress dashboards are **not** finished product features yet.
 
 ## 4. Knowledge
 
-### Built-in types (English names)
+### Built-in types
 
-Built-in types are global and read-only. The UI shows these **English** names:
+Built-in types are global and read-only (you cannot rename them or change their field list). Names are localized in the UI (for example Character / 角色).
 
-| Name | Role (from seed description) |
-|------|------------------------------|
+| Name | Role |
+|------|------|
 | **Character** | People in the story |
 | **Location** | Places |
 | **Event** | Events |
@@ -139,12 +139,12 @@ Built-in types are global and read-only. The UI shows these **English** names:
 | **Organization** | Groups and factions |
 | **World Rule** | Rules of the fictional world |
 
-There is no separate Chinese label layer for these names in the UI today.
+Each built-in type has seeded **entry fields** (aliases, occupation, landmarks, and so on) in addition to name and a long-form summary. You can fill those fields on entries.
 
 ### Custom types, entries, tags, and relationships
 
 - **Custom knowledge types** are per project. You can define schema fields of type `text`, `textarea`, `number`, or `boolean`, then edit those values on entries of that type.
-- **Entries** belong to one project and one type (built-in or custom). Draft edits support **undo / redo** in the Knowledge workspace when available.
+- **Entries** belong to one project and one type (built-in or custom). Built-in entries expose seeded structured fields; custom entries use the fields you defined on that type. Draft edits support **undo / redo** in the Knowledge workspace when available.
 - **Tags** are per project and can be attached to knowledge entries.
 - **Relationships** can connect knowledge entries to each other and connect **chapters** with **knowledge entries**, within the same project.
 - **Destructive deletes** (types, tags, entries, relationships) open an **in-app confirmation** dialog; the delete runs only after you confirm.
@@ -166,7 +166,7 @@ There is **no** separate Search dialog in the header. Project search runs throug
 ### Fields
 
 - **Chapters:** `title`, `content`
-- **Knowledge entries:** `name`, `summary`, `content`
+- **Knowledge entries:** `name`, long-form summary (`content`; list preview derived from it)
 
 Matching is **keyword / substring** based, not semantic search.
 

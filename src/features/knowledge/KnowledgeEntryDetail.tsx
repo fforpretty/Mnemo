@@ -1,17 +1,11 @@
-import {
-  useCallback,
-  useRef,
-  useState,
-  type CSSProperties,
-  type PointerEvent as ReactPointerEvent,
-} from "react";
+import { useCallback, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
 import {
   TextEditContextMenu,
   type TextEditHistoryControls,
 } from "../../components/TextEditContextMenu";
-import { useT } from "../../i18n";
+import { knowledgeFieldDisplayLabel, useT } from "../../i18n";
 import { isImeCompositionKeyEvent } from "../workspaceSaveShortcut";
 import {
   formatCustomFieldsBlockReason,
@@ -41,84 +35,64 @@ import {
   type RelationshipRow,
 } from "./relationshipDisplay";
 
-const PANE_HEIGHTS_KEY = "opalus.knowledge.entry-pane-heights.v1";
-const DEFAULT_BODY_HEIGHT = 320;
-const DEFAULT_TAGS_HEIGHT = 140;
-const DEFAULT_RELS_HEIGHT = 240;
-const MIN_BODY_HEIGHT = 160;
-const MIN_TAGS_HEIGHT = 96;
-const MIN_RELS_HEIGHT = 96;
+const SECTION_OPEN_KEY = "opalus.knowledge.entry-sections.v1";
 
-type PaneHeights = {
-  body: number;
-  tags: number;
-  relationships: number;
+type EntrySectionId = "body" | "fields" | "tags" | "relationships";
+
+type SectionOpenState = Record<EntrySectionId, boolean>;
+
+const DEFAULT_SECTION_OPEN: SectionOpenState = {
+  body: true,
+  fields: true,
+  tags: false,
+  relationships: true,
 };
 
-function readPaneHeights(): PaneHeights {
+function readSectionOpen(): SectionOpenState {
   try {
-    const raw = localStorage.getItem(PANE_HEIGHTS_KEY);
+    const raw = localStorage.getItem(SECTION_OPEN_KEY);
     if (!raw) {
-      return {
-        body: DEFAULT_BODY_HEIGHT,
-        tags: DEFAULT_TAGS_HEIGHT,
-        relationships: DEFAULT_RELS_HEIGHT,
-      };
+      return { ...DEFAULT_SECTION_OPEN };
     }
-    const parsed = JSON.parse(raw) as Partial<PaneHeights>;
+    const parsed = JSON.parse(raw) as Partial<SectionOpenState>;
     return {
-      body: clampPaneHeight(
-        typeof parsed.body === "number" ? parsed.body : DEFAULT_BODY_HEIGHT,
-        MIN_BODY_HEIGHT,
-      ),
-      tags: clampPaneHeight(
-        typeof parsed.tags === "number" ? parsed.tags : DEFAULT_TAGS_HEIGHT,
-        MIN_TAGS_HEIGHT,
-      ),
-      relationships: clampPaneHeight(
-        typeof parsed.relationships === "number"
+      body:
+        typeof parsed.body === "boolean"
+          ? parsed.body
+          : DEFAULT_SECTION_OPEN.body,
+      fields:
+        typeof parsed.fields === "boolean"
+          ? parsed.fields
+          : DEFAULT_SECTION_OPEN.fields,
+      tags:
+        typeof parsed.tags === "boolean"
+          ? parsed.tags
+          : DEFAULT_SECTION_OPEN.tags,
+      relationships:
+        typeof parsed.relationships === "boolean"
           ? parsed.relationships
-          : DEFAULT_RELS_HEIGHT,
-        MIN_RELS_HEIGHT,
-      ),
+          : DEFAULT_SECTION_OPEN.relationships,
     };
   } catch {
-    return {
-      body: DEFAULT_BODY_HEIGHT,
-      tags: DEFAULT_TAGS_HEIGHT,
-      relationships: DEFAULT_RELS_HEIGHT,
-    };
+    return { ...DEFAULT_SECTION_OPEN };
   }
 }
 
-function clampPaneHeight(value: number, min: number): number {
-  if (!Number.isFinite(value)) {
-    return min;
-  }
-  return Math.max(min, value);
-}
-
-function persistPaneHeights(next: PaneHeights): void {
+function persistSectionOpen(next: SectionOpenState): void {
   try {
-    localStorage.setItem(PANE_HEIGHTS_KEY, JSON.stringify(next));
+    localStorage.setItem(SECTION_OPEN_KEY, JSON.stringify(next));
   } catch {
     // Ignore quota / private-mode failures.
   }
 }
 
-function redistributePair(
-  first: number,
-  second: number,
-  delta: number,
-  minFirst: number,
-  minSecond: number,
-): { first: number; second: number } {
-  const total = first + second;
-  const nextFirst = Math.min(
-    total - minSecond,
-    Math.max(minFirst, first + delta),
-  );
-  return { first: nextFirst, second: total - nextFirst };
+/** Keep list-card summary in sync after the dedicated summary field was removed. */
+function summaryPreviewFromContent(content: string): string {
+  const trimmed = content.trim().replace(/\s+/g, " ");
+  if (!trimmed) {
+    return "";
+  }
+  return trimmed.length > 120 ? `${trimmed.slice(0, 120)}…` : trimmed;
 }
 
 export type KnowledgeEntryDraft = {
@@ -390,129 +364,17 @@ export function KnowledgeEntryDetail({
     customFieldsBlocked,
     typeIsBuiltin: entryTypeIsBuiltin,
   });
-  const [paneHeights, setPaneHeights] = useState<PaneHeights>(() =>
-    readPaneHeights(),
-  );
-  const paneDragRef = useRef<{
-    side: "body-tags" | "tags-rels";
-    startY: number;
-    startBody: number;
-    startTags: number;
-    startRels: number;
-  } | null>(null);
-
-  const commitPaneHeights = useCallback(
-    (next: PaneHeights, shouldPersist: boolean) => {
-      setPaneHeights(next);
-      if (shouldPersist) {
-        persistPaneHeights(next);
-      }
-    },
-    [],
+  const [sectionOpen, setSectionOpen] = useState<SectionOpenState>(() =>
+    readSectionOpen(),
   );
 
-  function onPaneHandlePointerDown(
-    side: "body-tags" | "tags-rels",
-    event: ReactPointerEvent<HTMLDivElement>,
-  ) {
-    if (event.button !== 0) {
-      return;
-    }
-    event.preventDefault();
-    paneDragRef.current = {
-      side,
-      startY: event.clientY,
-      startBody: paneHeights.body,
-      startTags: paneHeights.tags,
-      startRels: paneHeights.relationships,
-    };
-    event.currentTarget.setPointerCapture(event.pointerId);
-    document.body.classList.add("is-resizing-meta-split");
-  }
-
-  function onPaneHandlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
-    const drag = paneDragRef.current;
-    if (!drag) {
-      return;
-    }
-    const delta = event.clientY - drag.startY;
-    if (drag.side === "body-tags") {
-      const pair = redistributePair(
-        drag.startBody,
-        drag.startTags,
-        delta,
-        MIN_BODY_HEIGHT,
-        MIN_TAGS_HEIGHT,
-      );
-      commitPaneHeights(
-        {
-          body: pair.first,
-          tags: pair.second,
-          relationships: drag.startRels,
-        },
-        false,
-      );
-      return;
-    }
-    // Relationships fills leftover space; this handle only resizes tags.
-    commitPaneHeights(
-      {
-        body: drag.startBody,
-        tags: clampPaneHeight(drag.startTags + delta, MIN_TAGS_HEIGHT),
-        relationships: drag.startRels,
-      },
-      false,
-    );
-  }
-
-  function onPaneHandlePointerUp(event: ReactPointerEvent<HTMLDivElement>) {
-    if (!paneDragRef.current) {
-      return;
-    }
-    paneDragRef.current = null;
-    document.body.classList.remove("is-resizing-meta-split");
-    try {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    } catch {
-      // Capture may already be released.
-    }
-    setPaneHeights((prev) => {
-      persistPaneHeights(prev);
-      return prev;
+  const toggleSection = useCallback((id: EntrySectionId) => {
+    setSectionOpen((prev) => {
+      const next = { ...prev, [id]: !prev[id] };
+      persistSectionOpen(next);
+      return next;
     });
-  }
-
-  function nudgePanePair(
-    side: "body-tags" | "tags-rels",
-    delta: number,
-  ): void {
-    if (side === "body-tags") {
-      const pair = redistributePair(
-        paneHeights.body,
-        paneHeights.tags,
-        delta,
-        MIN_BODY_HEIGHT,
-        MIN_TAGS_HEIGHT,
-      );
-      commitPaneHeights(
-        {
-          body: pair.first,
-          tags: pair.second,
-          relationships: paneHeights.relationships,
-        },
-        true,
-      );
-      return;
-    }
-    commitPaneHeights(
-      {
-        body: paneHeights.body,
-        tags: clampPaneHeight(paneHeights.tags + delta, MIN_TAGS_HEIGHT),
-        relationships: paneHeights.relationships,
-      },
-      true,
-    );
-  }
+  }, []);
 
   function patchCustomField(key: string, value: unknown) {
     if (!draft) {
@@ -592,489 +454,523 @@ export function KnowledgeEntryDetail({
       ) : null}
 
       {hasSelection && draft && !loading ? (
-        <div className="knowledge-entry-detail knowledge-entry-detail--split">
+        <div className="knowledge-entry-detail knowledge-entry-detail--sections">
           <TextEditContextMenu
             forceReadOnly={fieldsLocked}
             getHistory={getEditHistory}
           >
             {({ onContextMenu }) => (
-          <div
-            className="form-stack knowledge-entry-body"
-            style={
-              {
-                "--knowledge-pane-height": `${paneHeights.body}px`,
-              } as CSSProperties
-            }
-            onContextMenu={onContextMenu}
-            onKeyDown={(event) => {
-              if (fieldsLocked || isImeCompositionKeyEvent(event as never)) {
-                return;
-              }
-              const mod = event.ctrlKey || event.metaKey;
-              if (!mod || event.altKey) {
-                return;
-              }
-              const history = getEditHistory?.();
-              if (!history) {
-                return;
-              }
-              const key = event.key.toLowerCase();
-              if (key === "z" && !event.shiftKey) {
-                event.preventDefault();
-                if (history.canUndo) {
-                  history.undo();
-                }
-                return;
-              }
-              if (key === "y" || (key === "z" && event.shiftKey)) {
-                event.preventDefault();
-                if (history.canRedo) {
-                  history.redo();
-                }
-              }
-            }}
-          >
-          <label className="field">
-            <span>{t("common.name")}</span>
-            <input
-              value={draft.name}
-              disabled={fieldsLocked}
-              onChange={(event) => onChange({ name: event.target.value })}
-            />
-          </label>
-          <label className="field">
-            <span>{t("knowledge.entries.summary")}</span>
-            <input
-              value={draft.summary}
-              disabled={fieldsLocked}
-              onChange={(event) => onChange({ summary: event.target.value })}
-            />
-          </label>
-
-          <label className="field knowledge-entry-body__content-field">
-            <span>{t("knowledge.entries.content")}</span>
-            <textarea
-              className="knowledge-entry-detail__content"
-              value={draft.content}
-              disabled={fieldsLocked}
-              onChange={(event) => onChange({ content: event.target.value })}
-            />
-          </label>
-
-          {showCustomFields ? (
-            <div
-              className="knowledge-entry-custom-fields"
-              aria-label={t("knowledge.fields.aria")}
-            >
-              <div className="knowledge-entry-custom-fields__header">
-                <span className="field__label">
-                  {t("knowledge.fields.title")}
-                </span>
-              </div>
-              <div className="form-stack knowledge-entry-custom-fields__body">
-                {customFieldDefinitions.map((field) => {
-                  const value = draft.customFieldsDraft[field.key];
-                  if (field.type === "textarea") {
-                    return (
-                      <label key={field.key} className="field">
-                        <span>{field.label}</span>
-                        <textarea
-                          value={textDraftToInputValue(value)}
-                          disabled={customFieldsLocked}
-                          rows={3}
-                          onChange={(event) =>
-                            patchCustomField(
-                              field.key,
-                              textInputToDraftValue(event.target.value),
-                            )
-                          }
-                        />
-                      </label>
-                    );
+              <div
+                className="knowledge-entry-detail__stack"
+                onContextMenu={onContextMenu}
+                onKeyDown={(event) => {
+                  if (fieldsLocked || isImeCompositionKeyEvent(event as never)) {
+                    return;
                   }
-                  if (field.type === "number") {
-                    return (
-                      <label key={field.key} className="field">
-                        <span>{field.label}</span>
-                        <input
-                          type="number"
-                          value={numberDraftToInputValue(value)}
-                          disabled={customFieldsLocked}
+                  const mod = event.ctrlKey || event.metaKey;
+                  if (!mod || event.altKey) {
+                    return;
+                  }
+                  const history = getEditHistory?.();
+                  if (!history) {
+                    return;
+                  }
+                  const key = event.key.toLowerCase();
+                  if (key === "z" && !event.shiftKey) {
+                    event.preventDefault();
+                    if (history.canUndo) {
+                      history.undo();
+                    }
+                    return;
+                  }
+                  if (key === "y" || (key === "z" && event.shiftKey)) {
+                    event.preventDefault();
+                    if (history.canRedo) {
+                      history.redo();
+                    }
+                  }
+                }}
+              >
+                <div className="form-stack knowledge-entry-identity">
+                  <label className="field">
+                    <span>{t("common.name")}</span>
+                    <input
+                      value={draft.name}
+                      disabled={fieldsLocked}
+                      onChange={(event) =>
+                        onChange({ name: event.target.value })
+                      }
+                    />
+                  </label>
+                </div>
+
+                <section className="knowledge-entry-section">
+                  <button
+                    type="button"
+                    className="knowledge-entry-section__toggle"
+                    aria-expanded={sectionOpen.body}
+                    onClick={() => toggleSection("body")}
+                  >
+                    <Icon
+                      name={sectionOpen.body ? "chevronDown" : "chevronRight"}
+                      size={14}
+                    />
+                    <span>{t("knowledge.entries.summary")}</span>
+                  </button>
+                  {sectionOpen.body ? (
+                    <div className="knowledge-entry-section__body">
+                      <label className="field knowledge-entry-body__content-field">
+                        <span className="visually-hidden">
+                          {t("knowledge.entries.summary")}
+                        </span>
+                        <textarea
+                          className="knowledge-entry-detail__content"
+                          value={draft.content}
+                          disabled={fieldsLocked}
                           onChange={(event) => {
-                            const next = numberInputToDraftValue(
-                              event.target.value,
-                            );
-                            if (next === null) {
-                              return;
-                            }
-                            patchCustomField(field.key, next);
+                            const content = event.target.value;
+                            onChange({
+                              content,
+                              summary: summaryPreviewFromContent(content),
+                            });
                           }}
                         />
                       </label>
-                    );
-                  }
-                  if (field.type === "boolean") {
-                    return (
-                      <label
-                        key={field.key}
-                        className="field field--checkbox"
-                      >
-                        <span>{field.label}</span>
-                        <input
-                          type="checkbox"
-                          checked={booleanDraftToChecked(value)}
-                          disabled={customFieldsLocked}
-                          onChange={(event) =>
-                            patchCustomField(field.key, event.target.checked)
-                          }
-                        />
-                      </label>
-                    );
-                  }
-                  return (
-                    <label key={field.key} className="field">
-                      <span>{field.label}</span>
-                      <input
-                        type="text"
-                        value={textDraftToInputValue(value)}
-                        disabled={customFieldsLocked}
-                        onChange={(event) =>
-                          patchCustomField(
-                            field.key,
-                            textInputToDraftValue(event.target.value),
-                          )
+                    </div>
+                  ) : null}
+                </section>
+
+                {showCustomFields ? (
+                  <section
+                    className="knowledge-entry-section"
+                    aria-label={
+                      entryTypeIsBuiltin
+                        ? t("knowledge.fields.entryFieldsAria")
+                        : t("knowledge.fields.aria")
+                    }
+                  >
+                    <button
+                      type="button"
+                      className="knowledge-entry-section__toggle"
+                      aria-expanded={sectionOpen.fields}
+                      onClick={() => toggleSection("fields")}
+                    >
+                      <Icon
+                        name={
+                          sectionOpen.fields ? "chevronDown" : "chevronRight"
                         }
+                        size={14}
                       />
-                    </label>
-                  );
-                })}
+                      <span>
+                        {entryTypeIsBuiltin
+                          ? t("knowledge.fields.entryFields")
+                          : t("knowledge.fields.title")}
+                      </span>
+                      <span className="knowledge-entry-section__meta">
+                        {t("knowledge.section.fieldCount", {
+                          count: customFieldDefinitions.length,
+                        })}
+                      </span>
+                    </button>
+                    {sectionOpen.fields ? (
+                      <div className="form-stack knowledge-entry-section__body knowledge-entry-custom-fields__body">
+                        {customFieldDefinitions.map((field) => {
+                          const value = draft.customFieldsDraft[field.key];
+                          const fieldLabel = knowledgeFieldDisplayLabel(field);
+                          if (field.type === "textarea") {
+                            return (
+                              <label key={field.key} className="field">
+                                <span>{fieldLabel}</span>
+                                <textarea
+                                  value={textDraftToInputValue(value)}
+                                  disabled={customFieldsLocked}
+                                  rows={3}
+                                  onChange={(event) =>
+                                    patchCustomField(
+                                      field.key,
+                                      textInputToDraftValue(event.target.value),
+                                    )
+                                  }
+                                />
+                              </label>
+                            );
+                          }
+                          if (field.type === "number") {
+                            return (
+                              <label key={field.key} className="field">
+                                <span>{fieldLabel}</span>
+                                <input
+                                  type="number"
+                                  value={numberDraftToInputValue(value)}
+                                  disabled={customFieldsLocked}
+                                  onChange={(event) => {
+                                    const next = numberInputToDraftValue(
+                                      event.target.value,
+                                    );
+                                    if (next === null) {
+                                      return;
+                                    }
+                                    patchCustomField(field.key, next);
+                                  }}
+                                />
+                              </label>
+                            );
+                          }
+                          if (field.type === "boolean") {
+                            return (
+                              <label
+                                key={field.key}
+                                className="field field--checkbox"
+                              >
+                                <span>{fieldLabel}</span>
+                                <input
+                                  type="checkbox"
+                                  checked={booleanDraftToChecked(value)}
+                                  disabled={customFieldsLocked}
+                                  onChange={(event) =>
+                                    patchCustomField(
+                                      field.key,
+                                      event.target.checked,
+                                    )
+                                  }
+                                />
+                              </label>
+                            );
+                          }
+                          return (
+                            <label key={field.key} className="field">
+                              <span>{fieldLabel}</span>
+                              <input
+                                type="text"
+                                value={textDraftToInputValue(value)}
+                                disabled={customFieldsLocked}
+                                onChange={(event) =>
+                                  patchCustomField(
+                                    field.key,
+                                    textInputToDraftValue(event.target.value),
+                                  )
+                                }
+                              />
+                            </label>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </section>
+                ) : null}
               </div>
-            </div>
-          ) : null}
-          </div>
             )}
           </TextEditContextMenu>
 
-          <div
-            className="knowledge-entry-meta-split__handle"
-            role="separator"
-            aria-orientation="horizontal"
-            aria-label={t("knowledge.split.resizeBodyTags")}
-            tabIndex={0}
-            onPointerDown={(event) =>
-              onPaneHandlePointerDown("body-tags", event)
-            }
-            onPointerMove={onPaneHandlePointerMove}
-            onPointerUp={onPaneHandlePointerUp}
-            onPointerCancel={onPaneHandlePointerUp}
-            onKeyDown={(event) => {
-              if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-                event.preventDefault();
-                nudgePanePair(
-                  "body-tags",
-                  event.key === "ArrowDown" ? 16 : -16,
-                );
-              }
-            }}
-          />
-
-          <div
-            className="knowledge-entry-tags"
+          <section
+            className="knowledge-entry-section"
             aria-label={t("knowledge.tags.onEntry.aria")}
-            style={
-              {
-                "--knowledge-pane-height": `${paneHeights.tags}px`,
-              } as CSSProperties
-            }
           >
-            <div className="knowledge-entry-tags__header">
-              <span className="field__label">{t("knowledge.tags.title")}</span>
-            </div>
-
-            {entryTagsLoading ? (
-              <p className="status">{t("knowledge.tags.loading")}</p>
-            ) : null}
-            {entryTagsError ? (
-              <p className="status status--error">{entryTagsError}</p>
-            ) : null}
-
-            {!entryTagsLoading && entryTags.length === 0 ? (
-              <p className="tree-empty">{t("knowledge.tags.onEntry.empty")}</p>
-            ) : null}
-
-            {!entryTagsLoading && entryTags.length > 0 ? (
-              <ul className="knowledge-entry-tags__chips">
-                {entryTags.map((tag) => (
-                  <li key={tag.id} className="knowledge-entry-tags__chip">
-                    <span>{tag.name}</span>
-                    {projectWritable ? (
-                      <button
-                        type="button"
-                        className="icon-button icon-button--sm"
-                        title={t("knowledge.tags.remove", { name: tag.name })}
-                        aria-label={t("knowledge.tags.remove", {
-                          name: tag.name,
-                        })}
-                        disabled={tagsLocked}
-                        onClick={() => onDetachTag(tag.id)}
-                      >
-                        <Icon name="close" size={12} />
-                      </button>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-
-            {projectWritable ? (
-              <div className="knowledge-entry-tags__add">
-                <label className="field knowledge-entry-tags__add-field">
-                  <span className="visually-hidden">
-                    {t("knowledge.tags.add")}
-                  </span>
-                  <select
-                    disabled={tagsLocked || availableTags.length === 0}
-                    defaultValue=""
-                    key={entryTags.map((tag) => tag.id).join(",") || "empty"}
-                    onChange={(event) => {
-                      const tagId = event.target.value;
-                      if (!tagId) {
-                        return;
-                      }
-                      onAttachTag(tagId);
-                      event.target.value = "";
-                    }}
-                  >
-                    <option value="" disabled>
-                      {availableTags.length === 0
-                        ? t("knowledge.tags.noMore")
-                        : t("knowledge.tags.addPlaceholder")}
-                    </option>
-                    {availableTags.map((tag) => (
-                      <option key={tag.id} value={tag.id}>
-                        {tag.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            ) : null}
-          </div>
-
-          <div
-            className="knowledge-entry-meta-split__handle"
-            role="separator"
-            aria-orientation="horizontal"
-            aria-label={t("knowledge.split.resizeTagsRelationships")}
-            tabIndex={0}
-            onPointerDown={(event) =>
-              onPaneHandlePointerDown("tags-rels", event)
-            }
-            onPointerMove={onPaneHandlePointerMove}
-            onPointerUp={onPaneHandlePointerUp}
-            onPointerCancel={onPaneHandlePointerUp}
-            onKeyDown={(event) => {
-              if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-                event.preventDefault();
-                nudgePanePair(
-                  "tags-rels",
-                  event.key === "ArrowDown" ? 16 : -16,
-                );
-              }
-            }}
-          />
-
-          <div
-            className="knowledge-entry-relationships"
-            aria-label={t("knowledge.relationships.aria")}
-          >
-            <div className="knowledge-entry-relationships__header">
-              <span className="field__label">
-                {t("knowledge.relationships.title")}
-              </span>
-            </div>
-
-            {relationshipsLoading ? (
-              <p className="status">{t("knowledge.relationships.loading")}</p>
-            ) : null}
-            {relationshipsError ? (
-              <p className="status status--error">{relationshipsError}</p>
-            ) : null}
-
-            {!relationshipsLoading && relationshipRows.length === 0 ? (
-              <p className="tree-empty">
-                {t("knowledge.relationships.empty")}
-              </p>
-            ) : null}
-
-            {!relationshipsLoading && relationshipRows.length > 0 ? (
-              <ul className="knowledge-entry-relationships__list">
-                {groupRelationshipRows(relationshipRows).map((item) => {
-                  const title = displayTitleForItem(item);
-                  const entryId = displayEntryIdForItem(item);
-                  const kindLabel = displayKindForItem(item, t);
-                  const direction = displayDirectionForItem(item, t);
-                  const typeLabel = displayTypeForItem(item, t);
-                  const description = displayDescriptionForItem(item, t);
-                  const rows = rowsFromDisplayItem(item);
-                  return (
-                    <li
-                      key={item.key}
-                      className="knowledge-entry-relationships__row"
-                    >
-                      <div className="knowledge-entry-relationships__main">
-                        <p className="knowledge-entry-relationships__title">
-                          <span className="knowledge-entry-relationships__kind">
-                            {kindLabel}
-                          </span>
-                          {entryId ? (
-                            <button
-                              type="button"
-                              className="knowledge-entry-relationships__counterpart linkish"
-                              onClick={() => onOpenEntry(entryId)}
-                            >
-                              {title}
-                            </button>
-                          ) : (
-                            title
-                          )}
-                        </p>
-                        <p className="knowledge-entry-relationships__meta">
-                          <span>{direction}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>{typeLabel}</span>
-                        </p>
-                        {description ? (
-                          <p className="knowledge-entry-relationships__description">
-                            {description}
-                          </p>
-                        ) : null}
-                      </div>
-                      {projectWritable ? (
-                        <div className="knowledge-entry-relationships__actions">
-                          <button
-                            type="button"
-                            disabled={relationshipsLocked}
-                            onClick={() => onEditRelationship(rows)}
-                          >
-                            {t("common.edit")}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={relationshipsLocked}
-                            onClick={() => onDeleteRelationship(rows)}
-                          >
-                            {t("common.delete")}
-                          </button>
-                        </div>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : null}
-
-            {projectWritable ? (
-              <div className="knowledge-entry-relationships__add">
-                <button
-                  type="button"
-                  className="button--secondary"
-                  disabled={relationshipsLocked}
-                  onClick={onAddEntryRelationship}
-                >
-                  {t("knowledge.relationships.addEntry")}
-                </button>
-                <button
-                  type="button"
-                  className="button--secondary"
-                  disabled={relationshipsLocked}
-                  onClick={onAddChapterRelationship}
-                >
-                  {t("knowledge.relationships.addChapter")}
-                </button>
-              </div>
-            ) : null}
-
-            <div
-              className="knowledge-entry-suggestions"
-              aria-label={t("knowledge.suggestions.aria")}
+            <button
+              type="button"
+              className="knowledge-entry-section__toggle"
+              aria-expanded={sectionOpen.tags}
+              onClick={() => toggleSection("tags")}
             >
-              <div className="knowledge-entry-relationships__header">
-                <span className="field__label">
-                  {t("knowledge.suggestions.title")}
-                </span>
-              </div>
-              {suggestionsLoading ? (
-                <p className="status">{t("knowledge.suggestions.loading")}</p>
-              ) : null}
-              {suggestionsError ? (
-                <p className="status status--error">{suggestionsError}</p>
-              ) : null}
-              {!suggestionsLoading && suggestions.length === 0 ? (
-                <p className="tree-empty">{t("knowledge.suggestions.empty")}</p>
-              ) : null}
-              {!suggestionsLoading && suggestions.length > 0 ? (
-                <ul className="knowledge-entry-suggestions__list">
-                  {suggestions.map((suggestion) => {
-                    const counterpart = suggestionCounterpartLabel(
-                      suggestion,
-                      t("knowledge.suggestions.kind.entry"),
-                      t("knowledge.suggestions.kind.chapter"),
-                    );
-                    return (
-                      <li
-                        key={suggestion.id}
-                        className="knowledge-entry-suggestions__row"
-                      >
-                        <div className="knowledge-entry-suggestions__main">
-                          <p className="knowledge-entry-suggestions__title">
-                            <span className="knowledge-entry-suggestions__kind">
-                              {counterpart.kindLabel}
-                            </span>
-                            {counterpart.label}
-                          </p>
-                          <p className="knowledge-entry-suggestions__reason">
-                            {formatSuggestionReason(suggestion, t)}
-                          </p>
-                          <p className="knowledge-entry-suggestions__type">
-                            {localizeRelationshipType(
-                              suggestion.suggested_type,
-                              t,
-                            )}
-                          </p>
-                        </div>
+              <Icon
+                name={sectionOpen.tags ? "chevronDown" : "chevronRight"}
+                size={14}
+              />
+              <span>{t("knowledge.tags.title")}</span>
+              <span className="knowledge-entry-section__meta">
+                {t("knowledge.section.tagCount", { count: entryTags.length })}
+              </span>
+            </button>
+            {sectionOpen.tags ? (
+              <div className="knowledge-entry-section__body">
+                {entryTagsLoading ? (
+                  <p className="status">{t("knowledge.tags.loading")}</p>
+                ) : null}
+                {entryTagsError ? (
+                  <p className="status status--error">{entryTagsError}</p>
+                ) : null}
+                {!entryTagsLoading && entryTags.length === 0 ? (
+                  <p className="tree-empty">
+                    {t("knowledge.tags.onEntry.empty")}
+                  </p>
+                ) : null}
+                {!entryTagsLoading && entryTags.length > 0 ? (
+                  <ul className="knowledge-entry-tags__chips">
+                    {entryTags.map((tag) => (
+                      <li key={tag.id} className="knowledge-entry-tags__chip">
+                        <span>{tag.name}</span>
                         {projectWritable ? (
-                          <div className="knowledge-entry-suggestions__actions">
-                            <button
-                              type="button"
-                              className="button--secondary"
-                              disabled={
-                                relationshipsLocked || suggestionBusy
-                              }
-                              onClick={() => onAcceptSuggestion(suggestion.id)}
-                            >
-                              {t("knowledge.suggestions.accept")}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={
-                                relationshipsLocked || suggestionBusy
-                              }
-                              onClick={() =>
-                                onDismissSuggestion(suggestion.id)
-                              }
-                            >
-                              {t("knowledge.suggestions.dismiss")}
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            className="icon-button icon-button--sm"
+                            title={t("knowledge.tags.remove", {
+                              name: tag.name,
+                            })}
+                            aria-label={t("knowledge.tags.remove", {
+                              name: tag.name,
+                            })}
+                            disabled={tagsLocked}
+                            onClick={() => onDetachTag(tag.id)}
+                          >
+                            <Icon name="close" size={12} />
+                          </button>
                         ) : null}
                       </li>
-                    );
-                  })}
-                </ul>
-              ) : null}
-            </div>
-          </div>
+                    ))}
+                  </ul>
+                ) : null}
+                {projectWritable ? (
+                  <div className="knowledge-entry-tags__add">
+                    <label className="field knowledge-entry-tags__add-field">
+                      <span className="visually-hidden">
+                        {t("knowledge.tags.add")}
+                      </span>
+                      <select
+                        disabled={tagsLocked || availableTags.length === 0}
+                        defaultValue=""
+                        key={
+                          entryTags.map((tag) => tag.id).join(",") || "empty"
+                        }
+                        onChange={(event) => {
+                          const tagId = event.target.value;
+                          if (!tagId) {
+                            return;
+                          }
+                          onAttachTag(tagId);
+                          event.target.value = "";
+                        }}
+                      >
+                        <option value="" disabled>
+                          {availableTags.length === 0
+                            ? t("knowledge.tags.noMore")
+                            : t("knowledge.tags.addPlaceholder")}
+                        </option>
+                        {availableTags.map((tag) => (
+                          <option key={tag.id} value={tag.id}>
+                            {tag.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </section>
+
+          <section
+            className="knowledge-entry-section"
+            aria-label={t("knowledge.relationships.aria")}
+          >
+            <button
+              type="button"
+              className="knowledge-entry-section__toggle"
+              aria-expanded={sectionOpen.relationships}
+              onClick={() => toggleSection("relationships")}
+            >
+              <Icon
+                name={
+                  sectionOpen.relationships ? "chevronDown" : "chevronRight"
+                }
+                size={14}
+              />
+              <span>{t("knowledge.relationships.title")}</span>
+              <span className="knowledge-entry-section__meta">
+                {t("knowledge.section.relationshipCount", {
+                  count: relationshipRows.length,
+                })}
+              </span>
+            </button>
+            {sectionOpen.relationships ? (
+              <div className="knowledge-entry-section__body">
+                {relationshipsLoading ? (
+                  <p className="status">
+                    {t("knowledge.relationships.loading")}
+                  </p>
+                ) : null}
+                {relationshipsError ? (
+                  <p className="status status--error">{relationshipsError}</p>
+                ) : null}
+                {!relationshipsLoading && relationshipRows.length === 0 ? (
+                  <p className="tree-empty">
+                    {t("knowledge.relationships.empty")}
+                  </p>
+                ) : null}
+                {!relationshipsLoading && relationshipRows.length > 0 ? (
+                  <ul className="knowledge-entry-relationships__list">
+                    {groupRelationshipRows(relationshipRows).map((item) => {
+                      const title = displayTitleForItem(item);
+                      const entryId = displayEntryIdForItem(item);
+                      const kindLabel = displayKindForItem(item, t);
+                      const direction = displayDirectionForItem(item, t);
+                      const typeLabel = displayTypeForItem(item, t);
+                      const description = displayDescriptionForItem(item, t);
+                      const rows = rowsFromDisplayItem(item);
+                      return (
+                        <li
+                          key={item.key}
+                          className="knowledge-entry-relationships__row"
+                        >
+                          <div className="knowledge-entry-relationships__main">
+                            <p className="knowledge-entry-relationships__title">
+                              <span className="knowledge-entry-relationships__kind">
+                                {kindLabel}
+                              </span>
+                              {entryId ? (
+                                <button
+                                  type="button"
+                                  className="knowledge-entry-relationships__counterpart linkish"
+                                  onClick={() => onOpenEntry(entryId)}
+                                >
+                                  {title}
+                                </button>
+                              ) : (
+                                title
+                              )}
+                            </p>
+                            <p className="knowledge-entry-relationships__meta">
+                              <span>{direction}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>{typeLabel}</span>
+                            </p>
+                            {description ? (
+                              <p className="knowledge-entry-relationships__description">
+                                {description}
+                              </p>
+                            ) : null}
+                          </div>
+                          {projectWritable ? (
+                            <div className="knowledge-entry-relationships__actions">
+                              <button
+                                type="button"
+                                disabled={relationshipsLocked}
+                                onClick={() => onEditRelationship(rows)}
+                              >
+                                {t("common.edit")}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={relationshipsLocked}
+                                onClick={() => onDeleteRelationship(rows)}
+                              >
+                                {t("common.delete")}
+                              </button>
+                            </div>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
+                {projectWritable ? (
+                  <div className="knowledge-entry-relationships__add">
+                    <button
+                      type="button"
+                      className="button--secondary"
+                      disabled={relationshipsLocked}
+                      onClick={onAddEntryRelationship}
+                    >
+                      {t("knowledge.relationships.addEntry")}
+                    </button>
+                    <button
+                      type="button"
+                      className="button--secondary"
+                      disabled={relationshipsLocked}
+                      onClick={onAddChapterRelationship}
+                    >
+                      {t("knowledge.relationships.addChapter")}
+                    </button>
+                  </div>
+                ) : null}
+
+                <div
+                  className="knowledge-entry-suggestions"
+                  aria-label={t("knowledge.suggestions.aria")}
+                >
+                  <div className="knowledge-entry-relationships__header">
+                    <span className="field__label">
+                      {t("knowledge.suggestions.title")}
+                    </span>
+                  </div>
+                  {suggestionsLoading ? (
+                    <p className="status">
+                      {t("knowledge.suggestions.loading")}
+                    </p>
+                  ) : null}
+                  {suggestionsError ? (
+                    <p className="status status--error">{suggestionsError}</p>
+                  ) : null}
+                  {!suggestionsLoading && suggestions.length === 0 ? (
+                    <p className="tree-empty">
+                      {t("knowledge.suggestions.empty")}
+                    </p>
+                  ) : null}
+                  {!suggestionsLoading && suggestions.length > 0 ? (
+                    <ul className="knowledge-entry-suggestions__list">
+                      {suggestions.map((suggestion) => {
+                        const counterpart = suggestionCounterpartLabel(
+                          suggestion,
+                          t("knowledge.suggestions.kind.entry"),
+                          t("knowledge.suggestions.kind.chapter"),
+                        );
+                        return (
+                          <li
+                            key={suggestion.id}
+                            className="knowledge-entry-suggestions__row"
+                          >
+                            <div className="knowledge-entry-suggestions__main">
+                              <p className="knowledge-entry-suggestions__title">
+                                <span className="knowledge-entry-suggestions__kind">
+                                  {counterpart.kindLabel}
+                                </span>
+                                {counterpart.label}
+                              </p>
+                              <p className="knowledge-entry-suggestions__reason">
+                                {formatSuggestionReason(suggestion, t)}
+                              </p>
+                              <p className="knowledge-entry-suggestions__type">
+                                {localizeRelationshipType(
+                                  suggestion.suggested_type,
+                                  t,
+                                )}
+                              </p>
+                            </div>
+                            {projectWritable ? (
+                              <div className="knowledge-entry-suggestions__actions">
+                                <button
+                                  type="button"
+                                  className="button--secondary"
+                                  disabled={
+                                    relationshipsLocked || suggestionBusy
+                                  }
+                                  onClick={() =>
+                                    onAcceptSuggestion(suggestion.id)
+                                  }
+                                >
+                                  {t("knowledge.suggestions.accept")}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={
+                                    relationshipsLocked || suggestionBusy
+                                  }
+                                  onClick={() =>
+                                    onDismissSuggestion(suggestion.id)
+                                  }
+                                >
+                                  {t("knowledge.suggestions.dismiss")}
+                                </button>
+                              </div>
+                            ) : null}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+          </section>
         </div>
       ) : null}
     </section>

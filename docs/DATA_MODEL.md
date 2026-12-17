@@ -110,7 +110,7 @@ Fields:
 
 #### KnowledgeType.schema
 
-`schema` is a JSON object stored as TEXT. Only **custom** types may be given a non-empty field list by users. Built-in types remain read-only; their seeded `schema` stays unused for user configuration (`{}` means no custom fields).
+`schema` is a JSON object stored as TEXT. Only **custom** types may be given a non-empty field list by users. Built-in types remain read-only for configuration, but may ship with a **seeded** non-empty `schema` (migration `0013_builtin_knowledge_schemas`) so entries can store structured `custom_fields` values. Users still cannot edit built-in schemas.
 
 Canonical empty schema: `{"fields": []}`. Legacy `{}` is treated as no custom fields (compatible with early seeds and creates).
 
@@ -138,7 +138,7 @@ Rules:
 - No required flags, defaults, dependencies, conditional visibility, or field groups in MVP.
 - Removing a field from `fields` does not cascade into entry `custom_fields` data.
 
-Phase 3.4 does not add tables or migrations for schema; the existing column is enough (ADR-016).
+Schema lives in the existing `schema` TEXT column (ADR-016). Built-in field lists are updated via migrations when the product seeds or revises them.
 
 ### 2.5 KnowledgeEntry
 

@@ -28,7 +28,7 @@ Related reading: [`USER_GUIDE.md`](./USER_GUIDE.md), [`LIMITATIONS.md`](./LIMITA
 
 ### Installer fails or app will not start after install
 
-1. Confirm you downloaded **`OPALUS_0.3.0_x64-setup.exe`** (Windows x64).
+1. Confirm you downloaded **`OPALUS_0.3.5_x64-setup.exe`** (Windows x64).
 2. **WebView2:** The UI requires the WebView2 runtime. Installers use Tauri’s **download bootstrapper** (`silent`). On a PC **without** WebView2, the first install may need **network access**. Install [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) manually if the bootstrapper cannot run offline.
 3. Retry install as a normal interactive user (not a locked-down service account).
 4. Check `%LOCALAPPDATA%\com.opalus.app\logs\` after a failed launch (Release builds do not rely on a console window).
@@ -158,7 +158,7 @@ The Agent only uses **persisted** project content for search/ask grounding. **Un
 
 - WRITE applies immediately —use the review strip to undo; DANGER still needs the strong-confirmation checkbox.
 - Chapter edit proposals expire or fail closed if the chapter changed since the proposal was created.
-- Clearing the last Agent chat should leave **one** fresh session (not two). If you see duplicates after an older build, update to v0.3.0+.
+- Clearing the last Agent chat should leave **one** fresh session (not two). If you see duplicates after an older build, update to v0.3.5+.
 
 ### What not to share
 

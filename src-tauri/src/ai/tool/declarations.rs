@@ -78,6 +78,60 @@ pub fn default_safe_declarations() -> Vec<ToolDeclaration> {
             requires_project: false,
         },
         ToolDeclaration {
+            id: ToolId::new("open_writing_project"),
+            name: "open_writing_project".into(),
+            description: "Navigate the OPALUS UI to open a project's Writing workspace. Use when the user asks to open/switch to a project. Does not invent ids — pass project_id from list_projects/get_project.".into(),
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "project_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                    }
+                },
+                "required": ["project_id"],
+                "additionalProperties": false
+            }),
+            risk_tier: RiskTier::Safe,
+            scope_class: ScopeClass::GlobalMetadata,
+            requires_project: false,
+        },
+        ToolDeclaration {
+            id: ToolId::new("open_chapter"),
+            name: "open_chapter".into(),
+            description: "Navigate the OPALUS UI to open a chapter in Writing. Use when the user asks to open a specific chapter. Requires project_id and chapter_id from prior tool results.".into(),
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "project_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                    "chapter_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+                },
+                "required": ["project_id", "chapter_id"],
+                "additionalProperties": false
+            }),
+            risk_tier: RiskTier::Safe,
+            scope_class: ScopeClass::ProjectContent,
+            requires_project: true,
+        },
+        ToolDeclaration {
+            id: ToolId::new("open_knowledge_entry"),
+            name: "open_knowledge_entry".into(),
+            description: "Navigate the OPALUS UI to open a knowledge entry. Use when the user asks to open a setting/entry. Requires project_id and entry_id from prior tool results.".into(),
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "project_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+                    "entry_id": { "type": "string", "minLength": 1, "maxLength": 64 }
+                },
+                "required": ["project_id", "entry_id"],
+                "additionalProperties": false
+            }),
+            risk_tier: RiskTier::Safe,
+            scope_class: ScopeClass::ProjectContent,
+            requires_project: true,
+        },
+        ToolDeclaration {
             id: ToolId::new("search_project"),
             name: "search_project".into(),
             description: "Search chapters and knowledge entries within one project (titles/content LIKE). Requires project scope.".into(),
@@ -590,7 +644,7 @@ mod tests {
     #[test]
     fn default_registry_is_all_safe_and_unique() {
         let reg = build_default_safe_registry();
-        assert_eq!(reg.len(), 10);
+        assert_eq!(reg.len(), 13);
         for d in reg.iter() {
             assert_eq!(d.risk_tier, RiskTier::Safe);
         }
@@ -602,6 +656,8 @@ mod tests {
             "list_knowledge_entries",
             "get_knowledge_entry",
             "list_relationships",
+            "open_chapter",
+            "open_knowledge_entry",
         ];
         for id in project_tools {
             let d = reg.get_str(id).unwrap();
@@ -613,6 +669,7 @@ mod tests {
             reg.get_str("list_projects").unwrap().scope_class,
             ScopeClass::GlobalMetadata
         );
+        assert!(!reg.get_str("open_writing_project").unwrap().requires_project);
         assert!(!reg
             .get_str("get_staged_import_summary")
             .unwrap()
@@ -622,6 +679,6 @@ mod tests {
     #[test]
     fn provider_callable_matches_all_default_safe() {
         let reg = build_default_safe_registry();
-        assert_eq!(reg.provider_callable_declarations().len(), 10);
+        assert_eq!(reg.provider_callable_declarations().len(), 13);
     }
 }

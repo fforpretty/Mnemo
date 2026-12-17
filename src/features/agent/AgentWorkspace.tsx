@@ -11,6 +11,7 @@ import {
 import { open } from "@tauri-apps/plugin-dialog";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Icon } from "../../components/Icon";
+import { TextEditContextMenu } from "../../components/TextEditContextMenu";
 import { useT } from "../../i18n";
 import { getAgentAllowRelationshipWrites } from "../../preferences/agentRelationshipsStore";
 import { listAiProviderConfigs } from "../../services/aiProviders";
@@ -69,6 +70,7 @@ import {
   type AgentTextAttach,
 } from "./agentTextAttach";
 import { notifyAgentDataChanged } from "./agentDataChanged";
+import { collectAgentUiNavIntents } from "./agentNavFromJournal";
 import { displayUserJournalText } from "./agentTranscriptDisplay";
 import { detailFromAgentSnapshot } from "./agentWriteNotify";
 import { AgentGlobalTranscript } from "./AgentGlobalTranscript";
@@ -95,6 +97,7 @@ type AgentWorkspaceProps = {
   restoreGeneration?: number;
   /** Currently open Writing chapter, if any. */
   currentWritingChapter?: AgentChapterAttach | null;
+  onOpenWritingProject: (projectId: string) => Promise<boolean>;
   onOpenChapter: (projectId: string, chapterId: string) => Promise<boolean>;
   onOpenKnowledgeEntry: (
     projectId: string,
@@ -109,8 +112,9 @@ export const AgentWorkspace = forwardRef<
   {
     restoreGeneration = 0,
     currentWritingChapter = null,
+    onOpenWritingProject,
     onOpenChapter,
-    onOpenKnowledgeEntry: _onOpenKnowledgeEntry,
+    onOpenKnowledgeEntry,
   },
   ref,
 ) {
@@ -119,6 +123,13 @@ export const AgentWorkspace = forwardRef<
   const bodyRef = useRef<HTMLDivElement>(null);
   const askRequestIdRef = useRef(0);
   const activeSessionIdRef = useRef<string | null>(null);
+  const handledNavCallIdsRef = useRef<Set<string>>(new Set());
+  const onOpenWritingProjectRef = useRef(onOpenWritingProject);
+  const onOpenChapterRef = useRef(onOpenChapter);
+  const onOpenKnowledgeEntryRef = useRef(onOpenKnowledgeEntry);
+  onOpenWritingProjectRef.current = onOpenWritingProject;
+  onOpenChapterRef.current = onOpenChapter;
+  onOpenKnowledgeEntryRef.current = onOpenKnowledgeEntry;
 
   const [sessions, setSessions] = useState<AgentSessionSummary[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
@@ -404,6 +415,23 @@ export const AgentWorkspace = forwardRef<
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restoreGeneration]);
 
+  function applyUiNavigationFromJournal(journal: AgentJournalEntry[]) {
+    const intents = collectAgentUiNavIntents(journal);
+    for (const intent of intents) {
+      if (handledNavCallIdsRef.current.has(intent.callId)) {
+        continue;
+      }
+      handledNavCallIdsRef.current.add(intent.callId);
+      if (intent.kind === "writing_project") {
+        void onOpenWritingProjectRef.current(intent.projectId);
+      } else if (intent.kind === "chapter") {
+        void onOpenChapterRef.current(intent.projectId, intent.chapterId);
+      } else {
+        void onOpenKnowledgeEntryRef.current(intent.projectId, intent.entryId);
+      }
+    }
+  }
+
   function applyAgentSnapshot(snap: AgentTaskSnapshot) {
     if (
       snap.session_id &&
@@ -417,6 +445,7 @@ export const AgentWorkspace = forwardRef<
       return;
     }
     setTranscriptEntries(snap.journal);
+    applyUiNavigationFromJournal(snap.journal);
     setPendingProposal(snap.pending_proposal ?? null);
     const applied = (snap.applied_changes ?? []).filter(
       (c) => c.status === "applied",
@@ -1118,20 +1147,29 @@ export const AgentWorkspace = forwardRef<
           {textAttachError ? (
             <p className="status status--error">{textAttachError}</p>
           ) : null}
-          <label className="agent-workspace__input-label">
-            <span className="visually-hidden">{t("askAi.aria.question")}</span>
-            <textarea
-              ref={inputRef}
-              rows={3}
-              value={query}
-              disabled={!activeSessionId}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={handleInputKeyDown}
-              onPaste={handleInputPaste}
-              placeholder={t("agent.workspace.placeholderUnbound")}
-              aria-label={t("askAi.aria.question")}
-            />
-          </label>
+          <TextEditContextMenu forceReadOnly={!activeSessionId}>
+            {({ onContextMenu }) => (
+              <label
+                className="agent-workspace__input-label"
+                onContextMenu={onContextMenu}
+              >
+                <span className="visually-hidden">
+                  {t("askAi.aria.question")}
+                </span>
+                <textarea
+                  ref={inputRef}
+                  rows={3}
+                  value={query}
+                  disabled={!activeSessionId}
+                  onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={handleInputKeyDown}
+                  onPaste={handleInputPaste}
+                  placeholder={t("agent.workspace.placeholderUnbound")}
+                  aria-label={t("askAi.aria.question")}
+                />
+              </label>
+            )}
+          </TextEditContextMenu>
           {stagedImport ? (
             <div className="agent-import-chip">
               <span>

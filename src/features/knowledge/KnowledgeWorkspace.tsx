@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { DialogBackdrop } from "../../components/DialogBackdrop";
+import { createDraftHistory } from "../../components/draftHistory";
 import { Icon } from "../../components/Icon";
+import type { TextEditHistoryControls } from "../../components/TextEditContextMenu";
 import { subscribeAgentDataChanged } from "../agent/agentDataChanged";
 import {
   getLocale,
@@ -163,6 +164,14 @@ type EntryDeleteConfirmState =
       id: string;
       message: string;
     };
+
+type TypeDeleteConfirmState =
+  | { kind: "closed" }
+  | { kind: "open"; type: KnowledgeType; message: string };
+
+type TagDeleteConfirmState =
+  | { kind: "closed" }
+  | { kind: "open"; tag: Tag; message: string };
 
 type RelationshipDialogState =
   | { kind: "closed" }
@@ -333,6 +342,12 @@ export function KnowledgeWorkspace({
   const [entryDialogError, setEntryDialogError] = useState<unknown | null>(null);
   const [entryDeleteConfirm, setEntryDeleteConfirm] =
     useState<EntryDeleteConfirmState>({ kind: "closed" });
+  const [typeDeleteConfirm, setTypeDeleteConfirm] =
+    useState<TypeDeleteConfirmState>({ kind: "closed" });
+  const [typeDeleteBusy, setTypeDeleteBusy] = useState(false);
+  const [tagDeleteConfirm, setTagDeleteConfirm] =
+    useState<TagDeleteConfirmState>({ kind: "closed" });
+  const [tagDeleteBusy, setTagDeleteBusy] = useState(false);
   const [entryDeleteBusy, setEntryDeleteBusy] = useState(false);
 
   const [relDialog, setRelDialog] = useState<RelationshipDialogState>({
@@ -380,6 +395,8 @@ export function KnowledgeWorkspace({
 
   const loadedEntryRef = useRef<KnowledgeEntry | null>(null);
   const draftRef = useRef<KnowledgeEntryDraft | null>(null);
+  const draftHistoryRef = useRef(createDraftHistory<KnowledgeEntryDraft>());
+  const [historyTick, setHistoryTick] = useState(0);
   const selectedEntryIdRef = useRef<string | null>(null);
   const selectedTypeIdRef = useRef<TypeFilterId>("all");
   const selectedTagIdRef = useRef<TagFilterId>("all");
@@ -421,11 +438,22 @@ export function KnowledgeWorkspace({
 
   useEffect(() => subscribeEditorFrozen(setEditorFrozen), []);
 
+  const cloneDraft = useCallback((draft: KnowledgeEntryDraft): KnowledgeEntryDraft => {
+    return {
+      name: draft.name,
+      summary: draft.summary,
+      content: draft.content,
+      customFieldsDraft: { ...draft.customFieldsDraft },
+    };
+  }, []);
+
   const clearSelection = useCallback(() => {
     entryTokenRef.current += 1;
     entryTagsTokenRef.current += 1;
     entryRelsTokenRef.current += 1;
     entrySuggestionsTokenRef.current += 1;
+    draftHistoryRef.current.clear();
+    setHistoryTick((tick) => tick + 1);
     setSelectedEntryId(null);
     setLoadedEntry(null);
     setDraft(null);
@@ -475,6 +503,8 @@ export function KnowledgeWorkspace({
         customFieldsDraft: customState.draft,
       });
     }
+    draftHistoryRef.current.clear();
+    setHistoryTick((tick) => tick + 1);
     setEntryError(null);
   }, []);
 
@@ -1165,7 +1195,7 @@ export function KnowledgeWorkspace({
   }
 
   async function handleDeleteTag(tag: Tag) {
-    if (!projectWritable) {
+    if (!projectWritable || tagDeleteConfirm.kind === "open" || tagDeleteBusy) {
       return;
     }
     setActionError(null);
@@ -1178,18 +1208,29 @@ export function KnowledgeWorkspace({
           : t("knowledge.tags.entryCountMany", locale, {
               count: preview.entry_count,
             });
-      const confirmed = window.confirm(
+      const message =
         preview.entry_count > 0
           ? t("knowledge.tags.deleteConfirmUsed", locale, {
               name: preview.name,
               entries: entriesLabel,
             })
-          : t("knowledge.tags.deleteConfirm", locale, { name: preview.name }),
-      );
-      if (!confirmed) {
-        return;
-      }
+          : t("knowledge.tags.deleteConfirm", locale, { name: preview.name });
+      setTagDeleteConfirm({ kind: "open", tag, message });
+    } catch (error) {
+      setActionError(error);
+    }
+  }
+
+  async function confirmDeleteTag() {
+    if (tagDeleteConfirm.kind !== "open" || tagDeleteBusy) {
+      return;
+    }
+    const tag = tagDeleteConfirm.tag;
+    setTagDeleteBusy(true);
+    setActionError(null);
+    try {
       await deleteTag(tag.id);
+      setTagDeleteConfirm({ kind: "closed" });
 
       const nextTagFilter: TagFilterId =
         selectedTagIdRef.current === tag.id ? "all" : selectedTagIdRef.current;
@@ -1204,6 +1245,8 @@ export function KnowledgeWorkspace({
       }
     } catch (error) {
       setActionError(error);
+    } finally {
+      setTagDeleteBusy(false);
     }
   }
 
@@ -1258,24 +1301,39 @@ export function KnowledgeWorkspace({
   }
 
   async function handleDeleteType(type: KnowledgeType) {
-    if (!projectWritable || type.is_builtin) {
+    if (
+      !projectWritable ||
+      type.is_builtin ||
+      typeDeleteConfirm.kind === "open" ||
+      typeDeleteBusy
+    ) {
       return;
     }
     setActionError(null);
     try {
       const preview = await previewDeleteCustomKnowledgeType(type.id);
       const locale = getLocale();
-      const confirmed = window.confirm(
+      const message =
         preview.entry_count > 0
           ? t("knowledge.types.deleteConfirmWithEntries", locale, {
               name: type.name,
               count: preview.entry_count,
             })
-          : t("knowledge.types.deleteConfirm", locale, { name: type.name }),
-      );
-      if (!confirmed) {
-        return;
-      }
+          : t("knowledge.types.deleteConfirm", locale, { name: type.name });
+      setTypeDeleteConfirm({ kind: "open", type, message });
+    } catch (error) {
+      setActionError(error);
+    }
+  }
+
+  async function confirmDeleteType() {
+    if (typeDeleteConfirm.kind !== "open" || typeDeleteBusy) {
+      return;
+    }
+    const type = typeDeleteConfirm.type;
+    setTypeDeleteBusy(true);
+    setActionError(null);
+    try {
       if (dirtyRef.current && loadedEntryRef.current?.type_id === type.id) {
         const allowed = await guardEntryLeave();
         if (!allowed) {
@@ -1283,6 +1341,7 @@ export function KnowledgeWorkspace({
         }
       }
       await deleteCustomKnowledgeType(type.id);
+      setTypeDeleteConfirm({ kind: "closed" });
       if (selectedTypeId === type.id) {
         setSelectedTypeId("all");
         clearSelection();
@@ -1296,6 +1355,8 @@ export function KnowledgeWorkspace({
       await refreshTypes();
     } catch (error) {
       setActionError(error);
+    } finally {
+      setTypeDeleteBusy(false);
     }
   }
 
@@ -1346,13 +1407,11 @@ export function KnowledgeWorkspace({
     }
   }
 
-  async function handleDeleteEntry() {
-    if (!projectWritable || !loadedEntry || entryDeleteConfirm.kind === "open") {
+  async function requestDeleteEntry(id: string, fallbackName: string) {
+    if (!projectWritable || entryDeleteConfirm.kind === "open") {
       return;
     }
     setActionError(null);
-    const id = loadedEntry.id;
-    const fallbackName = loadedEntry.name;
     try {
       const preview = await previewDeleteKnowledgeEntry(id);
       const entryName = preview.name || fallbackName;
@@ -1370,6 +1429,13 @@ export function KnowledgeWorkspace({
     }
   }
 
+  async function handleDeleteEntry() {
+    if (!loadedEntry) {
+      return;
+    }
+    await requestDeleteEntry(loadedEntry.id, loadedEntry.name);
+  }
+
   async function confirmDeleteEntry() {
     if (entryDeleteConfirm.kind !== "open" || entryDeleteBusy) {
       return;
@@ -1380,7 +1446,9 @@ export function KnowledgeWorkspace({
     try {
       await deleteKnowledgeEntry(id);
       setEntryDeleteConfirm({ kind: "closed" });
-      clearSelection();
+      if (selectedEntryIdRef.current === id) {
+        clearSelection();
+      }
       await refreshEntries(selectedTypeIdRef.current, selectedTagIdRef.current);
     } catch (error) {
       setActionError(error);
@@ -1390,7 +1458,44 @@ export function KnowledgeWorkspace({
   }
 
   function handleDraftChange(patch: Partial<KnowledgeEntryDraft>) {
-    setDraft((prev) => (prev ? { ...prev, ...patch } : prev));
+    setDraft((prev) => {
+      if (!prev) {
+        return prev;
+      }
+      draftHistoryRef.current.pushBeforeChange(prev, cloneDraft);
+      return { ...prev, ...patch };
+    });
+    setHistoryTick((tick) => tick + 1);
+  }
+
+  function undoDraft() {
+    setDraft((prev) => {
+      if (!prev) {
+        return prev;
+      }
+      return draftHistoryRef.current.undo(prev, cloneDraft) ?? prev;
+    });
+    setHistoryTick((tick) => tick + 1);
+  }
+
+  function redoDraft() {
+    setDraft((prev) => {
+      if (!prev) {
+        return prev;
+      }
+      return draftHistoryRef.current.redo(prev, cloneDraft) ?? prev;
+    });
+    setHistoryTick((tick) => tick + 1);
+  }
+
+  function getEditHistory(): TextEditHistoryControls | null {
+    void historyTick;
+    return {
+      canUndo: draftHistoryRef.current.canUndo(),
+      canRedo: draftHistoryRef.current.canRedo(),
+      undo: undoDraft,
+      redo: redoDraft,
+    };
   }
 
   function openCreateEntryRelationship() {
@@ -1891,6 +1996,9 @@ export function KnowledgeWorkspace({
             filterLabel={filterLabel}
             onSelect={(id) => void handleSelectEntry(id)}
             onCreate={() => void openCreateEntryDialog()}
+            onDeleteEntry={(entry) =>
+              void requestDeleteEntry(entry.id, entry.name)
+            }
           />
         }
         right={
@@ -1925,6 +2033,7 @@ export function KnowledgeWorkspace({
               suggestionsError != null ? translate("errors.generic") : null
             }
             suggestionBusy={suggestionBusy}
+            getEditHistory={getEditHistory}
             onChange={handleDraftChange}
             onSave={() => void flushSave()}
             onDelete={() => void handleDeleteEntry()}
@@ -1993,44 +2102,55 @@ export function KnowledgeWorkspace({
       ) : null}
 
       {entryDeleteConfirm.kind === "open" ? (
-        <DialogBackdrop
-          onClose={
+        <ConfirmDialog
+          title={translate("knowledge.entries.deleteTitle")}
+          message={entryDeleteConfirm.message}
+          confirmLabel={
             entryDeleteBusy
-              ? () => undefined
-              : () => setEntryDeleteConfirm({ kind: "closed" })
+              ? translate("knowledge.entries.deleting")
+              : translate("common.delete")
           }
-          escapeDismissible={!entryDeleteBusy}
-        >
-          <div
-            className="dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="knowledge-entry-delete-title"
-          >
-            <h2 id="knowledge-entry-delete-title" className="dialog__title">
-              {translate("knowledge.entries.deleteTitle")}
-            </h2>
-            <p>{entryDeleteConfirm.message}</p>
-            <div className="dialog__actions">
-              <button
-                type="button"
-                disabled={entryDeleteBusy}
-                onClick={() => setEntryDeleteConfirm({ kind: "closed" })}
-              >
-                {translate("common.cancel")}
-              </button>
-              <button
-                type="button"
-                disabled={entryDeleteBusy}
-                onClick={() => void confirmDeleteEntry()}
-              >
-                {entryDeleteBusy
-                  ? translate("knowledge.entries.deleting")
-                  : translate("common.delete")}
-              </button>
-            </div>
-          </div>
-        </DialogBackdrop>
+          busy={entryDeleteBusy}
+          danger
+          onCancel={() => {
+            if (!entryDeleteBusy) {
+              setEntryDeleteConfirm({ kind: "closed" });
+            }
+          }}
+          onConfirm={() => void confirmDeleteEntry()}
+        />
+      ) : null}
+
+      {typeDeleteConfirm.kind === "open" ? (
+        <ConfirmDialog
+          title={translate("knowledge.types.deleteTitle")}
+          message={typeDeleteConfirm.message}
+          confirmLabel={translate("common.delete")}
+          busy={typeDeleteBusy}
+          danger
+          onCancel={() => {
+            if (!typeDeleteBusy) {
+              setTypeDeleteConfirm({ kind: "closed" });
+            }
+          }}
+          onConfirm={() => void confirmDeleteType()}
+        />
+      ) : null}
+
+      {tagDeleteConfirm.kind === "open" ? (
+        <ConfirmDialog
+          title={translate("knowledge.tags.deleteTitle")}
+          message={tagDeleteConfirm.message}
+          confirmLabel={translate("common.delete")}
+          busy={tagDeleteBusy}
+          danger
+          onCancel={() => {
+            if (!tagDeleteBusy) {
+              setTagDeleteConfirm({ kind: "closed" });
+            }
+          }}
+          onConfirm={() => void confirmDeleteTag()}
+        />
       ) : null}
 
       {relDeleteConfirm.kind === "open" ? (

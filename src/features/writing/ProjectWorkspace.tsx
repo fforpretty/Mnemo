@@ -385,6 +385,7 @@ export function ProjectWorkspace({
             }
             startWritingBusy={draftBusy}
             onAddSelectionToChat={onAddSelectionToChat}
+            onOpenKnowledgeEntry={onOpenKnowledgeEntry}
           />
         }
         right={

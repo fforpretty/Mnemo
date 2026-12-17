@@ -4,10 +4,16 @@ import {
   useId,
   useRef,
   useState,
+  type FocusEvent as ReactFocusEvent,
   type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
 } from "react";
+import {
+  ContextMenu,
+  type ContextMenuItem,
+} from "../../components/ContextMenu";
 import { Switch } from "../../components/Switch";
+import { useContextMenu } from "../../components/useContextMenu";
 import { useT } from "../../i18n";
 import { listProjectRelationshipGraph } from "../../services/relationships";
 import type { RelationshipGraphView } from "../../types/relationshipGraph";
@@ -79,6 +85,16 @@ export function RelationshipGraphPanel({
   const [draggingNodeId, setDraggingNodeId] = useState<string | null>(null);
   const [isPanning, setIsPanning] = useState(false);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  /** Neighbor dimming only while this column is focused (or a node is hovered). */
+  const [panelActive, setPanelActive] = useState(false);
+  const {
+    open: menuOpen,
+    x: menuX,
+    y: menuY,
+    openAt: openMenuAt,
+    close: closeMenu,
+  } = useContextMenu();
+  const [menuItems, setMenuItems] = useState<ContextMenuItem[]>([]);
 
   const stopLoop = useCallback(() => {
     if (rafRef.current != null) {
@@ -256,6 +272,7 @@ export function RelationshipGraphPanel({
   }
 
   function handleNodeActivate(nodeId: string) {
+    setPanelActive(true);
     setSelectedNodeId(nodeId);
     const parsed = parseGraphNodeId(nodeId);
     if (parsed?.kind === "knowledge_entry") {
@@ -280,6 +297,7 @@ export function RelationshipGraphPanel({
       startClientY: event.clientY,
       moved: false,
     };
+    setPanelActive(true);
     setDraggingNodeId(nodeId);
     setSelectedNodeId(nodeId);
   }
@@ -329,12 +347,7 @@ export function RelationshipGraphPanel({
     }
   }
 
-  function onNodeDoubleClick(
-    nodeId: string,
-    event: React.MouseEvent<SVGElement>,
-  ) {
-    event.stopPropagation();
-    event.preventDefault();
+  function unpinNode(nodeId: string) {
     const sim = simRef.current;
     if (!sim) {
       return;
@@ -343,6 +356,35 @@ export function RelationshipGraphPanel({
     sim.reheat(0.55);
     publishSnapshot();
     startLoop();
+  }
+
+  function onNodeDoubleClick(
+    nodeId: string,
+    event: React.MouseEvent<SVGElement>,
+  ) {
+    event.stopPropagation();
+    event.preventDefault();
+    unpinNode(nodeId);
+  }
+
+  function onNodeContextMenu(
+    nodeId: string,
+    pinned: boolean,
+    event: React.MouseEvent<SVGElement>,
+  ) {
+    event.stopPropagation();
+    if (!pinned) {
+      event.preventDefault();
+      return;
+    }
+    setMenuItems([
+      {
+        id: "unpin",
+        label: t("knowledge.graph.unpin"),
+        onSelect: () => unpinNode(nodeId),
+      },
+    ]);
+    openMenuAt(event);
   }
 
   function onCanvasPointerDown(event: ReactPointerEvent<SVGSVGElement>) {
@@ -362,6 +404,7 @@ export function RelationshipGraphPanel({
       originTy: viewRef.current.ty,
       moved: false,
     };
+    setPanelActive(true);
     setIsPanning(true);
   }
 
@@ -459,16 +502,22 @@ export function RelationshipGraphPanel({
   }
 
   const hasNodes = layout != null && layout.nodes.length > 0;
-  const focusEdgeNodeId = hoveredNodeId ?? selectedNodeId;
+  // Keep selection ring from focusEntryId, but dim neighbors only while
+  // interacting with this column (hover or panel focus).
+  const dimFocusNodeId =
+    hoveredNodeId ?? (panelActive ? selectedNodeId : null);
   const neighborIds = (() => {
-    if (!layout || !focusEdgeNodeId) {
+    if (!layout || !dimFocusNodeId) {
       return null;
     }
-    const set = new Set<string>([focusEdgeNodeId]);
+    if (!layout.nodes.some((node) => node.id === dimFocusNodeId)) {
+      return null;
+    }
+    const set = new Set<string>([dimFocusNodeId]);
     for (const edge of layout.edges) {
       if (
-        edge.source_id === focusEdgeNodeId ||
-        edge.target_id === focusEdgeNodeId
+        edge.source_id === dimFocusNodeId ||
+        edge.target_id === dimFocusNodeId
       ) {
         set.add(edge.source_id);
         set.add(edge.target_id);
@@ -477,11 +526,44 @@ export function RelationshipGraphPanel({
     return set;
   })();
 
+  function deactivatePanelIfLeft(
+    currentTarget: HTMLElement,
+    next: EventTarget | null,
+  ) {
+    if (nodeDragRef.current || panDragRef.current) {
+      return;
+    }
+    if (next instanceof Node && currentTarget.contains(next)) {
+      return;
+    }
+    const active = document.activeElement;
+    if (active instanceof Node && currentTarget.contains(active)) {
+      return;
+    }
+    setPanelActive(false);
+    setHoveredNodeId(null);
+  }
+
+  function onPanelFocusCapture() {
+    setPanelActive(true);
+  }
+
+  function onPanelBlurCapture(event: ReactFocusEvent<HTMLElement>) {
+    deactivatePanelIfLeft(event.currentTarget, event.relatedTarget);
+  }
+
+  function onPanelPointerLeave(event: ReactPointerEvent<HTMLElement>) {
+    deactivatePanelIfLeft(event.currentTarget, event.relatedTarget);
+  }
+
   return (
     <section
       className="panel relationship-graph-panel"
       aria-labelledby={titleId}
       aria-label={t("knowledge.workspace.aria.graph")}
+      onFocusCapture={onPanelFocusCapture}
+      onBlurCapture={onPanelBlurCapture}
+      onPointerLeave={onPanelPointerLeave}
     >
       <header className="relationship-graph-panel__header">
         <h3 id={titleId} className="rail-title">
@@ -562,9 +644,9 @@ export function RelationshipGraphPanel({
               >
                 {layout.edges.map((edge) => {
                   const incident =
-                    focusEdgeNodeId != null &&
-                    (edge.source_id === focusEdgeNodeId ||
-                      edge.target_id === focusEdgeNodeId);
+                    dimFocusNodeId != null &&
+                    (edge.source_id === dimFocusNodeId ||
+                      edge.target_id === dimFocusNodeId);
                   const dimmed = neighborIds != null && !incident;
                   const linkClass = [
                     "relationship-graph-panel__link",
@@ -646,6 +728,9 @@ export function RelationshipGraphPanel({
                           onDoubleClick={(event) =>
                             onNodeDoubleClick(node.id, event)
                           }
+                          onContextMenu={(event) =>
+                            onNodeContextMenu(node.id, isPinned, event)
+                          }
                           onKeyDown={(event) => {
                             if (event.key === "Enter" || event.key === " ") {
                               event.preventDefault();
@@ -668,6 +753,9 @@ export function RelationshipGraphPanel({
                           onPointerCancel={onNodePointerUp}
                           onDoubleClick={(event) =>
                             onNodeDoubleClick(node.id, event)
+                          }
+                          onContextMenu={(event) =>
+                            onNodeContextMenu(node.id, isPinned, event)
                           }
                           onKeyDown={(event) => {
                             if (event.key === "Enter" || event.key === " ") {
@@ -752,6 +840,15 @@ export function RelationshipGraphPanel({
           </div>
         </div>
       ) : null}
+
+      <ContextMenu
+        open={menuOpen}
+        x={menuX}
+        y={menuY}
+        items={menuItems}
+        onClose={closeMenu}
+        ariaLabel={t("knowledge.graph.title")}
+      />
     </section>
   );
 }

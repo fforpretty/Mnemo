@@ -60,67 +60,64 @@ export function KnowledgeTagList({
       ) : null}
 
       {!loading && !error ? (
-        <>
-          <ul className="knowledge-type-list">
-            <li>
-              <button
-                type="button"
-                className={
-                  selectedTagId === "all"
-                    ? "knowledge-type-list__item is-selected"
-                    : "knowledge-type-list__item"
-                }
-                onClick={() => onSelect("all")}
-              >
-                {t("knowledge.tags.all")}
-              </button>
-            </li>
-          </ul>
-
+        <ul className="knowledge-type-list">
+          <li>
+            <button
+              type="button"
+              className={
+                selectedTagId === "all"
+                  ? "knowledge-type-list__item is-selected"
+                  : "knowledge-type-list__item"
+              }
+              onClick={() => onSelect("all")}
+            >
+              {t("knowledge.tags.all")}
+            </button>
+          </li>
           {tags.length === 0 ? (
-            <p className="tree-empty">{t("knowledge.tags.empty")}</p>
+            <li className="knowledge-type-list__empty" aria-live="polite">
+              {t("knowledge.tags.empty")}
+            </li>
           ) : (
-            <ul className="knowledge-type-list">
-              {tags.map((tag) => (
-                <li key={tag.id} className="knowledge-type-list__row">
-                  <button
-                    type="button"
-                    className={
-                      selectedTagId === tag.id
-                        ? "knowledge-type-list__item is-selected"
-                        : "knowledge-type-list__item"
-                    }
-                    onClick={() => onSelect(tag.id)}
-                  >
-                    {tag.name}
-                  </button>
-                  {projectWritable ? (
-                    <div className="knowledge-type-list__actions">
-                      <button
-                        type="button"
-                        className="icon-button"
-                        title={t("knowledge.tags.renameTitle")}
-                        aria-label={t("knowledge.tags.renameTitle")}
-                        onClick={() => onRename(tag)}
-                      >
-                        <Icon name="pencil" size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-button icon-button--danger"
-                        title={t("common.delete")}
-                        aria-label={t("common.delete")}
-                        onClick={() => onDelete(tag)}
-                      >
-                        <Icon name="trash" size={14} />
-                      </button>
-                    </div>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
+            tags.map((tag) => (
+              <li key={tag.id} className="knowledge-type-list__row">
+                <button
+                  type="button"
+                  className={
+                    selectedTagId === tag.id
+                      ? "knowledge-type-list__item is-selected"
+                      : "knowledge-type-list__item"
+                  }
+                  onClick={() => onSelect(tag.id)}
+                >
+                  {tag.name}
+                </button>
+                {projectWritable ? (
+                  <div className="knowledge-type-list__actions">
+                    <button
+                      type="button"
+                      className="icon-button"
+                      title={t("knowledge.tags.renameTitle")}
+                      aria-label={t("knowledge.tags.renameTitle")}
+                      onClick={() => onRename(tag)}
+                    >
+                      <Icon name="pencil" size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button icon-button--danger"
+                      title={t("common.delete")}
+                      aria-label={t("common.delete")}
+                      onClick={() => onDelete(tag)}
+                    >
+                      <Icon name="trash" size={14} />
+                    </button>
+                  </div>
+                ) : null}
+              </li>
+            ))
           )}
-        </>
+        </ul>
       ) : null}
     </section>
   );

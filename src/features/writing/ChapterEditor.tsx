@@ -14,7 +14,9 @@ import {
 import { getLocale, t, useT } from "../../i18n";
 import { getAutosaveEnabled } from "../../preferences/autosaveStore";
 import { getChapter, saveChapterContent } from "../../services/chapters";
+import { listKnowledgeEntries } from "../../services/knowledgeEntries";
 import type { ChapterSummary } from "../../types/chapter";
+import type { KnowledgeEntrySummary } from "../../types/knowledgeEntry";
 import { resolveFirstMarkdownAccept } from "./chapterDirtyGate";
 import {
   createChapterSaveController,
@@ -63,6 +65,8 @@ type ChapterEditorProps = {
     projectId: string;
     chapterId: string;
   }) => void;
+  /** Jump to a knowledge entry that matches the current writing selection. */
+  onOpenKnowledgeEntry?: (entryId: string) => void;
 };
 
 export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>(
@@ -75,11 +79,15 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       onStartWriting,
       startWritingBusy = false,
       onAddSelectionToChat,
+      onOpenKnowledgeEntry,
     },
     ref,
   ) {
     const translate = useT();
     const [documentKey, setDocumentKey] = useState<string | null>(null);
+    const [knowledgeEntries, setKnowledgeEntries] = useState<
+      KnowledgeEntrySummary[]
+    >([]);
     const [title, setTitle] = useState("");
     const [baseline, setBaseline] = useState("");
     const [draft, setDraft] = useState("");
@@ -110,6 +118,32 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
     statusRef.current = status;
 
     useEffect(() => subscribeEditorFrozen(setEditorFrozenState), []);
+
+    useEffect(() => {
+      let cancelled = false;
+      async function refreshEntries() {
+        try {
+          const rows = await listKnowledgeEntries({ projectId });
+          if (!cancelled) {
+            setKnowledgeEntries(rows);
+          }
+        } catch {
+          if (!cancelled) {
+            setKnowledgeEntries([]);
+          }
+        }
+      }
+      void refreshEntries();
+      return subscribeAgentDataChanged((detail) => {
+        if (
+          detail.projectId != null &&
+          detail.projectId !== projectId
+        ) {
+          return;
+        }
+        void refreshEntries();
+      });
+    }, [projectId]);
 
     const isDirtyStatus = useCallback(() => {
       if (activityPendingRef.current) {
@@ -656,6 +690,8 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
                     })
                 : undefined
             }
+            knowledgeEntries={knowledgeEntries}
+            onOpenKnowledgeEntry={onOpenKnowledgeEntry}
             onCompositionEnd={handleCompositionEnd}
             disabled={editingLocked}
           />

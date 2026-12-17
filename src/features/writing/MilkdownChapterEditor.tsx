@@ -21,17 +21,39 @@ import {
   insertTableCommand,
   toggleStrikethroughCommand,
 } from "@milkdown/kit/preset/gfm";
-import { history } from "@milkdown/kit/plugin/history";
+import {
+  history,
+  redoCommand,
+  undoCommand,
+} from "@milkdown/kit/plugin/history";
 import { listener, listenerCtx } from "@milkdown/kit/plugin/listener";
 import { Milkdown, MilkdownProvider, useEditor, useInstance } from "@milkdown/react";
+import { redoDepth, undoDepth } from "@milkdown/kit/prose/history";
+import { TextSelection } from "@milkdown/kit/prose/state";
 import { callCommand, getMarkdown } from "@milkdown/kit/utils";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { dialogLayerDepth } from "../../components/dialogLayer";
+import type { ContextMenuItem } from "../../components/ContextMenu";
+import {
+  TextEditContextMenu,
+  type TextEditHistoryControls,
+} from "../../components/TextEditContextMenu";
+import type { TextEditCapability } from "../../components/textEditActions";
 import { useT } from "../../i18n";
+import { isImeCompositionKeyEvent } from "../workspaceSaveShortcut";
+import { EditorFindReplaceBar } from "./EditorFindReplaceBar";
+import {
+  collectTextMatches,
+  nextMatchIndex,
+  prevMatchIndex,
+  type TextRange,
+} from "./editorFindReplace";
 import {
   resolveEditActivityEnabled,
   resolveEditorCommandsEnabled,
   resolveEditorEditable,
 } from "./editorEditableGate";
+import { matchKnowledgeEntryBySelection } from "./matchKnowledgeEntrySelection";
 
 export type MilkdownChapterEditorProps = {
   /** Stable per open document; changing this remounts the editor. */
@@ -48,6 +70,9 @@ export type MilkdownChapterEditorProps = {
   disabled?: boolean;
   /** Cursor-like: add the current text selection to Agent chat context. */
   onAddSelectionToChat?: (text: string) => void;
+  /** Project knowledge entries for selection → Knowledge jump. */
+  knowledgeEntries?: ReadonlyArray<{ id: string; name: string }>;
+  onOpenKnowledgeEntry?: (entryId: string) => void;
 };
 
 type SelectionToolbarState = {
@@ -64,6 +89,8 @@ function MilkdownInner({
   onCompositionEnd,
   disabled = false,
   onAddSelectionToChat,
+  knowledgeEntries = [],
+  onOpenKnowledgeEntry,
 }: MilkdownChapterEditorProps) {
   const translate = useT();
   const rootElRef = useRef<HTMLDivElement>(null);
@@ -74,6 +101,17 @@ function MilkdownInner({
   const disabledRef = useRef(disabled);
   const [selectionToolbar, setSelectionToolbar] =
     useState<SelectionToolbarState | null>(null);
+  /** Hide the floating chip while the context menu is open. */
+  const contextMenuOpenRef = useRef(false);
+  const [contextMenuOpen, setContextMenuOpen] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findMode, setFindMode] = useState<"find" | "replace">("find");
+  const [findQuery, setFindQuery] = useState("");
+  const [replaceWith, setReplaceWith] = useState("");
+  const [findCaseSensitive, setFindCaseSensitive] = useState(false);
+  const [findMatches, setFindMatches] = useState<TextRange[]>([]);
+  const [findMatchIndex, setFindMatchIndex] = useState(-1);
+  const [findFocusToken, setFindFocusToken] = useState(0);
   /** Scheme A: false until the first markdownUpdated has been delivered to the parent. */
   const initialAcceptDoneRef = useRef(false);
   const [initialAcceptDone, setInitialAcceptDone] = useState(false);
@@ -201,6 +239,351 @@ function MilkdownInner({
 
   const lockedChrome = disabled || !initialAcceptDone;
 
+  function withEditorView(
+    action: (view: {
+      state: {
+        doc: {
+          descendants: (
+            f: (node: { isText: boolean; text?: string }, pos: number) => void,
+          ) => void;
+        };
+        selection: { from: number; to: number };
+        tr: {
+          insertText: (text: string, from: number, to?: number) => unknown;
+          setSelection: (sel: unknown) => unknown;
+        };
+      };
+      dispatch: (tr: unknown) => void;
+      focus: () => void;
+      editable: boolean;
+    }) => void,
+  ): boolean {
+    const editor = get();
+    if (!editor || loading) {
+      return false;
+    }
+    let ok = false;
+    editor.action((ctx) => {
+      action(ctx.get(editorViewCtx) as never);
+      ok = true;
+    });
+    return ok;
+  }
+
+  function readDocMatches(
+    query: string,
+    caseSensitive: boolean,
+  ): TextRange[] {
+    let matches: TextRange[] = [];
+    withEditorView((view) => {
+      const nodes: { text: string; pos: number }[] = [];
+      view.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text) {
+          nodes.push({ text: node.text, pos });
+        }
+      });
+      matches = collectTextMatches(nodes, query, { caseSensitive });
+    });
+    return matches;
+  }
+
+  function selectMatch(match: TextRange) {
+    withEditorView((view) => {
+      const selection = TextSelection.create(view.state.doc as never, match.from, match.to);
+      view.dispatch(view.state.tr.setSelection(selection));
+      view.focus();
+    });
+  }
+
+  function refreshFindMatches(
+    query: string,
+    caseSensitive: boolean,
+    preferFrom?: number,
+  ): TextRange[] {
+    const matches = readDocMatches(query, caseSensitive);
+    setFindMatches(matches);
+    if (matches.length === 0) {
+      setFindMatchIndex(-1);
+      return matches;
+    }
+    let from = preferFrom;
+    if (from == null) {
+      withEditorView((view) => {
+        from = view.state.selection.from;
+      });
+    }
+    const index = nextMatchIndex(matches, from ?? 0);
+    setFindMatchIndex(index);
+    if (index >= 0) {
+      selectMatch(matches[index]!);
+    }
+    return matches;
+  }
+
+  function openFindBar(mode: "find" | "replace", seedQuery?: string) {
+    if (lockedChrome) {
+      return;
+    }
+    let seed = seedQuery ?? "";
+    if (!seed) {
+      const selected =
+        window.getSelection()?.toString().replace(/\u00a0/g, " ").trim() ?? "";
+      if (selected.length > 0 && !selected.includes("\n")) {
+        seed = selected;
+      }
+    }
+    setFindMode(mode);
+    setFindOpen(true);
+    setFindFocusToken((token) => token + 1);
+    setSelectionToolbar(null);
+    if (seed) {
+      setFindQuery(seed);
+      refreshFindMatches(seed, findCaseSensitive);
+    } else if (findQuery) {
+      refreshFindMatches(findQuery, findCaseSensitive);
+    } else {
+      setFindMatches([]);
+      setFindMatchIndex(-1);
+    }
+  }
+
+  function closeFindBar() {
+    setFindOpen(false);
+  }
+
+  function handleFindNext() {
+    if (findMatches.length === 0) {
+      refreshFindMatches(findQuery, findCaseSensitive);
+      return;
+    }
+    let from = 0;
+    withEditorView((view) => {
+      from = view.state.selection.to;
+    });
+    const index = nextMatchIndex(findMatches, from);
+    setFindMatchIndex(index);
+    if (index >= 0) {
+      selectMatch(findMatches[index]!);
+    }
+  }
+
+  function handleFindPrev() {
+    if (findMatches.length === 0) {
+      refreshFindMatches(findQuery, findCaseSensitive);
+      return;
+    }
+    let from = 0;
+    withEditorView((view) => {
+      from = view.state.selection.from;
+    });
+    const index = prevMatchIndex(findMatches, from);
+    setFindMatchIndex(index);
+    if (index >= 0) {
+      selectMatch(findMatches[index]!);
+    }
+  }
+
+  function handleReplaceOne() {
+    if (!isEditableNow() || findMatchIndex < 0) {
+      return;
+    }
+    const current = findMatches[findMatchIndex];
+    if (!current) {
+      return;
+    }
+    notifyEditActivity();
+    withEditorView((view) => {
+      if (!view.editable) {
+        return;
+      }
+      const tr = view.state.tr.insertText(replaceWith, current.from, current.to);
+      view.dispatch(tr);
+      view.focus();
+    });
+    const nextFrom = current.from + replaceWith.length;
+    window.requestAnimationFrame(() => {
+      const matches = refreshFindMatches(findQuery, findCaseSensitive, nextFrom);
+      if (matches.length === 0) {
+        setFindMatchIndex(-1);
+      }
+    });
+  }
+
+  function handleReplaceAll() {
+    if (!isEditableNow() || findQuery.length === 0) {
+      return;
+    }
+    const matches = readDocMatches(findQuery, findCaseSensitive);
+    if (matches.length === 0) {
+      setFindMatches([]);
+      setFindMatchIndex(-1);
+      return;
+    }
+    notifyEditActivity();
+    withEditorView((view) => {
+      if (!view.editable) {
+        return;
+      }
+      let tr = view.state.tr;
+      for (let i = matches.length - 1; i >= 0; i -= 1) {
+        const match = matches[i]!;
+        tr = tr.insertText(replaceWith, match.from, match.to) as typeof tr;
+      }
+      view.dispatch(tr);
+      view.focus();
+    });
+    window.requestAnimationFrame(() => {
+      refreshFindMatches(findQuery, findCaseSensitive);
+    });
+  }
+
+  function handleContextMenuOpenChange(open: boolean) {
+    contextMenuOpenRef.current = open;
+    setContextMenuOpen(open);
+    if (open) {
+      setSelectionToolbar(null);
+    }
+  }
+
+  const getHistoryControls = useCallback((): TextEditHistoryControls | null => {
+    if (!isEditableNow()) {
+      return {
+        canUndo: false,
+        canRedo: false,
+        undo: () => undefined,
+        redo: () => undefined,
+      };
+    }
+    let canUndo = false;
+    let canRedo = false;
+    withEditorView((view) => {
+      canUndo = undoDepth(view.state as never) > 0;
+      canRedo = redoDepth(view.state as never) > 0;
+    });
+    return {
+      canUndo,
+      canRedo,
+      undo: () => {
+        runCommand((editor) =>
+          editor.action(callCommand(undoCommand.key)),
+        );
+      },
+      redo: () => {
+        runCommand((editor) =>
+          editor.action(callCommand(redoCommand.key)),
+        );
+      },
+    };
+  }, [loading, get, commandsEnabled]);
+
+  const getExtraContextItems = useCallback(
+    (cap: TextEditCapability): ContextMenuItem[] => {
+      const items: ContextMenuItem[] = [
+        {
+          id: "find",
+          label: translate("writing.find.find"),
+          onSelect: () => openFindBar("find"),
+        },
+        {
+          id: "replace",
+          label: translate("writing.find.replace"),
+          disabled: !isEditableNow(),
+          onSelect: () => openFindBar("replace"),
+        },
+      ];
+      if (!cap.hasSelection) {
+        return items;
+      }
+      const text =
+        window.getSelection()?.toString().replace(/\u00a0/g, " ").trim() ?? "";
+      if (text.length < 1) {
+        return items;
+      }
+      const matched = matchKnowledgeEntryBySelection(text, knowledgeEntries);
+      if (matched && onOpenKnowledgeEntry) {
+        items.push({
+          id: "openInKnowledge",
+          label: translate("writing.editor.openInKnowledge"),
+          separatorBefore: true,
+          onSelect: () => {
+            onOpenKnowledgeEntry(matched.id);
+          },
+        });
+      }
+      if (onAddSelectionToChat) {
+        items.push({
+          id: "addToChat",
+          label: translate("agent.selection.addToChat"),
+          separatorBefore: !matched || !onOpenKnowledgeEntry,
+          onSelect: () => {
+            onAddSelectionToChat(text);
+            window.getSelection()?.removeAllRanges();
+          },
+        });
+      }
+      return items;
+    },
+    [
+      findCaseSensitive,
+      findQuery,
+      knowledgeEntries,
+      lockedChrome,
+      onAddSelectionToChat,
+      onOpenKnowledgeEntry,
+      translate,
+    ],
+  );
+
+  useEffect(() => {
+    setFindOpen(false);
+    setFindQuery("");
+    setReplaceWith("");
+    setFindMatches([]);
+    setFindMatchIndex(-1);
+  }, [documentKey]);
+
+  useEffect(() => {
+    if (lockedChrome) {
+      return;
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (isImeCompositionKeyEvent(event) || event.defaultPrevented) {
+        return;
+      }
+      if (dialogLayerDepth() > 0) {
+        return;
+      }
+      const mod = event.ctrlKey || event.metaKey;
+      if (!mod || event.altKey) {
+        return;
+      }
+      const root = rootElRef.current;
+      const active = document.activeElement;
+      if (
+        root &&
+        active &&
+        !root.contains(active) &&
+        (active instanceof HTMLInputElement ||
+          active instanceof HTMLTextAreaElement ||
+          (active instanceof HTMLElement && active.isContentEditable))
+      ) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key === "f" && !event.shiftKey) {
+        event.preventDefault();
+        openFindBar(findOpen && findMode === "replace" ? "replace" : "find");
+        return;
+      }
+      if (key === "h" && !event.shiftKey) {
+        event.preventDefault();
+        openFindBar("replace");
+      }
+    }
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [lockedChrome, findOpen, findMode, findCaseSensitive, findQuery]);
+
   useEffect(() => {
     if (!onAddSelectionToChat || lockedChrome) {
       setSelectionToolbar(null);
@@ -212,6 +595,10 @@ function MilkdownInner({
     }
 
     function updateToolbar() {
+      if (contextMenuOpenRef.current) {
+        hideToolbar();
+        return;
+      }
       const root = rootElRef.current;
       if (!root) {
         hideToolbar();
@@ -293,6 +680,13 @@ function MilkdownInner({
   }, [onAddSelectionToChat, lockedChrome, documentKey]);
 
   return (
+    <TextEditContextMenu
+      forceReadOnly={!isEditableNow()}
+      getHistory={getHistoryControls}
+      getExtraItems={getExtraContextItems}
+      onOpenChange={handleContextMenuOpenChange}
+    >
+      {({ onContextMenu }) => (
     <div
       ref={rootElRef}
       className={`milkdown-chapter ${disabled ? "is-disabled" : ""}${
@@ -301,6 +695,7 @@ function MilkdownInner({
       onBeforeInput={notifyEditActivity}
       onCompositionStart={notifyEditActivity}
       onCompositionEnd={notifyCompositionEnd}
+      onContextMenu={onContextMenu}
     >
       <div
         className="editor-toolbar"
@@ -435,13 +830,40 @@ function MilkdownInner({
           {translate("writing.toolbar.table")}
         </button>
       </div>
+      {findOpen ? (
+        <EditorFindReplaceBar
+          key={findFocusToken}
+          mode={findMode}
+          query={findQuery}
+          replaceWith={replaceWith}
+          caseSensitive={findCaseSensitive}
+          matchIndex={findMatchIndex}
+          matchCount={findMatches.length}
+          replaceEnabled={isEditableNow()}
+          onQueryChange={(value) => {
+            setFindQuery(value);
+            refreshFindMatches(value, findCaseSensitive);
+          }}
+          onReplaceWithChange={setReplaceWith}
+          onCaseSensitiveChange={(value) => {
+            setFindCaseSensitive(value);
+            refreshFindMatches(findQuery, value);
+          }}
+          onFindNext={handleFindNext}
+          onFindPrev={handleFindPrev}
+          onReplace={handleReplaceOne}
+          onReplaceAll={handleReplaceAll}
+          onClose={closeFindBar}
+          onShowReplace={() => setFindMode("replace")}
+        />
+      ) : null}
       <div
         className="milkdown-chapter__surface"
         aria-busy={lockedChrome && !disabled ? true : undefined}
       >
         <Milkdown />
       </div>
-      {selectionToolbar && onAddSelectionToChat ? (
+      {selectionToolbar && onAddSelectionToChat && !contextMenuOpen ? (
         <div
           className="editor-selection-toolbar"
           style={{
@@ -469,6 +891,8 @@ function MilkdownInner({
         </div>
       ) : null}
     </div>
+      )}
+    </TextEditContextMenu>
   );
 }
 

@@ -7,7 +7,12 @@ import {
 } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
+import {
+  TextEditContextMenu,
+  type TextEditHistoryControls,
+} from "../../components/TextEditContextMenu";
 import { useT } from "../../i18n";
+import { isImeCompositionKeyEvent } from "../workspaceSaveShortcut";
 import {
   formatCustomFieldsBlockReason,
   type CustomFieldsBlockReason,
@@ -158,6 +163,8 @@ type KnowledgeEntryDetailProps = {
   suggestionsLoading: boolean;
   suggestionsError: string | null;
   suggestionBusy: boolean;
+  /** Controlled-draft undo/redo (evaluated when the edit menu opens). */
+  getEditHistory?: () => TextEditHistoryControls | null;
   onChange: (patch: Partial<KnowledgeEntryDraft>) => void;
   onSave: () => void;
   onDelete: () => void;
@@ -282,6 +289,7 @@ export function KnowledgeEntryDetail({
   suggestionsLoading,
   suggestionsError,
   suggestionBusy,
+  getEditHistory,
   onChange,
   onSave,
   onDelete,
@@ -510,6 +518,11 @@ export function KnowledgeEntryDetail({
 
       {hasSelection && draft && !loading ? (
         <div className="knowledge-entry-detail knowledge-entry-detail--split">
+          <TextEditContextMenu
+            forceReadOnly={fieldsLocked}
+            getHistory={getEditHistory}
+          >
+            {({ onContextMenu }) => (
           <div
             className="form-stack knowledge-entry-body"
             style={
@@ -517,6 +530,34 @@ export function KnowledgeEntryDetail({
                 "--knowledge-pane-height": `${paneHeights.body}px`,
               } as CSSProperties
             }
+            onContextMenu={onContextMenu}
+            onKeyDown={(event) => {
+              if (fieldsLocked || isImeCompositionKeyEvent(event as never)) {
+                return;
+              }
+              const mod = event.ctrlKey || event.metaKey;
+              if (!mod || event.altKey) {
+                return;
+              }
+              const history = getEditHistory?.();
+              if (!history) {
+                return;
+              }
+              const key = event.key.toLowerCase();
+              if (key === "z" && !event.shiftKey) {
+                event.preventDefault();
+                if (history.canUndo) {
+                  history.undo();
+                }
+                return;
+              }
+              if (key === "y" || (key === "z" && event.shiftKey)) {
+                event.preventDefault();
+                if (history.canRedo) {
+                  history.redo();
+                }
+              }
+            }}
           >
           <label className="field">
             <span>{t("common.name")}</span>
@@ -636,6 +677,8 @@ export function KnowledgeEntryDetail({
             </div>
           ) : null}
           </div>
+            )}
+          </TextEditContextMenu>
 
           <div
             className="knowledge-entry-meta-split__handle"

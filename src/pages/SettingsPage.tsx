@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Icon, type IconName } from "../components/Icon";
 import { Switch } from "../components/Switch";
-import { getLocale, useLocale, useT } from "../i18n";
+import { useLocale, useT } from "../i18n";
 import {
   getAgentAllowRelationshipWrites,
   setAndPersistAgentAllowRelationshipWrites,
@@ -61,6 +62,9 @@ export function SettingsPage({
     getAgentAllowRelationshipWrites(),
   );
   const [dataOp, setDataOp] = useState<DataOpStatus>({ kind: "idle" });
+  const [restoreConfirmPath, setRestoreConfirmPath] = useState<string | null>(
+    null,
+  );
   const dataBusyRef = useRef(false);
   const autosaveSwitchId = useId();
   const autosaveHintId = useId();
@@ -112,12 +116,9 @@ export function SettingsPage({
   }
 
   async function runRestore() {
-    if (dataBusyRef.current) {
+    if (dataBusyRef.current || restoreConfirmPath != null) {
       return;
     }
-    dataBusyRef.current = true;
-    setDataOp({ kind: "loading", action: "restore" });
-    onRestoreBusyChange(true);
     try {
       const selected = await open({
         title: t("settings.data.restoreDialogTitle"),
@@ -126,20 +127,30 @@ export function SettingsPage({
         filters: [sqliteFilter()],
       });
       if (selected === null) {
-        setDataOp({ kind: "idle" });
         return;
       }
       const path =
         typeof selected === "string" ? selected : (selected[0] ?? null);
       if (path === null) {
-        setDataOp({ kind: "idle" });
         return;
       }
-      if (!window.confirm(restoreConfirmMessage(getLocale()))) {
-        setDataOp({ kind: "idle" });
-        return;
-      }
+      setRestoreConfirmPath(path);
+    } catch (error) {
+      setDataOp({ kind: "error", op: "restore", error });
+    }
+  }
+
+  async function confirmRestore() {
+    if (restoreConfirmPath == null || dataBusyRef.current) {
+      return;
+    }
+    const path = restoreConfirmPath;
+    dataBusyRef.current = true;
+    setDataOp({ kind: "loading", action: "restore" });
+    onRestoreBusyChange(true);
+    try {
       const report = await restoreDatabase(path);
+      setRestoreConfirmPath(null);
       onRestoreSucceeded();
       setDataOp({ kind: "ok", action: "restore", report });
     } catch (error) {
@@ -293,6 +304,26 @@ export function SettingsPage({
         <DataOpView status={dataOp} />
       </SettingsGroup>
 
+      {restoreConfirmPath != null ? (
+        <ConfirmDialog
+          title={t("settings.data.restoreDialogTitle")}
+          message={restoreConfirmMessage(locale)}
+          confirmLabel={
+            dataBusy && dataOp.kind === "loading" && dataOp.action === "restore"
+              ? t("settings.data.restoring")
+              : t("settings.data.restore")
+          }
+          busy={dataBusy}
+          danger
+          onCancel={() => {
+            if (!dataBusy) {
+              setRestoreConfirmPath(null);
+            }
+          }}
+          onConfirm={() => void confirmRestore()}
+        />
+      ) : null}
+
       <SettingsGroup
         icon="info"
         title={t("settings.about.title")}
@@ -305,7 +336,7 @@ export function SettingsPage({
           </div>
           <div>
             <dt>{t("settings.about.version")}</dt>
-            <dd>0.2.5</dd>
+            <dd>0.3.5</dd>
           </div>
           <div>
             <dt>{t("settings.about.focus")}</dt>

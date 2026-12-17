@@ -25,6 +25,9 @@ pub fn execute_safe_tool(
     let payload = match decl.id.as_str() {
         "list_projects" => exec_list_projects(connection, call)?,
         "get_project" => exec_get_project(connection, call)?,
+        "open_writing_project" => exec_open_writing_project(connection, call)?,
+        "open_chapter" => exec_open_chapter(connection, call)?,
+        "open_knowledge_entry" => exec_open_knowledge_entry(connection, call)?,
         "search_project" => exec_search_project(connection, call)?,
         "list_chapters" => exec_list_chapters(connection, call)?,
         "get_chapter" => exec_get_chapter(connection, call)?,
@@ -103,6 +106,65 @@ fn exec_get_project(connection: &Connection, call: &ToolCall) -> Result<Value, T
         "status": p.status,
         "created_at": p.created_at,
         "updated_at": p.updated_at,
+    }))
+}
+
+fn exec_open_writing_project(connection: &Connection, call: &ToolCall) -> Result<Value, ToolError> {
+    let project_id = require_string_arg(call, "project_id")?;
+    let p = project_service::get_project(connection, project_id)
+        .map_err(|e| map_app_err(&call.call_id, e))?;
+    Ok(json!({
+        "ok": true,
+        "action": "open_writing_project",
+        "project_id": p.id,
+        "name": p.name,
+        "status": p.status,
+    }))
+}
+
+fn exec_open_chapter(connection: &Connection, call: &ToolCall) -> Result<Value, ToolError> {
+    let project_id = require_string_arg(call, "project_id")?;
+    let chapter_id = require_string_arg(call, "chapter_id")?;
+    let _project = project_service::get_project(connection, project_id)
+        .map_err(|e| map_app_err(&call.call_id, e))?;
+    let chapter = chapter_service::get_chapter(connection, chapter_id)
+        .map_err(|e| map_app_err(&call.call_id, e))?;
+    if chapter.project_id != project_id {
+        return Err(ToolError::new(
+            &call.call_id,
+            error_codes::INVALID_ARGUMENTS,
+            "chapter_id does not belong to project_id",
+        ));
+    }
+    Ok(json!({
+        "ok": true,
+        "action": "open_chapter",
+        "project_id": project_id,
+        "chapter_id": chapter.id,
+        "title": chapter.title,
+    }))
+}
+
+fn exec_open_knowledge_entry(connection: &Connection, call: &ToolCall) -> Result<Value, ToolError> {
+    let project_id = require_string_arg(call, "project_id")?;
+    let entry_id = require_string_arg(call, "entry_id")?;
+    let _project = project_service::get_project(connection, project_id)
+        .map_err(|e| map_app_err(&call.call_id, e))?;
+    let entry = knowledge_entry_service::get_knowledge_entry(connection, entry_id)
+        .map_err(|e| map_app_err(&call.call_id, e))?;
+    if entry.project_id != project_id {
+        return Err(ToolError::new(
+            &call.call_id,
+            error_codes::INVALID_ARGUMENTS,
+            "entry_id does not belong to project_id",
+        ));
+    }
+    Ok(json!({
+        "ok": true,
+        "action": "open_knowledge_entry",
+        "project_id": project_id,
+        "entry_id": entry.id,
+        "name": entry.name,
     }))
 }
 

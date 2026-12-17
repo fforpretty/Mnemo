@@ -1,5 +1,11 @@
+import { useState } from "react";
+import {
+  ContextMenu,
+  type ContextMenuItem,
+} from "../../components/ContextMenu";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
+import { useContextMenu } from "../../components/useContextMenu";
 import { useT } from "../../i18n";
 import type { KnowledgeEntrySummary } from "../../types/knowledgeEntry";
 
@@ -12,6 +18,8 @@ type KnowledgeEntryListProps = {
   filterLabel: string;
   onSelect: (id: string) => void;
   onCreate: () => void;
+  /** Opens the existing delete confirm flow (DANGER). */
+  onDeleteEntry?: (entry: KnowledgeEntrySummary) => void;
 };
 
 export function KnowledgeEntryList({
@@ -23,8 +31,11 @@ export function KnowledgeEntryList({
   filterLabel,
   onSelect,
   onCreate,
+  onDeleteEntry,
 }: KnowledgeEntryListProps) {
   const t = useT();
+  const { open, x, y, openAt, close } = useContextMenu();
+  const [menuItems, setMenuItems] = useState<ContextMenuItem[]>([]);
 
   return (
     <section
@@ -71,6 +82,20 @@ export function KnowledgeEntryList({
                     : "knowledge-entry-list__item"
                 }
                 onClick={() => onSelect(entry.id)}
+                onContextMenu={(event) => {
+                  if (!projectWritable || !onDeleteEntry) {
+                    return;
+                  }
+                  setMenuItems([
+                    {
+                      id: "delete",
+                      label: t("common.delete"),
+                      danger: true,
+                      onSelect: () => onDeleteEntry(entry),
+                    },
+                  ]);
+                  openAt(event);
+                }}
               >
                 <span className="knowledge-entry-list__name">{entry.name}</span>
                 {entry.summary ? (
@@ -83,6 +108,15 @@ export function KnowledgeEntryList({
           ))}
         </ul>
       ) : null}
+
+      <ContextMenu
+        open={open}
+        x={x}
+        y={y}
+        items={menuItems}
+        onClose={close}
+        ariaLabel={t("knowledge.entries.title")}
+      />
     </section>
   );
 }

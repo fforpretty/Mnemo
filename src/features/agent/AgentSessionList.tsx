@@ -1,4 +1,10 @@
+import { useState } from "react";
+import {
+  ContextMenu,
+  type ContextMenuItem,
+} from "../../components/ContextMenu";
 import { Icon } from "../../components/Icon";
+import { useContextMenu } from "../../components/useContextMenu";
 import { useT } from "../../i18n";
 import type { AgentSessionSummary } from "../../types/agent";
 
@@ -20,6 +26,9 @@ export function AgentSessionList({
   onDelete,
 }: AgentSessionListProps) {
   const t = useT();
+  const { open, x, y, openAt, close } = useContextMenu();
+  const [menuItems, setMenuItems] = useState<ContextMenuItem[]>([]);
+  const canDelete = sessions.length > 1;
 
   return (
     <div className="agent-session-list" aria-label={t("agent.sessions.title")}>
@@ -47,10 +56,25 @@ export function AgentSessionList({
                 }
                 disabled={busy}
                 onClick={() => onSelect(session.id)}
+                onContextMenu={(event) => {
+                  if (busy || !canDelete) {
+                    event.preventDefault();
+                    return;
+                  }
+                  setMenuItems([
+                    {
+                      id: "delete",
+                      label: t("agent.sessions.delete"),
+                      danger: true,
+                      onSelect: () => onDelete(session.id),
+                    },
+                  ]);
+                  openAt(event);
+                }}
               >
                 <span className="agent-session-list__name">{session.title}</span>
               </button>
-              {active && sessions.length > 1 ? (
+              {active && canDelete ? (
                 <button
                   type="button"
                   className="agent-session-list__delete"
@@ -66,6 +90,14 @@ export function AgentSessionList({
           );
         })}
       </ul>
+      <ContextMenu
+        open={open}
+        x={x}
+        y={y}
+        items={menuItems}
+        onClose={close}
+        ariaLabel={t("agent.sessions.title")}
+      />
     </div>
   );
 }

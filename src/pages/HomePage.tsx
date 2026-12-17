@@ -44,7 +44,7 @@ export function HomePage({
     const projectsResult = await listProjects()
       .then((rows) => ({ ok: true as const, rows }))
       .catch(() => ({ ok: false as const }));
-    const recentResult = await listRecentlyEdited(10)
+    const recentResult = await listRecentlyEdited(5)
       .then((rows) => ({ ok: true as const, rows }))
       .catch(() => ({ ok: false as const }));
     if (projectsResult.ok) {

@@ -214,6 +214,7 @@ export function App() {
     const link = { projectId, entryId };
     setKnowledgeDeepLink(link);
     setKnowledgeDeepLinkState(link);
+    setLastKnowledgeWorkspaceProjectId(projectId);
     setActivePage("knowledge");
     return true;
   }
@@ -241,6 +242,32 @@ export function App() {
     const link = { projectId, chapterId };
     setWritingDeepLink(link);
     setWritingDeepLinkState(link);
+    setLastWritingWorkspaceProjectId(projectId);
+    setActivePage("writing");
+    return true;
+  }
+
+  /** Open Writing workspace for a project (no specific chapter deep link). */
+  async function openWritingProject(projectId: string): Promise<boolean> {
+    if (navigating || restoreBusy) {
+      return false;
+    }
+    if (activePage === "writing" || activePage === "knowledge") {
+      setNavigating(true);
+      try {
+        const allowed = await requestLeaveWorkspace();
+        if (!allowed) {
+          return false;
+        }
+      } finally {
+        setNavigating(false);
+      }
+    }
+    consumeKnowledgeDeepLink();
+    setKnowledgeDeepLinkState(null);
+    consumeWritingDeepLink();
+    setWritingDeepLinkState(null);
+    setLastWritingWorkspaceProjectId(projectId);
     setActivePage("writing");
     return true;
   }
@@ -276,6 +303,7 @@ export function App() {
             ref={agentWorkspaceRef}
             restoreGeneration={restoreGeneration}
             currentWritingChapter={currentWritingChapter}
+            onOpenWritingProject={openWritingProject}
             onOpenChapter={openWritingChapter}
             onOpenKnowledgeEntry={openKnowledgeEntry}
           />

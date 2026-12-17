@@ -2,7 +2,7 @@
 
 **Audience:** Early Access users and contributors.
 
-OPALUS **v0.3.0 Early Access** is a **desktop writing and project knowledge application** for Windows. A Windows x64 installer (`OPALUS_0.3.0_x64-setup.exe`) is intended for distribution via this repository’s **GitHub Releases** once that Release is published. This is **not** a finished commercial product: there is **no code signing**, **no automatic updater**, and **no promise of production-grade support**.
+OPALUS **v0.3.5 Early Access** is a **desktop writing and project knowledge application** for Windows. A Windows x64 installer (`OPALUS_0.3.5_x64-setup.exe`) is intended for distribution via this repository’s **GitHub Releases** once that Release is published. This is **not** a finished commercial product: there is **no code signing**, **no automatic updater**, and **no promise of production-grade support**.
 
 This document lists capabilities that are **out of scope or unfinished today**. Do not treat roadmap ideas elsewhere in the repository as shipped features.
 

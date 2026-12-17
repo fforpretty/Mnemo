@@ -12,6 +12,10 @@ import {
   subscribeAgentDataChanged,
 } from "../agent/agentDataChanged";
 import { getLocale, t, useT } from "../../i18n";
+import {
+  getAutosaveDelayMs,
+  subscribeAutosaveDelayMs,
+} from "../../preferences/autosaveDelayStore";
 import { getAutosaveEnabled } from "../../preferences/autosaveStore";
 import { getChapter, saveChapterContent } from "../../services/chapters";
 import { listKnowledgeEntries } from "../../services/knowledgeEntries";
@@ -243,8 +247,15 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       return controller.flush();
     }, [isDirtyStatus]);
 
+    const [autosaveDelayMs, setAutosaveDelayMs] = useState(() =>
+      getAutosaveDelayMs(),
+    );
+
+    useEffect(() => subscribeAutosaveDelayMs(setAutosaveDelayMs), []);
+
     useEffect(() => {
       const controller = createChapterSaveController({
+        debounceMs: autosaveDelayMs,
         isAutosaveEnabled: () => getAutosaveEnabled(),
         getDraft: () => draftRef.current,
         getBaseline: () => baselineRef.current,
@@ -284,7 +295,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
           controllerRef.current = null;
         }
       };
-    }, []);
+    }, [autosaveDelayMs]);
 
     useEffect(() => {
       setEditorDirtyChecker(isDirtyStatus);

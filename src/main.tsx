@@ -4,7 +4,10 @@ import { App } from "./App";
 import { LocaleProvider } from "./i18n";
 import { bootstrapAgentPanelPreference } from "./features/agent/agentPanelStore";
 import { bootstrapAgentRelationshipsPreference } from "./preferences/agentRelationshipsStore";
+import { bootstrapAutosaveDelayPreference } from "./preferences/autosaveDelayStore";
 import { bootstrapAutosavePreference } from "./preferences/autosaveStore";
+import { bootstrapEditorTypography } from "./preferences/editorTypographyStore";
+import { bootstrapFindCaseSensitivePreference } from "./preferences/findCaseSensitiveStore";
 import { bootstrapSidebarExpandedPreference } from "./preferences/sidebarExpandedStore";
 import {
   applyResolvedTheme,
@@ -26,6 +29,9 @@ if (!root) {
 
 bootstrapTheme();
 bootstrapAutosavePreference();
+bootstrapAutosaveDelayPreference();
+bootstrapEditorTypography();
+bootstrapFindCaseSensitivePreference();
 bootstrapAgentRelationshipsPreference();
 bootstrapSidebarExpandedPreference();
 bootstrapAgentPanelPreference();

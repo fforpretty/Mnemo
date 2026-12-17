@@ -107,7 +107,7 @@ export const enUS = {
   "settings.data.title": "Data",
   "settings.data.description": "Back up and restore your data.",
   "settings.data.note":
-    "Backup saves a copy of your data to a file. Restore replaces your current data with a backup, and asks you to confirm first.",
+    "Backup saves a copy of your data to a file. Restore replaces your current data with a backup, and asks you to confirm first. Theme, language, and other Settings preferences are not included in the database backup.",
   "settings.data.backup": "Backup",
   "settings.data.restore": "Restore",
   "settings.data.idle": "No backup or restore yet.",
@@ -116,6 +116,13 @@ export const enUS = {
   "settings.data.backupDialogTitle": "Backup database",
   "settings.data.restoreDialogTitle": "Restore database",
   "settings.data.sqliteFilter": "SQLite database",
+  "settings.data.appDataDir": "Data folder",
+  "settings.data.databasePath": "Database file",
+  "settings.data.openFolder": "Open data folder",
+  "settings.data.openFolderBusy": "Opening…",
+  "settings.data.openFolderError": "Could not open the data folder.",
+  "settings.data.pathsLoading": "Loading paths…",
+  "settings.data.pathsError": "Could not read data paths.",
 
   "settings.appearance.title": "Appearance",
   "settings.appearance.description":
@@ -135,16 +142,60 @@ export const enUS = {
   "settings.language.aria": "Interface language",
 
   "settings.editor.title": "Editor",
-  "settings.editor.description": "How your writing gets saved.",
+  "settings.editor.description": "Autosave, type size, and find defaults.",
   "settings.editor.note":
-    "With autosave off, you can still save any time yourself.",
+    "Preferences stay on this computer and are not included in database backups.",
   "settings.editor.autosaveEnabled": "Autosave",
   "settings.editor.autosaveHint":
-    "On: saving happens shortly after you pause. Off: nothing is written until you press Save.",
-  "settings.editor.autosaveDelay": "Autosave delay (ms)",
+    "Saves shortly after you pause typing. Manual Save still works when off.",
+  "settings.editor.autosaveDelay": "Autosave delay",
+  "settings.editor.autosaveDelayHint": "Wait after you pause before autosaving.",
+  "settings.editor.autosaveDelay.1s": "1 second",
+  "settings.editor.autosaveDelay.2s": "2 seconds",
+  "settings.editor.autosaveDelay.5s": "5 seconds",
+  "settings.editor.autosaveDelay.10s": "10 seconds",
+  "settings.editor.fontScale": "Chapter body size",
+  "settings.editor.fontScale.sm": "Small",
+  "settings.editor.fontScale.md": "Medium",
+  "settings.editor.fontScale.lg": "Large",
+  "settings.editor.lineHeight": "Line spacing",
+  "settings.editor.lineHeight.compact": "Compact",
+  "settings.editor.lineHeight.comfortable": "Comfortable",
+  "settings.editor.findCaseSensitive": "Match case in Find",
+  "settings.editor.findCaseSensitiveHint":
+    "Default for the chapter find bar; still toggleable while searching.",
+
+  "settings.nav.aria": "Settings sections",
+  "settings.nav.general": "General",
+  "settings.nav.editor": "Editor",
+  "settings.nav.workspace": "Workspace",
+  "settings.nav.ai": "AI & Agent",
+  "settings.nav.data": "Data",
+  "settings.nav.about": "About",
+
+  "settings.general.title": "General",
+  "settings.general.description": "Theme and interface language.",
+
+  "settings.workspace.title": "Workspace",
+  "settings.workspace.description": "Default panes when you open Writing or Knowledge.",
+  "settings.workspace.note":
+    "Stored on this computer only. Reset also clears remembered split widths.",
+  "settings.workspace.writingGroup": "Writing",
+  "settings.workspace.knowledgeGroup": "Knowledge",
+  "settings.workspace.writingOutline": "Outline",
+  "settings.workspace.writingProperties": "Properties",
+  "settings.workspace.knowledgeFilters": "Filters",
+  "settings.workspace.knowledgeEntries": "Entry list",
+  "settings.workspace.knowledgeDetail": "Entry detail",
+  "settings.workspace.knowledgeGraph": "Relationship graph",
+  "settings.workspace.reset": "Reset layout",
+  "settings.workspace.resetDone": "Workspace layout reset to defaults.",
 
   "settings.ai.sectionTitle": "AI Provider",
-  "settings.ai.sectionDescription": "Set up an AI service and access key.",
+  "settings.ai.sectionDescription": "Agent panel defaults and AI service setup.",
+  "settings.ai.agentPanelExpanded": "Expand Agent rail by default",
+  "settings.ai.agentPanelExpandedHint":
+    "Applies when you open the app. You can still collapse the rail from the toolbar.",
   "settings.ai.allowRelationshipWrites": "Allow Agent to create relationships",
   "settings.ai.allowRelationshipWritesHint":
     "Off by default. When on, the Agent may propose creating or deleting knowledge/chapter links (still shown in the change list and undoable).",
@@ -212,6 +263,7 @@ export const enUS = {
   "settings.about.focus": "Focus",
   "settings.about.focusValue":
     "Novel writing and knowledge workspace",
+  "settings.about.dataDir": "Data folder",
 
   "nav.home": "Home",
   "nav.home.description": "Workspace overview",

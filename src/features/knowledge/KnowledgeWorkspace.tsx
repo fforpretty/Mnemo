@@ -5,6 +5,17 @@ import { Icon } from "../../components/Icon";
 import type { TextEditHistoryControls } from "../../components/TextEditContextMenu";
 import { subscribeAgentDataChanged } from "../agent/agentDataChanged";
 import {
+  DEFAULT_WORKSPACE_PANE_DEFAULTS,
+  KNOWLEDGE_DETAIL_OPEN_KEY,
+  KNOWLEDGE_ENTRIES_OPEN_KEY,
+  KNOWLEDGE_FILTERS_OPEN_KEY,
+  KNOWLEDGE_GRAPH_OPEN_KEY,
+  KNOWLEDGE_SPLIT_WIDTHS_KEY,
+  readWorkspaceFlag,
+  subscribeWorkspaceLayoutChanged,
+  writeWorkspaceFlag,
+} from "../../preferences/workspaceLayoutStore";
+import {
   getLocale,
   knowledgeTypeDisplayName,
   t,
@@ -112,30 +123,6 @@ import {
 } from "./knowledgeSchemaMessages";
 
 
-const FILTERS_OPEN_KEY = "opalus.knowledge.filters-open.v1";
-const ENTRIES_OPEN_KEY = "opalus.knowledge.entries-open.v1";
-const DETAIL_OPEN_KEY = "opalus.knowledge.detail-open.v1";
-const GRAPH_OPEN_KEY = "opalus.knowledge.graph-open.v1";
-
-function readFlag(key: string, defaultValue: boolean): boolean {
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw === null) {
-      return defaultValue;
-    }
-    return raw === "1" || raw === "true";
-  } catch {
-    return defaultValue;
-  }
-}
-
-function persistFlag(key: string, value: boolean): void {
-  try {
-    localStorage.setItem(key, value ? "1" : "0");
-  } catch {
-    // Ignore quota / private-mode failures.
-  }
-}
 
 type KnowledgeWorkspaceProps = {
   project: Project;
@@ -251,18 +238,61 @@ export function KnowledgeWorkspace({
     null,
   );
   const [suggestionBusy, setSuggestionBusy] = useState(false);
+  const [layoutEpoch, setLayoutEpoch] = useState(0);
   const [filtersOpen, setFiltersOpen] = useState(() =>
-    readFlag(FILTERS_OPEN_KEY, true),
+    readWorkspaceFlag(
+      KNOWLEDGE_FILTERS_OPEN_KEY,
+      DEFAULT_WORKSPACE_PANE_DEFAULTS.knowledgeFiltersOpen,
+    ),
   );
   const [entriesOpen, setEntriesOpen] = useState(() =>
-    readFlag(ENTRIES_OPEN_KEY, true),
+    readWorkspaceFlag(
+      KNOWLEDGE_ENTRIES_OPEN_KEY,
+      DEFAULT_WORKSPACE_PANE_DEFAULTS.knowledgeEntriesOpen,
+    ),
   );
   const [detailOpen, setDetailOpen] = useState(() =>
-    readFlag(DETAIL_OPEN_KEY, true),
+    readWorkspaceFlag(
+      KNOWLEDGE_DETAIL_OPEN_KEY,
+      DEFAULT_WORKSPACE_PANE_DEFAULTS.knowledgeDetailOpen,
+    ),
   );
   const [graphOpen, setGraphOpen] = useState(() =>
-    readFlag(GRAPH_OPEN_KEY, false),
+    readWorkspaceFlag(
+      KNOWLEDGE_GRAPH_OPEN_KEY,
+      DEFAULT_WORKSPACE_PANE_DEFAULTS.knowledgeGraphOpen,
+    ),
   );
+
+  useEffect(() => {
+    return subscribeWorkspaceLayoutChanged(() => {
+      setFiltersOpen(
+        readWorkspaceFlag(
+          KNOWLEDGE_FILTERS_OPEN_KEY,
+          DEFAULT_WORKSPACE_PANE_DEFAULTS.knowledgeFiltersOpen,
+        ),
+      );
+      setEntriesOpen(
+        readWorkspaceFlag(
+          KNOWLEDGE_ENTRIES_OPEN_KEY,
+          DEFAULT_WORKSPACE_PANE_DEFAULTS.knowledgeEntriesOpen,
+        ),
+      );
+      setDetailOpen(
+        readWorkspaceFlag(
+          KNOWLEDGE_DETAIL_OPEN_KEY,
+          DEFAULT_WORKSPACE_PANE_DEFAULTS.knowledgeDetailOpen,
+        ),
+      );
+      setGraphOpen(
+        readWorkspaceFlag(
+          KNOWLEDGE_GRAPH_OPEN_KEY,
+          DEFAULT_WORKSPACE_PANE_DEFAULTS.knowledgeGraphOpen,
+        ),
+      );
+      setLayoutEpoch((value) => value + 1);
+    });
+  }, []);
 
   function openPaneCount(
     next: Partial<{
@@ -290,7 +320,7 @@ export function KnowledgeWorkspace({
       return;
     }
     setFiltersOpen(next);
-    persistFlag(FILTERS_OPEN_KEY, next);
+    writeWorkspaceFlag(KNOWLEDGE_FILTERS_OPEN_KEY, next);
   }
 
   function toggleEntries(): void {
@@ -299,7 +329,7 @@ export function KnowledgeWorkspace({
       return;
     }
     setEntriesOpen(next);
-    persistFlag(ENTRIES_OPEN_KEY, next);
+    writeWorkspaceFlag(KNOWLEDGE_ENTRIES_OPEN_KEY, next);
   }
 
   function toggleDetail(): void {
@@ -308,7 +338,7 @@ export function KnowledgeWorkspace({
       return;
     }
     setDetailOpen(next);
-    persistFlag(DETAIL_OPEN_KEY, next);
+    writeWorkspaceFlag(KNOWLEDGE_DETAIL_OPEN_KEY, next);
   }
 
   function toggleGraph(): void {
@@ -317,13 +347,13 @@ export function KnowledgeWorkspace({
       return;
     }
     setGraphOpen(next);
-    persistFlag(GRAPH_OPEN_KEY, next);
+    writeWorkspaceFlag(KNOWLEDGE_GRAPH_OPEN_KEY, next);
   }
 
   function openEntryFromGraph(entryId: string): void {
     if (!detailOpen) {
       setDetailOpen(true);
-      persistFlag(DETAIL_OPEN_KEY, true);
+      writeWorkspaceFlag(KNOWLEDGE_DETAIL_OPEN_KEY, true);
     }
     void handleSelectEntry(entryId);
   }
@@ -1931,7 +1961,8 @@ export function KnowledgeWorkspace({
       ) : null}
 
       <WritingSplitLayout
-        storageKey="opalus.knowledge.split-widths.v1"
+        key={layoutEpoch}
+        storageKey={KNOWLEDGE_SPLIT_WIDTHS_KEY}
         defaultLeftPx={220}
         defaultRightPx={360}
         defaultFarRightPx={360}

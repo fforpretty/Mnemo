@@ -40,6 +40,10 @@ import {
 } from "../../components/TextEditContextMenu";
 import type { TextEditCapability } from "../../components/textEditActions";
 import { useT } from "../../i18n";
+import {
+  getFindCaseSensitive,
+  setAndPersistFindCaseSensitive,
+} from "../../preferences/findCaseSensitiveStore";
 import { isImeCompositionKeyEvent } from "../workspaceSaveShortcut";
 import { EditorFindReplaceBar } from "./EditorFindReplaceBar";
 import {
@@ -108,7 +112,9 @@ function MilkdownInner({
   const [findMode, setFindMode] = useState<"find" | "replace">("find");
   const [findQuery, setFindQuery] = useState("");
   const [replaceWith, setReplaceWith] = useState("");
-  const [findCaseSensitive, setFindCaseSensitive] = useState(false);
+  const [findCaseSensitive, setFindCaseSensitive] = useState(() =>
+    getFindCaseSensitive(),
+  );
   const [findMatches, setFindMatches] = useState<TextRange[]>([]);
   const [findMatchIndex, setFindMatchIndex] = useState(-1);
   const [findFocusToken, setFindFocusToken] = useState(0);
@@ -847,6 +853,7 @@ function MilkdownInner({
           onReplaceWithChange={setReplaceWith}
           onCaseSensitiveChange={(value) => {
             setFindCaseSensitive(value);
+            setAndPersistFindCaseSensitive(value);
             refreshFindMatches(findQuery, value);
           }}
           onFindNext={handleFindNext}

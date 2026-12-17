@@ -4,6 +4,14 @@ import type { AgentChapterAttach } from "../agent/agentChapterAttach";
 import { removeChapterAttachEverywhere } from "../agent/agentChapterAttach";
 import { subscribeAgentDataChanged } from "../agent/agentDataChanged";
 import { getLocale, t, useT } from "../../i18n";
+import {
+  DEFAULT_WORKSPACE_PANE_DEFAULTS,
+  WRITING_OUTLINE_OPEN_KEY,
+  WRITING_PROPERTIES_OPEN_KEY,
+  readWorkspaceFlag,
+  subscribeWorkspaceLayoutChanged,
+  writeWorkspaceFlag,
+} from "../../preferences/workspaceLayoutStore";
 import { listChapters } from "../../services/chapters";
 import { formatProjectStatus, type Project } from "../../types/project";
 import type { ChapterSummary } from "../../types/chapter";
@@ -22,9 +30,6 @@ import { VolumeChapterTree } from "./VolumeChapterTree";
 import { WritingSplitLayout } from "./WritingSplitLayout";
 import { chapterStatusLabel } from "./writingLabels";
 
-const PROPERTIES_OPEN_KEY = "opalus.writing.properties-open.v1";
-const OUTLINE_OPEN_KEY = "opalus.writing.outline-open.v1";
-
 type ProjectWorkspaceProps = {
   project: Project;
   onBack: () => void;
@@ -39,26 +44,6 @@ type ProjectWorkspaceProps = {
     chapterId: string;
   }) => void;
 };
-
-function readFlag(key: string, defaultValue: boolean): boolean {
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw === null) {
-      return defaultValue;
-    }
-    return raw === "1" || raw === "true";
-  } catch {
-    return defaultValue;
-  }
-}
-
-function persistFlag(key: string, value: boolean): void {
-  try {
-    localStorage.setItem(key, value ? "1" : "0");
-  } catch {
-    // Ignore quota / private-mode failures.
-  }
-}
 
 export function ProjectWorkspace({
   project,
@@ -79,11 +64,18 @@ export function ProjectWorkspace({
   const [draftError, setDraftError] = useState<string | null>(null);
   const [draftBusy, setDraftBusy] = useState(false);
   const [outlineTick, setOutlineTick] = useState(0);
+  const [layoutEpoch, setLayoutEpoch] = useState(0);
   const [propertiesOpen, setPropertiesOpen] = useState(() =>
-    readFlag(PROPERTIES_OPEN_KEY, false),
+    readWorkspaceFlag(
+      WRITING_PROPERTIES_OPEN_KEY,
+      DEFAULT_WORKSPACE_PANE_DEFAULTS.writingPropertiesOpen,
+    ),
   );
   const [outlineOpen, setOutlineOpen] = useState(() =>
-    readFlag(OUTLINE_OPEN_KEY, true),
+    readWorkspaceFlag(
+      WRITING_OUTLINE_OPEN_KEY,
+      DEFAULT_WORKSPACE_PANE_DEFAULTS.writingOutlineOpen,
+    ),
   );
   const editorRef = useRef<ChapterEditorHandle>(null);
   const initialChapterIdRef = useRef<string | null>(initialChapterId);
@@ -104,6 +96,24 @@ export function ProjectWorkspace({
   );
 
   useEffect(() => subscribeEditorFrozen(setEditorFrozen), []);
+
+  useEffect(() => {
+    return subscribeWorkspaceLayoutChanged(() => {
+      setPropertiesOpen(
+        readWorkspaceFlag(
+          WRITING_PROPERTIES_OPEN_KEY,
+          DEFAULT_WORKSPACE_PANE_DEFAULTS.writingPropertiesOpen,
+        ),
+      );
+      setOutlineOpen(
+        readWorkspaceFlag(
+          WRITING_OUTLINE_OPEN_KEY,
+          DEFAULT_WORKSPACE_PANE_DEFAULTS.writingOutlineOpen,
+        ),
+      );
+      setLayoutEpoch((value) => value + 1);
+    });
+  }, []);
 
   useEffect(() => {
     return subscribeAgentDataChanged((detail) => {
@@ -159,7 +169,7 @@ export function ProjectWorkspace({
   function toggleProperties() {
     setPropertiesOpen((current) => {
       const next = !current;
-      persistFlag(PROPERTIES_OPEN_KEY, next);
+      writeWorkspaceFlag(WRITING_PROPERTIES_OPEN_KEY, next);
       return next;
     });
   }
@@ -167,7 +177,7 @@ export function ProjectWorkspace({
   function toggleOutline() {
     setOutlineOpen((current) => {
       const next = !current;
-      persistFlag(OUTLINE_OPEN_KEY, next);
+      writeWorkspaceFlag(WRITING_OUTLINE_OPEN_KEY, next);
       return next;
     });
   }
@@ -354,6 +364,7 @@ export function ProjectWorkspace({
       ) : null}
 
       <WritingSplitLayout
+        key={layoutEpoch}
         leftCollapsed={!outlineOpen}
         rightCollapsed={!propertiesOpen}
         resizeLeftLabel={translate("writing.split.resizeVolumes")}

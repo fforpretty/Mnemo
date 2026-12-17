@@ -53,6 +53,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::health::ping,
             commands::health::db_health,
+            commands::app_data::get_app_data_info,
+            commands::app_data::open_app_data_dir,
             commands::import::import_parse_path,
             commands::import::import_parse_text,
             commands::import::import_preview_plan,

@@ -24,8 +24,9 @@ This document lists capabilities that are **out of scope or unfinished today**. 
 ## Writing and editor
 
 - **No finished word-count or project-progress tracking** as a user-facing feature (columns or placeholders may exist without a complete product workflow).
-- **Theme** (light / dark / system), **UI language** (zh-Hans / en-US), and **autosave on/off** persist locally (for example via `localStorage`) and **do change runtime behavior**. They are **not** stored in the SQLite `AppSettings` table yet; wiping browser/webview storage or using a fresh profile resets them independently of the database.
-- There is **no user-facing autosave-delay** control; delay is fixed in the app.
+- **Theme**, **UI language**, **editor preferences** (autosave on/off, delay presets, body size, line spacing, find match-case default), **workspace pane defaults**, and **Agent rail expand-by-default** persist locally (for example via `localStorage`) and **do change runtime behavior**. They are **not** stored in the SQLite `AppSettings` table yet and are **not** included in database backup/restore; wiping browser/webview storage or using a fresh profile resets them independently of the database.
+- Autosave delay is limited to **presets** (1s / 2s / 5s / 10s); there is no free-form millisecond control.
+- Keyboard shortcuts are **fixed** in this Early Access build (not user-remappable).
 - Autosave reduces risk of loss but **does not guarantee** that every keystroke survives a crash or forced process kill. Prefer an explicit save when you change something important.
 - PDF **export** is plain-text oriented; PDF/Word **import** discards layout, images, and complex structure.
 

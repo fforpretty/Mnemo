@@ -84,7 +84,7 @@ Logs (when file logging starts) usually go under:
 
 Autosave lowers the chance of losing work; it is **not** a guarantee against crash or forced quit before the last save finishes. For important edits, use **Ctrl+S** and wait for a successful save.
 
-Theme (light / dark / system) and UI language (zh-Hans / en-US) are configurable in Settings and persist locally. Autosave on/off also persists locally.
+Theme (light / dark / system) and UI language (zh-Hans / en-US) are configurable in Settings and persist locally. Editor preferences (autosave on/off and delay presets, body text size, line spacing, find match-case default), workspace pane defaults, and Agent rail expand-by-default also persist locally on this computer. They are **not** included in database backup/restore.
 
 ### Find and replace
 
@@ -185,9 +185,20 @@ Matching is **keyword / substring** based, not semantic search.
 
 ## 6. Agent
 
+### Settings overview
+
+Open **Settings** for:
+
+- **Appearance / Language** — theme and UI locale
+- **Editor** — autosave, delay (1s / 2s / 5s / 10s), chapter body size and line spacing, find match-case default
+- **Workspace** — default Writing/Knowledge panes; **Reset workspace layout** restores defaults and clears saved split widths
+- **AI & Agent** — expand Agent rail by default; allow relationship writes; AI provider configs
+- **Data** — shows the local data folder and database path; **Open data folder**; Backup / Restore
+- **About** — version and data folder summary
+
 ### Configure a provider (required for model features)
 
-1. Open **Settings →AI Provider**.
+1. Open **Settings → AI Provider** (under AI & Agent).
 2. Create or edit an OpenAI-compatible provider (display name, base URL, model).
 3. Set an API key. The key is stored in the **Windows Credential Manager** (service name: `com.opalus.app.ai-provider`). The app shows whether a key is saved; it does **not** show the secret again.
 4. Enable the provider you want to use (at most one enabled provider in the current design).

@@ -1,6 +1,7 @@
 pub mod agent;
 pub mod ai;
 pub mod ai_provider_configs;
+pub mod app_data;
 pub mod backup;
 pub mod chapters;
 pub mod db_lock;
